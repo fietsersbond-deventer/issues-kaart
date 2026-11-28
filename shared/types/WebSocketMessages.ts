@@ -54,6 +54,13 @@ export interface WebSocketEvents {
     createdByUserId: number;
   };
 
+  // One message per bulk deletion instead of one per issue.
+  "issues-deleted": {
+    ids: number[];
+    deletedBy: string;
+    deletedByUserId: number;
+  };
+
   // Comment notification messages (authenticated channel only)
   "comment-created": Comment & { createdBy: string; createdByUserId: number };
   "comment-modified": Comment & {

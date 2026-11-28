@@ -1,7 +1,7 @@
 <template>
-  <div class="print-selection-bar mb-4 d-print-none">
-    <div class="print-selection-bar__content">
-      <span class="print-selection-bar__count" aria-live="polite">
+  <div class="issue-selection-bar mb-4 d-print-none">
+    <div class="issue-selection-bar__content">
+      <span class="issue-selection-bar__count" aria-live="polite">
         {{ selectedCount }} geselecteerd
       </span>
       <v-btn
@@ -24,6 +24,16 @@
       <v-spacer />
       <v-btn variant="text" size="small" @click="emit('cancel')">
         Annuleren
+      </v-btn>
+      <v-btn
+        color="error"
+        variant="tonal"
+        size="small"
+        prepend-icon="mdi-delete"
+        :disabled="selectedCount === 0"
+        @click="emit('delete')"
+      >
+        Verwijderen
       </v-btn>
       <v-btn
         color="primary"
@@ -50,24 +60,25 @@ const emit = defineEmits<{
   clear: [];
   cancel: [];
   print: [];
+  delete: [];
 }>();
 </script>
 
 <style scoped>
-.print-selection-bar {
+.issue-selection-bar {
   padding: 8px 12px;
   border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 4px;
 }
 
-.print-selection-bar__content {
+.issue-selection-bar__content {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.print-selection-bar__count {
+.issue-selection-bar__count {
   font-weight: 600;
   margin-right: 8px;
 }

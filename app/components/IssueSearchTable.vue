@@ -191,7 +191,7 @@ import { thumbnailUrl } from "~/utils/thumbnailUrl";
 
 type IssueSearchRow = IssueSearchItem & IssueEditAvailability;
 
-// selectable: checkboxes per row for the print selection; links and actions are
+// selectable: checkboxes per row for a bulk action; links and actions are
 // left out then, so a click on a row only toggles its checkbox.
 const { selectable = false } = defineProps<{
   items: IssueSearchRow[];

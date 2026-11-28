@@ -1,10 +1,24 @@
 <template>
   <v-dialog v-model="dialog" max-width="420px">
     <v-card>
-      <v-card-title>Issue verwijderen</v-card-title>
-      <v-card-text
-        >Weet je zeker dat je "{{ title }}" wilt verwijderen?</v-card-text
-      >
+      <v-card-title>{{
+        count === null ? "Issue verwijderen" : "Onderwerpen verwijderen"
+      }}</v-card-title>
+      <v-card-text>
+        <template v-if="count === null">
+          Weet je zeker dat je "{{ title }}" wilt verwijderen?
+        </template>
+        <template v-else>
+          Weet je zeker dat je {{ count }}
+          {{ count === 1 ? "onderwerp" : "onderwerpen" }} wilt verwijderen?
+        </template>
+        <p v-if="skipped > 0" class="mt-2">
+          {{ skipped }}
+          {{ skipped === 1 ? "onderwerp wordt" : "onderwerpen worden" }}
+          door iemand anders bewerkt en
+          {{ skipped === 1 ? "wordt" : "worden" }} overgeslagen.
+        </p>
+      </v-card-text>
       <v-card-actions>
         <v-spacer />
         <v-btn
@@ -22,8 +36,18 @@
 </template>
 
 <script setup lang="ts">
-const { disabled = false, loading = false } = defineProps<{
-  title: string;
+// count: the number of issues for a bulk deletion; skipped: selected issues that
+// are left out because someone else is editing them.
+const {
+  title = "",
+  count = null,
+  skipped = 0,
+  disabled = false,
+  loading = false,
+} = defineProps<{
+  title?: string;
+  count?: number | null;
+  skipped?: number;
   loading?: boolean;
   disabled?: boolean;
 }>();

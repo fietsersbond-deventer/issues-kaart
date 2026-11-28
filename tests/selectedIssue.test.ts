@@ -271,6 +271,17 @@ describe("geselecteerd onderwerp", () => {
     });
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it("navigeert alleen terug naar de kaart als het onderwerp bij een bulkverwijdering hoort", () => {
+    const bulk = (ids: number[]) => ({
+      type: "issues-deleted",
+      payload: { ids, deletedBy: "Ander", deletedByUserId: 2 },
+    });
+    receive(bulk([2, 3]));
+    expect(navigate).not.toHaveBeenCalled();
+    receive(bulk([3, 1]));
+    expect(navigate).toHaveBeenCalledWith({ path: "/kaart", query: undefined });
+  });
 });
 
 it("keeps the most recently selected issue when older requests resolve last", async () => {

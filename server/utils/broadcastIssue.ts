@@ -71,6 +71,16 @@ emitter.on("issues:imported", (data: WebSocketEvents["issues-imported"]) => {
   connectedPeers.forEach((peer) => peer.send(message));
 });
 
+emitter.on("issues:deleted", (data: WebSocketEvents["issues-deleted"]) => {
+  console.log(
+    "[ws/notify] Broadcasting issues:deleted event for",
+    data.ids.length,
+    "issues",
+  );
+  const message = createIssueMessage("issues-deleted", data);
+  connectedPeers.forEach((peer) => peer.send(message));
+});
+
 /**
  * Registers a public WebSocket peer for issue broadcasts.
  */

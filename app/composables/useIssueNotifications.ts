@@ -69,6 +69,21 @@ export function useIssueNotifications() {
         }
         break;
       }
+      case "issues-deleted": {
+        const payload = (parsed as WebSocketMessage<"issues-deleted">).payload;
+        const count = payload.ids.length;
+        const isOwnAction =
+          Number(authData.value?.id) === payload.deletedByUserId;
+        if (isOwnAction) {
+          snackbar.showMessage(`${count} onderwerpen verwijderd`);
+        } else {
+          snackbar.showPersistent(
+            `${count} onderwerpen verwijderd door ${payload.deletedBy}`,
+            "info",
+          );
+        }
+        break;
+      }
       case "issue-deleted": {
         const payload = parsed.payload as {
           id: number;

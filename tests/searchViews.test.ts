@@ -12,13 +12,13 @@ import IssueEditDialog from "../app/components/IssueEditDialog.vue";
 import IssueDeleteDialog from "../app/components/IssueDeleteDialog.vue";
 import IssueInfoDialog from "../app/components/IssueInfoDialog.vue";
 import IssueCommentsDialog from "../app/components/IssueCommentsDialog.vue";
-import PrintSelectionBar from "../app/components/print/SelectionBar.vue";
+import IssueSelectionBar from "../app/components/IssueSelectionBar.vue";
 import PrintToolbar from "../app/components/print/Toolbar.vue";
 import PrintTable from "../app/components/print/Table.vue";
 import PrintIssueRow from "../app/components/print/IssueRow.vue";
 import { usePrintIssues } from "../app/composables/usePrintIssues";
 import { usePrintMapImages } from "../app/composables/usePrintMapImages";
-import { usePrintSelection } from "../app/composables/usePrintSelection";
+import { useIssueSelection } from "../app/composables/useIssueSelection";
 import { usePrintColumns } from "../app/composables/usePrintColumns";
 import { usePrintOrientation } from "../app/composables/usePrintOrientation";
 import PrintPage from "../app/pages/lijst/afdrukken.vue";
@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.stubGlobal("useRouter", () => router);
   vi.stubGlobal("useFilterQuery", useFilterQuery);
   vi.stubGlobal("useListQuery", useListQuery);
-  vi.stubGlobal("usePrintSelection", usePrintSelection);
+  vi.stubGlobal("useIssueSelection", useIssueSelection);
   sessionStorage.clear();
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -546,7 +546,7 @@ it("renders paginated issue search, enriches category/tag labels and opens the s
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });
 
-it("selects issues for printing across pages when logged in", async () => {
+it("selects issues across pages for printing or deleting when logged in", async () => {
   const authStatus = ref("authenticated");
   vi.stubGlobal("useAuth", () => ({ status: authStatus, token: ref("t") }));
   vi.stubGlobal(
@@ -586,15 +586,17 @@ it("selects issues for printing across pages when logged in", async () => {
   vi.stubGlobal("useSharedAuthWebSocket", () => ({ subscribe: () => vi.fn() }));
   vi.stubGlobal("useTagsApi", () => ({ getTag: (tag: string) => ({ tag }) }));
   vi.stubGlobal("parseSearchTerms", parseSearchTerms);
+  // someone else is editing issue 7
   vi.stubGlobal("useIssueLocks", () => ({
-    getEditAvailability: () => ({
+    getEditAvailability: (id: number) => ({
       isConnected: true,
-      isLockedByOther: false,
-      canEdit: true,
+      isLockedByOther: id === 7,
+      canEdit: id !== 7,
     }),
   }));
   vi.stubGlobal("useIssueEditLock", vi.fn());
-  vi.stubGlobal("useIssuesMethods", () => ({}));
+  const removeMany = vi.fn().mockResolvedValue({ ids: [2] });
+  vi.stubGlobal("useIssuesMethods", () => ({ removeMany }));
   const showError = vi.fn();
   vi.stubGlobal("useSnackbar", () => ({ showError }));
   vi.stubGlobal("useCategories", () => ({ categories: ref([]) }));
@@ -615,12 +617,11 @@ it("selects issues for printing across pages when logged in", async () => {
     }),
     {
       global: {
-        components: { IssueSearchTable, PrintSelectionBar },
+        components: { IssueSearchTable, IssueSelectionBar, IssueDeleteDialog },
         stubs: {
           ...stubs,
           VDataTableServer: Table,
           IssueEditDialog: true,
-          IssueDeleteDialog: true,
           IssueInfoDialog: true,
           IssueCommentsDialog: true,
         },
@@ -633,9 +634,9 @@ it("selects issues for printing across pages when logged in", async () => {
   const button = (text: string) =>
     wrapper.findAll("button").find((b) => b.text().includes(text))!;
   // the list's own button, which starts selecting
-  const startButton = () => wrapper.find('button[aria-label="Afdrukken"]');
+  const startButton = () => wrapper.find('button[aria-label="Selecteren"]');
   expect(table.props("showSelect")).toBe(false);
-  expect(wrapper.findComponent(PrintSelectionBar).exists()).toBe(false);
+  expect(wrapper.findComponent(IssueSelectionBar).exists()).toBe(false);
   // normally titles link to the issue
   expect(wrapper.find("a").exists()).toBe(true);
 
@@ -679,6 +680,34 @@ it("selects issues for printing across pages when logged in", async () => {
 
   await button("Afdrukken").trigger("click");
   expect(globalThis.navigateTo).toHaveBeenCalledWith("/lijst/afdrukken");
+
+  // deleting leaves out issues someone else is editing
+  const bulkDelete = () =>
+    wrapper
+      .findAllComponents(IssueDeleteDialog)
+      .find((d) => d.props("count") !== null)!;
+  await button("Verwijderen").trigger("click");
+  await flushPromises();
+  expect(bulkDelete().props()).toMatchObject({
+    modelValue: true,
+    count: 2,
+    skipped: 1,
+    disabled: false,
+  });
+  removeMany.mockRejectedValueOnce(new Error("offline"));
+  bulkDelete().vm.$emit("confirm");
+  await flushPromises();
+  expect(showError).toHaveBeenCalledWith(
+    "Onderwerpen konden niet worden verwijderd",
+  );
+  expect(bulkDelete().props("modelValue")).toBe(true);
+  bulkDelete().vm.$emit("confirm");
+  await flushPromises();
+  expect(removeMany).toHaveBeenLastCalledWith([2, 1]);
+  expect(bulkDelete().props("modelValue")).toBe(false);
+  // the locked issue stays selected
+  expect(table.props("modelValue")).toEqual([7]);
+
   await button("Selectie wissen").trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("0 geselecteerd");
@@ -769,7 +798,7 @@ function mountPrintPage(fetchIssues: ReturnType<typeof vi.fn>) {
 
 it("prints the selected issues with the chosen columns", async () => {
   localStorage.clear();
-  sessionStorage.setItem("print-selected-ids", "[2,1]");
+  sessionStorage.setItem("issue-selected-ids", "[2,1]");
   const fetchIssues = vi.fn().mockResolvedValue([
     {
       id: 2,
@@ -924,7 +953,7 @@ it("shows why there is nothing to print", async () => {
   expect(empty.text()).toContain("Er zijn geen onderwerpen geselecteerd");
   expect(empty.find("table").exists()).toBe(false);
 
-  sessionStorage.setItem("print-selected-ids", "[1]");
+  sessionStorage.setItem("issue-selected-ids", "[1]");
   const failed = mountPrintPage(vi.fn().mockRejectedValue(new Error("401")));
   await flushPromises();
   expect(failed.text()).toContain("De onderwerpen konden niet worden geladen");

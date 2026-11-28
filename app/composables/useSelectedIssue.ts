@@ -75,6 +75,12 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
       if (deletedId === selectedId.value) {
         navigateTo({ path: "/kaart", query: route.query });
       }
+    } else if (parsed.type === "issues-deleted") {
+      const { ids } =
+        parsed.payload as WebSocketMessage<"issues-deleted">["payload"];
+      if (selectedId.value !== null && ids.includes(selectedId.value)) {
+        navigateTo({ path: "/kaart", query: route.query });
+      }
     }
   });
 

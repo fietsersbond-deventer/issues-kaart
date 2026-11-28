@@ -13,6 +13,7 @@ let routes: {
   create: typeof import("../server/api/issues/index.post").default;
   update: typeof import("../server/api/issues/[id].patch").default;
   remove: typeof import("../server/api/issues/[id].delete").default;
+  removeMany: typeof import("../server/api/issues/bulk-delete.post").default;
   get: typeof import("../server/api/issues/[id].get").default;
   checkSlug: typeof import("../server/api/issues/slug.post").default;
   list: typeof import("../server/api/issues/index.get").default;
@@ -39,6 +40,7 @@ beforeEach(async () => {
     create: (await import("../server/api/issues/index.post")).default,
     update: (await import("../server/api/issues/[id].patch")).default,
     remove: (await import("../server/api/issues/[id].delete")).default,
+    removeMany: (await import("../server/api/issues/bulk-delete.post")).default,
     get: (await import("../server/api/issues/[id].get")).default,
     checkSlug: (await import("../server/api/issues/slug.post")).default,
     list: (await import("../server/api/issues/index.get")).default,
@@ -62,6 +64,7 @@ beforeEach(async () => {
   getEmitter().on("issue:created", emitted);
   getEmitter().on("issue:modified", emitted);
   getEmitter().on("issue:deleted", emitted);
+  getEmitter().on("issues:deleted", emitted);
   getEmitter().on("comment:created", emitted);
   getEmitter().on("comment:modified", emitted);
   getEmitter().on("comment:deleted", emitted);
@@ -538,6 +541,41 @@ describe("issue persistence contracts with the migrated schema", () => {
     await expect(routes.get(h.event)).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+  it("deletes several issues at once, skips unknown ids and broadcasts one notification", async () => {
+    const first = await create("First");
+    const second = await create("Second");
+    const third = await create("Third");
+    emitted.mockClear();
+    h.input.body = { ids: [first.id, third.id, first.id, 999] };
+    expect(await routes.removeMany(h.event)).toEqual({
+      ids: [first.id, third.id],
+    });
+    expect(
+      db
+        .prepare("SELECT id FROM issues")
+        .all()
+        .map((row) => row.id),
+    ).toEqual([second.id]);
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(emitted).toHaveBeenCalledWith({
+      ids: [first.id, third.id],
+      deletedBy: "Test Admin",
+      deletedByUserId: 1,
+    });
+
+    // nothing left to delete: no notification
+    emitted.mockClear();
+    h.input.body = { ids: [first.id] };
+    expect(await routes.removeMany(h.event)).toEqual({ ids: [] });
+    expect(emitted).not.toHaveBeenCalled();
+
+    for (const body of [{}, { ids: [] }, { ids: ["1"] }, { ids: [0] }, null]) {
+      h.input.body = body;
+      await expect(routes.removeMany(h.event)).rejects.toMatchObject({
+        statusCode: 400,
+      });
+    }
   });
   it("lists parsed geometry, tags and image references and supports projections/tag filtering", async () => {
     await create();

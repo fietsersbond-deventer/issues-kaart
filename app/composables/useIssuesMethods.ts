@@ -67,6 +67,15 @@ export function useIssuesMethods() {
     return { id: result.id };
   }
 
+  /** Deletes several issues at once; returns the ids that were deleted. */
+  function removeMany(ids: number[]) {
+    return $fetch<{ ids: number[] }>("/api/issues/bulk-delete", {
+      method: "POST",
+      body: { ids },
+      headers: headers.value,
+    });
+  }
+
   function getImageUrl(id: number): string {
     return `/api/issues/${id}/image`;
   }
@@ -78,6 +87,7 @@ export function useIssuesMethods() {
     update,
     getUniqueSlug,
     remove,
+    removeMany,
     getImageUrl,
   };
 }

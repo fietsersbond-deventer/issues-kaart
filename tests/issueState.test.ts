@@ -116,6 +116,13 @@ it("applies created/modified/deleted notifications and upserts unseen modificati
   expect(store.issues.map((x) => x.title)).toEqual(["Updated", "Two"]);
   message("issue-deleted", { id: 1 });
   expect(store.issues.map((x) => x.id)).toEqual([2]);
+  message("issue-created", { id: 3, title: "Three", geometry, tags: [] });
+  message("issues-deleted", {
+    ids: [2, 9],
+    deletedBy: "Me",
+    deletedByUserId: 1,
+  });
+  expect(store.issues.map((x) => x.id)).toEqual([3]);
 });
 it("reloads categories, tags and then issues after a bulk import", async () => {
   await setup();
@@ -191,9 +198,25 @@ it("shows short own-action notifications, attributed remote notifications and ig
     "3 onderwerpen geïmporteerd door Other",
     "info",
   );
+  // one message for a bulk deletion
+  message("issues-deleted", {
+    ids: [1, 2],
+    deletedBy: "Me",
+    deletedByUserId: 1,
+  });
+  expect(showMessage).toHaveBeenLastCalledWith("2 onderwerpen verwijderd");
+  message("issues-deleted", {
+    ids: [1, 2],
+    deletedBy: "Other",
+    deletedByUserId: 2,
+  });
+  expect(showPersistent).toHaveBeenLastCalledWith(
+    "2 onderwerpen verwijderd door Other",
+    "info",
+  );
   authenticated.value = "unauthenticated";
   message("issue-deleted", { id: 1, title: "Issue", deletedByUserId: 1 });
-  expect(showMessage).toHaveBeenCalledTimes(3);
+  expect(showMessage).toHaveBeenCalledTimes(4);
 });
 
 it("refreshes the persisted snapshot after reconnect and does not duplicate creation notifications", async () => {
