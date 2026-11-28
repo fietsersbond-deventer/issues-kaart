@@ -67,6 +67,26 @@ it("creates the real schema and safely skips every previously applied migration 
     "updated_at",
     "deleted_at",
   ]);
+  const indexes = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
+    .all()
+    .map((row) => row.name);
+  expect(indexes).toEqual(
+    expect.arrayContaining([
+      "idx_issues_legend_id",
+      "idx_issues_updated_by_user_id",
+      "idx_text_updated_by_user_id",
+    ]),
+  );
+  expect(indexes).not.toContain("idx_refresh_tokens_token");
+  expect(indexes).not.toContain("idx_issue_tags_issue_id");
+  expect(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'issue_tags_new'",
+      )
+      .get(),
+  ).toBeUndefined();
   db.close();
   vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
   try {
