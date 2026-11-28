@@ -29,6 +29,7 @@ import {
   resolveImportImages,
 } from "~~/server/utils/importImages";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
+import { getImageVersion } from "~~/server/utils/extractImageUrl";
 
 const countImages = (html: string) => html.match(/<img\b/gi)?.length ?? 0;
 
@@ -243,7 +244,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     "INSERT INTO legend (name, color) VALUES (?, ?)",
   );
   const insertIssue = db.prepare(
-    "INSERT INTO issues (title, slug, description, plain_text, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+    "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
   let tag: string;
   const report = { issuesWithImage: 0, images: 0, removedImages: 0 };
@@ -291,6 +292,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         createUniqueIssueSlug(db, issue.title),
         description,
         getPlainText(description),
+        getImageVersion(description),
         legendIds.get(issue.categoryValue)!,
         JSON.stringify(issue.geometry),
         user?.id ?? null,

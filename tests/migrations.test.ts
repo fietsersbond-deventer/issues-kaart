@@ -129,6 +129,36 @@ it("backfills unique normalized slugs for existing issues", async () => {
   }
 });
 
+it("backfills the image version of existing issues", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT)");
+    const insert = db.prepare(
+      "INSERT INTO issues (id, description) VALUES (?, ?)",
+    );
+    const withImage =
+      '<p>Tekst</p><img src="data:image/png;base64,aGVsbG8="><img src="data:image/png;base64,bmV3">';
+    insert.run(1, withImage);
+    insert.run(2, '<p>Geen afbeelding</p><img src="https://img.test/a.png">');
+    insert.run(3, null);
+    const { default: addIssueImageVersion } =
+      await import("../server/database/migrations/0021_add_issue_image_version.js");
+    addIssueImageVersion(db);
+    // Same version as the server computes on every write.
+    const { getImageVersion } = await import("../server/utils/extractImageUrl");
+    expect(
+      db.prepare("SELECT id, image_version FROM issues ORDER BY id").all(),
+    ).toEqual([
+      { id: 1, image_version: getImageVersion(withImage) },
+      { id: 2, image_version: null },
+      { id: 3, image_version: null },
+    ]);
+    expect(getImageVersion(withImage)).toMatch(/^[0-9a-f]{64}$/);
+  } finally {
+    db.close();
+  }
+});
+
 it("does not mark a failed migration as applied and can retry after a read failure", async () => {
   const listing = vi
     .spyOn(fs, "readdirSync")
