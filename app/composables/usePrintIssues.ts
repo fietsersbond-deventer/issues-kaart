@@ -5,7 +5,7 @@ import type { PrintIssue } from "~~/shared/types/Issue";
  * which is read after mounting, so loading starts then too.
  */
 export function usePrintIssues() {
-  const { selectedIds } = usePrintSelection();
+  const { selectedIds } = useIssueSelection();
   const { token } = useAuth();
 
   const issues = ref<PrintIssue[]>([]);

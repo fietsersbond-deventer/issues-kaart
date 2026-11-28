@@ -1,7 +1,7 @@
 <template>
   <div>
-    <PrintSelectionBar
-      v-if="isSelectingForPrint"
+    <IssueSelectionBar
+      v-if="isSelectingIssues"
       :selected-count="selectedIds.length"
       :total-items="totalItems"
       :selecting-all="selectingAll"
@@ -9,6 +9,7 @@
       @clear="clearSelected"
       @cancel="stopSelecting"
       @print="printSelection"
+      @delete="bulkDeleteDialog = true"
     />
     <IssueSearchTable
       v-model:page="page"
@@ -19,7 +20,7 @@
       :total-items="totalItems"
       :pending="pending"
       :emphasize-filter="emphasizeFilter"
-      :selectable="isSelectingForPrint"
+      :selectable="isSelectingIssues"
       @row-click="onRowClick"
       @edit="openEditDialog"
       @delete="confirmDelete"
@@ -29,17 +30,17 @@
       <template #actions>
         <IssueFilter />
         <v-btn
-          v-if="status === 'authenticated' && !isSelectingForPrint"
-          icon="mdi-printer"
+          v-if="status === 'authenticated' && !isSelectingIssues"
+          icon="mdi-checkbox-multiple-marked-outline"
           variant="text"
-          aria-label="Afdrukken"
+          aria-label="Selecteren"
           @click="startSelecting"
         >
-          <v-icon icon="mdi-printer" />
+          <v-icon icon="mdi-checkbox-multiple-marked-outline" />
           <v-tooltip
             activator="parent"
             location="top"
-            text="Onderwerpen selecteren om af te drukken"
+            text="Onderwerpen selecteren om af te drukken of te verwijderen"
           />
         </v-btn>
       </template>
@@ -62,6 +63,15 @@
         !issueLocks.getEditAvailability(issueToDelete.id).canEdit
       "
       @confirm="deleteIssue"
+    />
+
+    <IssueDeleteDialog
+      v-model="bulkDeleteDialog"
+      :count="deletableIds.length"
+      :skipped="selectedIds.length - deletableIds.length"
+      :loading="deletingSelection"
+      :disabled="deletableIds.length === 0"
+      @confirm="deleteSelection"
     />
 
     <IssueInfoDialog
@@ -88,7 +98,12 @@ useTitle("Onderwerpen");
 
 const { trackSiteSearch } = useMatomoTracking();
 const issueLocks = useIssueLocks();
-const { get: getIssue, getUpdatedBy, remove: removeIssue } = useIssuesMethods();
+const {
+  get: getIssue,
+  getUpdatedBy,
+  remove: removeIssue,
+  removeMany: removeIssues,
+} = useIssuesMethods();
 const { showError } = useSnackbar();
 const { token, status } = useAuth();
 const authHeaders = computed(() => {
@@ -329,7 +344,12 @@ watch(urlSearch, () => {
 const ws = useSharedIssuesWebSocket();
 const unsubscribe = ws.subscribe((message) => {
   if (
-    ["issue-created", "issue-modified", "issue-deleted"].includes(message.type)
+    [
+      "issue-created",
+      "issue-modified",
+      "issue-deleted",
+      "issues-deleted",
+    ].includes(message.type)
   ) {
     refreshResults();
   }
@@ -365,7 +385,8 @@ const issues = computed(() =>
 );
 const totalItems = computed(() => searchResponse.value?.total ?? 0);
 
-// Printing a selection of issues is only available when logged in.
+// Bulk actions on a selection of issues (printing, deleting) are only available
+// when logged in.
 const {
   isSelecting,
   selectedIds,
@@ -373,9 +394,10 @@ const {
   stopSelecting,
   toggleSelected,
   addSelected,
+  removeSelected,
   clearSelected,
-} = usePrintSelection();
-const isSelectingForPrint = computed(
+} = useIssueSelection();
+const isSelectingIssues = computed(
   () => status.value === "authenticated" && isSelecting.value,
 );
 const selectingAll = ref(false);
@@ -400,8 +422,34 @@ function printSelection() {
   navigateTo("/lijst/afdrukken");
 }
 
+const bulkDeleteDialog = ref(false);
+const deletingSelection = ref(false);
+// Issues someone else is editing are left out.
+const deletableIds = computed(() =>
+  selectedIds.value.filter((id) => issueLocks.getEditAvailability(id).canEdit),
+);
+
+async function deleteSelection() {
+  const ids = deletableIds.value;
+  if (ids.length === 0) return;
+
+  deletingSelection.value = true;
+  try {
+    const result = await removeIssues(ids);
+    // ids that no longer exist are gone too
+    removeSelected(ids);
+    bulkDeleteDialog.value = false;
+    if (result.ids.length > 0) await refreshResults();
+  } catch (error) {
+    console.error("Failed to delete selected issues:", error);
+    showError("Onderwerpen konden niet worden verwijderd");
+  } finally {
+    deletingSelection.value = false;
+  }
+}
+
 function onRowClick(event: Event, item: IssueSearchItem) {
-  if (isSelectingForPrint.value) toggleSelected(item.id);
+  if (isSelectingIssues.value) toggleSelected(item.id);
   else gotoIssue(event, item);
 }
 

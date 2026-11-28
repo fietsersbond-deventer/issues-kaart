@@ -218,12 +218,12 @@ it("sets the page title and preserves the last nonempty title", async () => {
   expect(result.currentTitle.value).toBe("Issue");
   expect(computed(() => result.currentTitle.value).value).toBe("Issue");
 });
-it("keeps the print selection in sessionStorage, shared between users of the composable", async () => {
-  const { usePrintSelection } =
-    await import("../app/composables/usePrintSelection");
+it("keeps the issue selection in sessionStorage, shared between users of the composable", async () => {
+  const { useIssueSelection } =
+    await import("../app/composables/useIssueSelection");
   const { withSetup } = await import("./helpers/vue");
   sessionStorage.clear();
-  const { value: list, wrapper } = withSetup(usePrintSelection);
+  const { value: list, wrapper } = withSetup(useIssueSelection);
   await nextTick();
   expect(list.isSelecting.value).toBe(false);
   list.startSelecting();
@@ -232,16 +232,18 @@ it("keeps the print selection in sessionStorage, shared between users of the com
   list.toggleSelected(1);
   await nextTick();
   expect(list.selectedIds.value).toEqual([3, 2]);
-  expect(JSON.parse(sessionStorage.getItem("print-selected-ids")!)).toEqual([
+  expect(JSON.parse(sessionStorage.getItem("issue-selected-ids")!)).toEqual([
     3, 2,
   ]);
   wrapper.unmount();
 
   // e.g. the print page, or the list after a reload
-  const { value: printPage } = withSetup(usePrintSelection);
+  const { value: printPage } = withSetup(useIssueSelection);
   await nextTick();
   expect(printPage.isSelecting.value).toBe(true);
   expect(printPage.selectedIds.value).toEqual([3, 2]);
+  printPage.removeSelected([3, 9]);
+  expect(printPage.selectedIds.value).toEqual([2]);
   printPage.clearSelected();
   expect(printPage.selectedIds.value).toEqual([]);
   printPage.addSelected([5]);

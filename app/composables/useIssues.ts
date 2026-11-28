@@ -88,6 +88,13 @@ export const useIssues = defineStore("issues", () => {
         issues.value = issues.value.filter((i) => i.id !== issueId);
         break;
       }
+      case "issues-deleted": {
+        const { ids } = (parsed as WebSocketMessage<"issues-deleted">).payload;
+        issues.value = issues.value.filter(
+          (i) => i.id === undefined || !ids.includes(i.id),
+        );
+        break;
+      }
       case "issues-imported": {
         // An import adds a tag and may add categories; load those first.
         void Promise.all([categoryStore.refresh(), tagsApi.refreshTags()]).then(

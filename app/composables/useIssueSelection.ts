@@ -1,15 +1,15 @@
 import { useSessionStorage } from "@vueuse/core";
 
 /**
- * The issues selected in the list for printing, and whether the list is in
- * selection mode. Kept in sessionStorage, so the selection survives a reload and
- * reaches the print page. Read after mounting, which keeps hydration consistent.
+ * The issues selected in the list for a bulk action (printing, deleting), and
+ * whether the list is in selection mode. Kept in sessionStorage, so the selection
+ * survives a reload and reaches the print page. Read after mounting, which keeps hydration consistent.
  */
-export function usePrintSelection() {
-  const isSelecting = useSessionStorage("print-selecting", false, {
+export function useIssueSelection() {
+  const isSelecting = useSessionStorage("issue-selecting", false, {
     initOnMounted: true,
   });
-  const selectedIds = useSessionStorage<number[]>("print-selected-ids", [], {
+  const selectedIds = useSessionStorage<number[]>("issue-selected-ids", [], {
     initOnMounted: true,
   });
 
@@ -33,6 +33,11 @@ export function usePrintSelection() {
     selectedIds.value = [...new Set([...selectedIds.value, ...ids])];
   }
 
+  /** Removes ids from the selection, e.g. issues that were deleted. */
+  function removeSelected(ids: number[]) {
+    selectedIds.value = selectedIds.value.filter((id) => !ids.includes(id));
+  }
+
   function clearSelected() {
     selectedIds.value = [];
   }
@@ -44,6 +49,7 @@ export function usePrintSelection() {
     stopSelecting,
     toggleSelected,
     addSelected,
+    removeSelected,
     clearSelected,
   };
 }

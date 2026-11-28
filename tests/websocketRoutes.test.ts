@@ -100,18 +100,18 @@ it("broadcasts one notification per connected peer and never sends to closed pee
     ["issue:modified", "issue-modified"],
     ["issue:deleted", "issue-deleted"],
     ["issues:imported", "issues-imported"],
+    ["issues:deleted", "issues-deleted"],
   ]) {
-    getEmitter().emit(event!, { id: 1, title: "Issue" });
-    expect(a.send).toHaveBeenLastCalledWith(
-      JSON.stringify({ type, payload: { id: 1, title: "Issue" } }),
-    );
+    const payload = { id: 1, title: "Issue", ids: [1] };
+    getEmitter().emit(event!, payload);
+    expect(a.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
   }
-  expect(a.send).toHaveBeenCalledTimes(4);
-  expect(b.send).toHaveBeenCalledTimes(4);
+  expect(a.send).toHaveBeenCalledTimes(5);
+  expect(b.send).toHaveBeenCalledTimes(5);
   notify.close(cast(a));
   getEmitter().emit("issue:created", { id: 2 });
-  expect(a.send).toHaveBeenCalledTimes(4);
-  expect(b.send).toHaveBeenCalledTimes(5);
+  expect(a.send).toHaveBeenCalledTimes(5);
+  expect(b.send).toHaveBeenCalledTimes(6);
   notify.close(cast(b));
 });
 
