@@ -4,7 +4,7 @@ import { normalizeSlug } from "~~/shared/utils/slug";
 import { toTagType } from "./typeConversions";
 
 const MAX_TAG_LENGTH = 30;
-const MAX_TAGS_PER_ISSUE = 10;
+export const MAX_TAGS_PER_ISSUE = 10;
 
 export function normalizeTag(tag: unknown): string | null {
   if (typeof tag !== "string") return null;

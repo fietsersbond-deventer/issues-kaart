@@ -26,13 +26,12 @@
             />
           </td>
           <td>
-            <span
-              v-if="row.sourceColor"
-              class="source-color"
-              :style="{ backgroundColor: row.sourceColor }"
-              :title="`Kleur in het bestand: ${row.sourceColor}`"
+            <ImportValueLabel
+              :value="row.value"
+              :text="label(row.value)"
+              :icon="row.sourceIcon"
+              :color="row.sourceColor"
             />
-            {{ label(row.value) }}
           </td>
           <td class="text-right">{{ row.count }}</td>
           <td class="py-2">
@@ -72,6 +71,12 @@
         </tr>
       </tbody>
     </v-table>
+    <ImportTagTable
+      v-if="tagField"
+      v-model:rows="tagRows"
+      :tag-field="tagField"
+      class="mt-6"
+    />
     <v-alert v-if="problem" type="warning" variant="tonal" class="mt-4">
       {{ problem }}
     </v-alert>
@@ -92,13 +97,22 @@
 <script setup lang="ts">
 import type { Legend } from "~~/server/database/schema";
 import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
+import type { ImportTagRow } from "~/types/ImportTagRow";
 import ColorPicker from "~/components/admin/legend/ColorPicker.vue";
+import ImportTagTable from "~/components/admin/import/ImportTagTable.vue";
+import ImportValueLabel from "~/components/admin/import/ImportValueLabel.vue";
 
-const { categoryField, categories = [] } = defineProps<{
+const {
+  categoryField,
+  tagField = undefined,
+  categories = [],
+} = defineProps<{
   categoryField?: string;
+  tagField?: string;
   categories?: Pick<Legend, "id" | "name">[];
 }>();
 const rows = defineModel<ImportCategoryRow[]>("rows", { required: true });
+const tagRows = defineModel<ImportTagRow[]>("tagRows", { default: () => [] });
 
 const emit = defineEmits<{ previous: []; next: [] }>();
 
@@ -135,15 +149,6 @@ const problem = computed(() => {
 </script>
 
 <style scoped>
-.source-color {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 6px;
-  border-radius: 50%;
-  vertical-align: middle;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
 .category-column {
   min-width: 280px;
 }

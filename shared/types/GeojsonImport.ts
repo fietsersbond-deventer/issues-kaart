@@ -11,6 +11,8 @@ export type ImportSettings = {
   titleField?: string;
   /** Field whose values decide the category; omitted means one category. */
   categoryField?: string;
+  /** Field whose values decide the tags; may equal `categoryField`. */
+  tagField?: string;
   /** Field taken over as (sanitized) HTML, e.g. a KML description. */
   htmlField?: string;
   /** Fields shown as heading + text in the description. */
@@ -26,10 +28,17 @@ export type CategoryTarget =
  */
 export type CategoryMappings = Record<string, CategoryTarget>;
 
+/**
+ * Tags per value of `tagField`: existing tags or new tag names. Values
+ * without an entry get no tags (besides the import tag).
+ */
+export type TagMappings = Record<string, string[]>;
+
 export type ImportRequest = {
   geojson: FeatureCollection;
   settings: ImportSettings;
   mappings: CategoryMappings;
+  tagMappings?: TagMappings;
   /** Original file name, used in the label of the import tag. */
   fileName?: string;
 };
@@ -45,6 +54,8 @@ export type ImportResult = {
   images: number;
   /** Images removed by the HTML sanitizer; should be 0. */
   removedImages: number;
+  /** Tags created by this import, besides the import tag. */
+  newTags: number;
 };
 
 export type ImportField = {
@@ -58,6 +69,8 @@ export type CategoryValue = {
   count: number;
   /** Most common color of these features in the file, if any (#rrggbb). */
   color?: string;
+  /** Most common icon of these features (URL or `kmz-file:` source). */
+  icon?: string;
 };
 
 export type ImportIssue = {
@@ -65,4 +78,6 @@ export type ImportIssue = {
   description: string;
   geometry: ImportGeometry;
   categoryValue: string;
+  /** Value of `tagField` ("" without tag field). */
+  tagValue: string;
 };

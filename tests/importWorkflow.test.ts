@@ -327,7 +327,7 @@ describe("reading import files in the browser", () => {
   </Folder>
 </Document></kml>`;
 
-  it("converts KML with folder, HTML description and media links, keeping only the style color", async () => {
+  it("converts KML with folder, HTML description and media links, keeping only style name and color", async () => {
     const result = await readImportFile(
       new File([kml('<img src="https://img.test/a.jpg">Tekst')], "kaart.kml"),
     );
@@ -339,8 +339,49 @@ describe("reading import files in the browser", () => {
       Urgentie: "Hoog",
       // KML colors are aabbggrr; ff0000ff is opaque red.
       "icon-color": "#ff0000",
+      icoon: "s",
       description:
         '<img src="https://img.test/a.jpg">Tekst<img src="https://img.test/b.jpg">',
+    });
+  });
+
+  it("gives Google My Maps points a style field, icon and color from the style name", async () => {
+    // As exported by Google My Maps: no <color>, the color is in the image and
+    // the style name; "-nodesc" is the same icon for points without text.
+    const style = (id: string, href: string) =>
+      `<Style id="${id}-normal"><IconStyle><Icon><href>${href}</href></Icon></IconStyle></Style>` +
+      `<StyleMap id="${id}"><Pair><key>normal</key><styleUrl>#${id}-normal</styleUrl></Pair></StyleMap>`;
+    const point = (name: string, id: string) =>
+      `<Placemark><name>${name}</name><styleUrl>#${id}</styleUrl><Point><coordinates>6,52</coordinates></Point></Placemark>`;
+    const doc = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+      ${style("icon-1899-FF5252", "images/icon-6.png")}
+      ${style("icon-1899-FF5252-nodesc", "images/icon-6.png")}
+      ${style("icon-ci-2", "https://img.test/eigen.png")}
+      ${point("A", "icon-1899-FF5252")}${point("B", "icon-1899-FF5252-nodesc")}${point("C", "icon-ci-2")}
+    </Document></kml>`;
+    const archive = zipSync({
+      "doc.kml": strToU8(doc),
+      "images/icon-6.png": new Uint8Array([6]),
+    });
+    const { collection, images } = await readImportFile(
+      new File([archive], "mymaps.kmz"),
+    );
+    expect(listImportFields(collection).map(({ name }) => name)).toEqual([
+      "name",
+      "icoon",
+    ]);
+    expect(listCategoryValues(collection, "icoon")).toEqual([
+      {
+        value: "icon-1899-FF5252",
+        count: 2,
+        color: "#ff5252",
+        icon: "kmz-file:images/icon-6.png",
+      },
+      { value: "icon-ci-2", count: 1, icon: "https://img.test/eigen.png" },
+    ]);
+    expect(images.get("kmz-file:images/icon-6.png")).toEqual({
+      bytes: new Uint8Array([6]),
+      type: "image/png",
     });
   });
 
@@ -548,6 +589,7 @@ describe("import routes", () => {
       issuesWithImage: 0,
       images: 0,
       removedImages: 0,
+      newTags: 0,
     });
     getEmitter().off("issues:imported", emitted);
 
@@ -663,6 +705,47 @@ describe("import routes", () => {
       'Categorie "routes" bestaat al',
     ],
     [{ mappings: { Route: {} } }, 'Ongeldige categorie voor "Route"'],
+    [
+      { settings: settings({ tagField: "onbekend" }) },
+      'Gegevensveld "onbekend" bestaat niet',
+    ],
+    [
+      {
+        settings: settings({ categoryField: "soort", tagField: "soort" }),
+        tagMappings: ["x"],
+      },
+      "Ongeldige tagkoppeling",
+    ],
+    [
+      {
+        settings: settings({ categoryField: "soort", tagField: "soort" }),
+        tagMappings: { Fiets: ["x"] },
+      },
+      'Waarde "Fiets" komt niet voor in het tagveld',
+    ],
+    [
+      {
+        settings: settings({ categoryField: "soort", tagField: "soort" }),
+        tagMappings: { Route: "x" },
+      },
+      'Ongeldige tags voor "Route"',
+    ],
+    [
+      {
+        settings: settings({ categoryField: "soort", tagField: "soort" }),
+        tagMappings: { Route: ["---"] },
+      },
+      'Ongeldige tag "---"',
+    ],
+    [
+      {
+        settings: settings({ categoryField: "soort", tagField: "soort" }),
+        tagMappings: {
+          Route: Array.from({ length: 10 }, (_, i) => `tag-${i}`),
+        },
+      },
+      '"Route" heeft meer dan 9 tags',
+    ],
   ])(
     "rejects invalid input without writing (%#)",
     async (overrides, message) => {
@@ -755,6 +838,40 @@ describe("import routes", () => {
         message: expect.stringContaining(message),
       });
     }
+  });
+
+  it("adds the chosen tags per tag-field value next to the import tag", async () => {
+    db.exec(
+      "INSERT INTO tags (tag, label) VALUES ('gevaarlijk', 'Gevaarlijk')",
+    );
+    h.input.body = request({
+      settings: settings({
+        titleField: "naam",
+        categoryField: "soort",
+        tagField: "soort",
+        fields: ["info"],
+      }),
+      tagMappings: {
+        Oversteek: ["Gevaarlijk", "Nieuwe Tag", "nieuwe-tag"],
+        Route: [],
+      },
+    });
+    const result = await importRoute(h.event);
+    expect(result).toMatchObject({ issues: 3, newTags: 1 });
+    const tagsOf = (id: number) =>
+      (
+        db
+          .prepare(
+            "SELECT t.tag FROM issue_tags it JOIN tags t ON t.id = it.tag_id WHERE it.issue_id = ? ORDER BY t.tag",
+          )
+          .all(id) as { tag: string }[]
+      ).map(({ tag }) => tag);
+    expect(tagsOf(1)).toEqual(["gevaarlijk", result.tag, "nieuwe-tag"]);
+    expect(tagsOf(2)).toEqual([result.tag]);
+    // The tag field is not repeated in the description.
+    expect(
+      db.prepare("SELECT description FROM issues WHERE id = 1").get(),
+    ).toEqual({ description: "<h3>info</h3><p>a &lt; b<br />regel 2</p>" });
   });
 
   it("embeds stored images while saving and removes them afterwards", async () => {

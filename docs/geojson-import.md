@@ -32,15 +32,28 @@ opgeslagen.
    - **Gegevensveld voor titel**: bijvoorbeeld `name`. Objecten zonder waarde
      krijgen de standaardtitel.
    - **Gegevensveld voor categorie**: het veld dat bepaalt in welke categorie een
-     object komt. Bij KML/KMZ is dat standaard `folder`: de laag in Google My Maps.
-     Zonder veld komen alle objecten in één categorie.
+     object komt. Zonder veld komen alle objecten in één categorie. Bij KML/KMZ
+     zijn er twee extra velden:
+     - `folder`: de laag in Google My Maps;
+     - `icoon`: het icoon van een punt. Binnen één laag onderscheidt Google My
+       Maps punten alleen met hun icoon.
+
+     Standaard wordt `folder` gekozen als het bestand meerdere lagen heeft, en
+     anders `icoon` als de punten verschillende iconen hebben. In de volgende stap
+     zie je bij elke waarde het icoon.
+
+   - **Gegevensveld voor tags** (optioneel): elke waarde van dit veld kun je in de
+     volgende stap tags geven. Dit mag hetzelfde veld zijn als voor de categorie,
+     maar ook een ander. Bijvoorbeeld: categorie op `folder` en tags op `icoon`.
    - **Gegevensveld met HTML-opmaak**: wordt met opmaak en afbeeldingen
      overgenomen. Bij KML/KMZ is dat standaard `description`.
    - **Velden in de beschrijving**: elk aangevinkt veld komt als kopje met tekst in
      de beschrijving. Lege waarden worden overgeslagen.
 3. **Categorieën**: koppel elke waarde van het categorieveld aan een bestaande
    categorie of maak een nieuwe aan met naam en kleur. Vink waarden uit die je niet
-   wilt importeren. Er wordt niets automatisch gekoppeld. Heeft het bestand een
+   wilt importeren. Er wordt niets automatisch gekoppeld. Heb je een tagveld
+   gekozen, dan kies of typ je daaronder per waarde de tags (maximaal 9, naast de
+   importtag). Heeft het bestand een
    kleur voor die objecten (bijvoorbeeld de kleur van een laag in Google My Maps),
    dan zie je die als bolletje en krijgt een nieuwe categorie de kleur uit de
    kleurenset die er het meest op lijkt.
@@ -66,4 +79,3 @@ opgeslagen.
 - Opnieuw importeren voegt nieuwe onderwerpen toe, met een nieuwe tag. Bestaande
   onderwerpen worden niet bijgewerkt of vervangen.
 - Andere gebruikers zien één melding met het aantal geïmporteerde onderwerpen.
-- Andere tags worden (nog) niet uit het bestand overgenomen.

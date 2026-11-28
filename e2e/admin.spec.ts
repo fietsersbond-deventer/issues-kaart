@@ -124,7 +124,16 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
   const next = step.getByRole("button", { name: "Volgende", exact: true });
   await next.click();
   await expect(step.getByText("Urgentie — Hoog")).toBeVisible();
+  await step
+    .getByRole("combobox", { name: "Gegevensveld voor tags (optioneel)" })
+    .press("Enter");
+  await page.getByRole("option", { name: "Urgentie", exact: true }).click();
   await next.click();
+  // A new tag for all objects with urgency "Hoog".
+  const tags = step.getByRole("combobox", { name: "Tags voor Hoog" });
+  await tags.fill("e2e-urgent");
+  await tags.press("Enter");
+  await tags.press("Escape");
 
   const importButton = next;
   await expect(importButton).toBeDisabled();
@@ -159,7 +168,7 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
     (category: { name: string }) => category.name === "E2E Verkeer",
   );
   const rows = await (
-    await request.get("/api/issues?fields=id,title,legend_id,description")
+    await request.get("/api/issues?fields=id,title,legend_id,description,tags")
   ).json();
   const crossing = rows.find(
     (row: { title: string }) => row.title === "E2E Kruising",
@@ -170,6 +179,7 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
   expect(crossing.legend_id).toBe(created.id);
   expect(crossing.description).toContain('src="data:image/jpeg;base64,');
   expect(roundabout.legend_id).toBe(existing.id);
+  expect(crossing.tags).toEqual(expect.arrayContaining(["e2e-urgent"]));
   // Both issues carry the import tag, so the import can be found afterwards.
   const tagged = await (
     await request.get(`/api/issues?fields=id&tag=${tag}`)

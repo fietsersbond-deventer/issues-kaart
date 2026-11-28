@@ -3,6 +3,8 @@ import { kmlWithFolders, type Folder, type Root } from "@tmcw/togeojson";
 import { unzip, type Unzipped } from "fflate";
 import {
   COLOR_FIELDS,
+  ICON_FIELD,
+  STYLE_CATEGORY_FIELD,
   escapeHtml,
   isStyleField,
   findImageSources,
@@ -46,8 +48,22 @@ function joinPath(directory: string, path: string): string {
 }
 
 /**
+ * The style of a KML feature without the variants Google My Maps adds for
+ * the same icon ("-nodesc" for points without description, "-normal" and
+ * "-highlight" from a StyleMap).
+ */
+function styleName(styleUrl: unknown): string | undefined {
+  if (typeof styleUrl !== "string") return undefined;
+  const name = styleUrl
+    .replace(/^.*#/, "")
+    .replace(/(-(nodesc|normal|highlight))+$/, "");
+  return name || undefined;
+}
+
+/**
  * Normalizes one KML feature: HTML description as text, Google My Maps media
- * links as images, folder path as a field and style properties removed.
+ * links as images, folder path and style name as fields, and of the style
+ * properties only colors and icon kept.
  */
 function normalizeKmlFeature(
   feature: Feature<Geometry | null>,
@@ -56,10 +72,31 @@ function normalizeKmlFeature(
 ): Feature<Geometry | null> {
   const properties: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(feature.properties ?? {})) {
-    // Of the KML styling only the colors are kept, to suggest category colors.
-    if (!isStyleField(key) || COLOR_FIELDS.includes(key)) {
+    // Of the KML styling only the colors and the icon are kept, to suggest
+    // category colors and to show the icon of each category value.
+    if (
+      !isStyleField(key) ||
+      COLOR_FIELDS.includes(key) ||
+      key === ICON_FIELD
+    ) {
       properties[key] = value;
     }
+  }
+
+  // Google My Maps distinguishes points within a layer only by their style.
+  const style = styleName(feature.properties?.styleUrl);
+  if (style) {
+    properties[STYLE_CATEGORY_FIELD] = style;
+    // A KMZ export bakes the color into the icon image; the style name keeps
+    // it (e.g. "icon-1899-FF5252").
+    const color = style.match(/-([0-9a-f]{6})(?:-|$)/i)?.[1];
+    if (color && !COLOR_FIELDS.some((field) => properties[field])) {
+      properties["icon-color"] = `#${color.toLowerCase()}`;
+    }
+  }
+  const icon = properties[ICON_FIELD];
+  if (typeof icon === "string") {
+    properties[ICON_FIELD] = localImage(icon) ?? icon;
   }
 
   const rawDescription = properties.description as

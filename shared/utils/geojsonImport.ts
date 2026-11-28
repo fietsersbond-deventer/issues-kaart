@@ -59,6 +59,16 @@ export function isStyleField(name: string): boolean {
   );
 }
 
+/** Style field with the icon of a point (URL or `kmz-file:` source). */
+export const ICON_FIELD = "icon";
+
+/**
+ * Field with the style name of a KML feature. Google My Maps distinguishes
+ * points within one layer only by their style (icon), so it can serve as
+ * category field.
+ */
+export const STYLE_CATEGORY_FIELD = "icoon";
+
 /** Style fields that hold a feature's color, in order of preference. */
 export const COLOR_FIELDS = ["marker-color", "icon-color", "stroke", "fill"];
 
@@ -97,31 +107,53 @@ export function categoryValueOf(
   return categoryField ? fieldText(properties?.[categoryField]) : "";
 }
 
+/** Counts how often each item occurs per category value. */
+class Tally {
+  private counts = new Map<string, Map<string, number>>();
+
+  add(value: string, item: string | undefined) {
+    if (!item) return;
+    const items = this.counts.get(value) ?? new Map<string, number>();
+    items.set(item, (items.get(item) ?? 0) + 1);
+    this.counts.set(value, items);
+  }
+
+  /** The most common item; a tie is broken alphabetically. */
+  mostCommon(value: string): string | undefined {
+    const items = this.counts.get(value);
+    return items
+      ? [...items].sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+        )[0]![0]
+      : undefined;
+  }
+}
+
 /** Unique category values with their number of features, most frequent first. */
 export function listCategoryValues(
   collection: FeatureCollection,
   categoryField: string | undefined,
 ): CategoryValue[] {
   const counts = new Map<string, number>();
-  const colors = new Map<string, Map<string, number>>();
+  const colors = new Tally();
+  const icons = new Tally();
   for (const feature of collection.features) {
     if (!feature.geometry) continue;
     const value = categoryValueOf(feature.properties, categoryField);
     counts.set(value, (counts.get(value) ?? 0) + 1);
-    const color = featureColor(feature.properties);
-    if (!color) continue;
-    const valueColors = colors.get(value) ?? new Map<string, number>();
-    valueColors.set(color, (valueColors.get(color) ?? 0) + 1);
-    colors.set(value, valueColors);
+    colors.add(value, featureColor(feature.properties));
+    const icon: unknown = feature.properties?.[ICON_FIELD];
+    icons.add(value, typeof icon === "string" ? icon : undefined);
   }
-  const mostCommon = (valueColors?: Map<string, number>) =>
-    valueColors &&
-    [...valueColors].sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-    )[0]![0];
   return Array.from(counts, ([value, count]) => {
-    const color = mostCommon(colors.get(value));
-    return color ? { value, count, color } : { value, count };
+    const color = colors.mostCommon(value);
+    const icon = icons.mostCommon(value);
+    return {
+      value,
+      count,
+      ...(color && { color }),
+      ...(icon && { icon }),
+    };
   }).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
@@ -153,10 +185,11 @@ export function buildImportDescription(
     ? fieldText(properties?.[settings.htmlField])
     : "";
   if (html) parts.push(html);
-  // Fields used for title, category or HTML are not repeated.
+  // Fields used for title, category, tags or HTML are not repeated.
   const used = [
     settings.titleField,
     settings.categoryField,
+    settings.tagField,
     settings.htmlField,
   ];
   for (const field of settings.fields) {
@@ -208,6 +241,7 @@ export function buildImportIssues(
         fieldText(feature.properties?.[settings.titleField])) ||
       settings.title.trim();
     const description = buildImportDescription(feature.properties, settings);
+    const tagValue = categoryValueOf(feature.properties, settings.tagField);
     try {
       flattenEach(feature, (part: Feature) => {
         if (!part.geometry) return;
@@ -221,7 +255,7 @@ export function buildImportIssues(
           );
         }
         if (!booleanValid(geometry)) throw new Error("ongeldige geometrie");
-        issues.push({ title, description, geometry, categoryValue });
+        issues.push({ title, description, geometry, categoryValue, tagValue });
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);

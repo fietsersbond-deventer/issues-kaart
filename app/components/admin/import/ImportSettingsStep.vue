@@ -32,6 +32,15 @@
       class="mb-2"
     />
     <v-select
+      v-model="settings.tagField"
+      :items="fieldNames"
+      label="Gegevensveld voor tags (optioneel)"
+      hint="Elke waarde van dit veld kun je in de volgende stap tags geven. Mag hetzelfde veld zijn als voor de categorie."
+      persistent-hint
+      clearable
+      class="mb-2"
+    />
+    <v-select
       v-model="settings.htmlField"
       :items="fieldNames"
       label="Gegevensveld met HTML-opmaak (optioneel)"
@@ -91,7 +100,7 @@ const emit = defineEmits<{ previous: []; next: [] }>();
 const fieldNames = computed(() => fields.map(({ name }) => name));
 
 /**
- * Fields used as title, category or HTML are hidden here and left out of the
+ * Fields used as title, category, tags or HTML are hidden here and left out of the
  * description (see buildImportDescription), but keep their checkbox state.
  */
 const usedFields = computed(
@@ -100,6 +109,7 @@ const usedFields = computed(
       [
         settings.value.titleField,
         settings.value.categoryField,
+        settings.value.tagField,
         settings.value.htmlField,
       ].filter(Boolean),
     ),

@@ -289,6 +289,7 @@ describe("import wizard", () => {
     VCheckboxBtn: Input("VCheckboxBtn"),
     VProgressLinear: true,
     VColorPicker: Input("VColorPicker"),
+    TagSelect: Input("TagSelect"),
     VMenu: defineComponent({
       setup(_, { slots }) {
         return () =>
@@ -357,6 +358,7 @@ describe("import wizard", () => {
       issuesWithImage: 1,
       images: 1,
       removedImages: 0,
+      newTags: 1,
     });
   });
 
@@ -403,7 +405,20 @@ describe("import wizard", () => {
       "update:modelValue",
       "name",
     );
+    // Tags come from another field than the category.
+    select(wrapper, "Gegevensveld voor tags (optioneel)").vm.$emit(
+      "update:modelValue",
+      "urgentie",
+    );
     await button(wrapper, "Volgende").trigger("click");
+    const tagSelects = wrapper.findAllComponents({ name: "TagSelect" });
+    expect(tagSelects.map((tags) => tags.props("label")).sort()).toEqual([
+      "Tags voor (leeg)",
+      "Tags voor Hoog",
+    ]);
+    tagSelects
+      .find((tags) => tags.props("label") === "Tags voor Hoog")!
+      .vm.$emit("update:modelValue", ["gevaarlijk", "Nieuw"]);
 
     // Nothing is chosen automatically.
     expect(wrapper.text()).toContain('Kies een categorie voor "Knelpunten".');
@@ -448,8 +463,10 @@ describe("import wizard", () => {
       titleField: "name",
       categoryField: "folder",
       htmlField: "description",
+      tagField: "urgentie",
       fields: ["name", "description", "folder", "urgentie"],
     });
+    expect(request.tagMappings).toEqual({ Hoog: ["gevaarlijk", "Nieuw"] });
     expect(request.mappings).toEqual({
       Knelpunten: { name: "Knelpunten", color: "#9D4EDD" },
       Routes: { legend_id: 1 },
@@ -458,6 +475,7 @@ describe("import wizard", () => {
     expect(refreshCategories).toHaveBeenCalled();
     expect(wrapper.text()).toContain("2 onderwerpen geïmporteerd");
     expect(wrapper.text()).toContain("1 nieuwe categorieën");
+    expect(wrapper.text()).toContain("1 nieuwe tags");
     expect(wrapper.text()).toContain("1 onderwerpen met afbeelding, 1 zonder");
     expect(wrapper.text()).not.toContain("overgeslagen");
     expect(wrapper.text()).toContain("de tag import-20261128-1530");
@@ -518,6 +536,44 @@ describe("import wizard", () => {
     expect(wrapper.text()).toContain("Server weigert");
     await button(wrapper, "Vorige").trigger("click");
     expect(wrapper.text()).toContain("Kies de categorie");
+  });
+
+  it("categorizes by icon when there are no folders, showing each icon", async () => {
+    const point = (name: string, icoon: string, icon: string) => ({
+      type: "Feature",
+      properties: { name, icoon, icon },
+      geometry: { type: "Point", coordinates: [6, 52] },
+    });
+    const wrapper = mount(ImportPage, {
+      global: { stubs: importStubs, components },
+    });
+    wrappers.push(wrapper);
+    const file = new File(
+      [
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            point("A", "icon-1899-FF5252", "https://img.test/rood.png"),
+            point("B", "icon-ci-2", "https://img.test/eigen.png"),
+          ],
+        }),
+      ],
+      "mymaps.geojson",
+    );
+    wrapper
+      .findComponent({ name: "VFileInput" })
+      .vm.$emit("update:modelValue", file);
+    await vi.waitFor(() => expect(wrapper.text()).toContain("2 objecten"));
+    await button(wrapper, "Volgende").trigger("click");
+    expect(
+      select(wrapper, "Gegevensveld voor categorie (optioneel)").props(
+        "modelValue",
+      ),
+    ).toBe("icoon");
+    await button(wrapper, "Volgende").trigger("click");
+    expect(
+      wrapper.findAll(".source-icon").map((img) => img.attributes("src")),
+    ).toEqual(["https://img.test/rood.png", "https://img.test/eigen.png"]);
   });
 
   it("shows file errors and invalid geometry before importing", async () => {
