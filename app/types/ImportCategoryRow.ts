@@ -12,4 +12,6 @@ export type ImportCategoryRow = {
   newColor: string;
   /** Most common color of these features in the file, if any. */
   sourceColor?: string;
+  /** URL of the most common icon of these features, if any. */
+  sourceIcon?: string;
 };

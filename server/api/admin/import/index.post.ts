@@ -16,7 +16,12 @@ import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getDb } from "~~/server/utils/db";
 import { getEmitter } from "~~/server/utils/getEmitter";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
-import { createImportTag } from "~~/server/utils/issueTags";
+import {
+  MAX_TAGS_PER_ISSUE,
+  createImportTag,
+  normalizeTag,
+  replaceTagsForIssue,
+} from "~~/server/utils/issueTags";
 import {
   findImportImageIds,
   importImageExists,
@@ -26,6 +31,43 @@ import {
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 const countImages = (html: string) => html.match(/<img\b/gi)?.length ?? 0;
+
+/**
+ * Validated, normalized tags per value of the tag field. One tag per issue is
+ * reserved for the import tag.
+ */
+function validateTagMappings(
+  value: unknown,
+  values: Set<string>,
+): Map<string, string[]> {
+  const tagsByValue = new Map<string, string[]>();
+  if (value === undefined || value === null) return tagsByValue;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    badRequest("Ongeldige tagkoppeling");
+  }
+  for (const [fieldValue, tags] of Object.entries(value)) {
+    if (!values.has(fieldValue)) {
+      badRequest(`Waarde "${fieldValue}" komt niet voor in het tagveld`);
+    }
+    if (!Array.isArray(tags)) badRequest(`Ongeldige tags voor "${fieldValue}"`);
+    const normalized = [
+      ...new Set(
+        tags.map((tag) => {
+          const slug = normalizeTag(tag);
+          if (!slug) badRequest(`Ongeldige tag "${String(tag)}"`);
+          return slug;
+        }),
+      ),
+    ];
+    if (normalized.length > MAX_TAGS_PER_ISSUE - 1) {
+      badRequest(
+        `"${fieldValue}" heeft meer dan ${MAX_TAGS_PER_ISSUE - 1} tags`,
+      );
+    }
+    if (normalized.length) tagsByValue.set(fieldValue, normalized);
+  }
+  return tagsByValue;
+}
 
 function badRequest(message: string): never {
   throw createError({ statusCode: 400, message });
@@ -46,7 +88,12 @@ function validateSettings(value: unknown, fields: Set<string>): ImportSettings {
   ) {
     badRequest("Standaardbeschrijving moet tekst zijn");
   }
-  for (const key of ["titleField", "categoryField", "htmlField"] as const) {
+  for (const key of [
+    "titleField",
+    "categoryField",
+    "tagField",
+    "htmlField",
+  ] as const) {
     const field = settings[key];
     // A cleared select sends null; treat it as "no field".
     if (field === null) settings[key] = undefined;
@@ -74,6 +121,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     geojson?: unknown;
     settings?: unknown;
     mappings?: unknown;
+    tagMappings?: unknown;
     fileName?: unknown;
   }>(event);
 
@@ -135,6 +183,25 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     }
   }
 
+  const tagsByValue = validateTagMappings(
+    body.tagMappings,
+    settings.tagField
+      ? new Set(
+          listCategoryValues(collection, settings.tagField).map(
+            ({ value }) => value,
+          ),
+        )
+      : new Set(),
+  );
+  const existingTags = new Set(
+    (db.prepare("SELECT tag FROM tags").all() as { tag: string }[]).map(
+      ({ tag }) => tag,
+    ),
+  );
+  const newTags = new Set(
+    [...tagsByValue.values()].flat().filter((tag) => !existingTags.has(tag)),
+  );
+
   let issues;
   try {
     issues = buildImportIssues(collection, settings, mappings);
@@ -177,9 +244,6 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
   );
   const insertIssue = db.prepare(
     "INSERT INTO issues (title, slug, description, plain_text, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
-  );
-  const insertIssueTag = db.prepare(
-    "INSERT INTO issue_tags (issue_id, tag_id) VALUES (?, ?)",
   );
   let tag: string;
   const report = { issuesWithImage: 0, images: 0, removedImages: 0 };
@@ -231,7 +295,11 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         JSON.stringify(issue.geometry),
         user?.id ?? null,
       );
-      insertIssueTag.run(lastInsertRowid, importTag.id);
+      // The import tag first, so the per-issue tag limit never drops it.
+      replaceTagsForIssue(db, Number(lastInsertRowid), [
+        importTag.tag,
+        ...(tagsByValue.get(issue.tagValue) ?? []),
+      ]);
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -249,5 +317,11 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     createdBy: user?.name || user?.username || "Onbekend",
     createdByUserId: user?.id || 0,
   });
-  return { issues: issues.length, legends: newNames.size, tag, ...report };
+  return {
+    issues: issues.length,
+    legends: newNames.size,
+    tag,
+    ...report,
+    newTags: newTags.size,
+  };
 });
