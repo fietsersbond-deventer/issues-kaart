@@ -78,8 +78,10 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     }
   });
 
-  // Cleanup subscription when store is disposed
-  onUnmounted(unsubscribe);
+  // Cleanup subscription when the store is disposed. Not onUnmounted: in a
+  // store that would bind to the first component using it, and leaving that
+  // page would stop live updates while the store keeps its data.
+  onScopeDispose(unsubscribe);
 
   const reload = ref(0);
   let hasConnected = ws.status.value === "OPEN";

@@ -125,7 +125,7 @@ it("reloads categories, tags and then issues after a bulk import", async () => {
   expect(refresh).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 });
-it("keeps a single live preview per selected draft or saved issue and removes its subscription on unmount", async () => {
+it("keeps a single live preview per selected draft or saved issue and keeps listening until the store is disposed", async () => {
   const store = await setup();
   selected.value = { title: "Draft", tags: [], description: "text" };
   await nextTick();
@@ -144,7 +144,13 @@ it("keeps a single live preview per selected draft or saved issue and removes it
   await nextTick();
   await vi.advanceTimersByTimeAsync(101);
   expect(store.issues).toHaveLength(2);
-  wrappers[0]!.unmount();
+  // The store outlives the page that created it (e.g. when an admin leaves
+  // the map to import): live updates must continue.
+  wrappers.splice(0, 1)[0]!.unmount();
+  expect(unsubscribe).not.toHaveBeenCalled();
+  message("issue-created", { id: 3, title: "Three", geometry, tags: [] });
+  expect(store.issues.map((issue) => issue.id)).toContain(3);
+  stores.splice(0, 1)[0]!.$dispose();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });
 it("shows short own-action notifications, attributed remote notifications and ignores anonymous sessions", async () => {
