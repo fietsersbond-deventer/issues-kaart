@@ -131,8 +131,10 @@ export const useIssues = defineStore("issues", () => {
     { deep: true },
   );
 
-  // Cleanup subscription when store is disposed
-  onUnmounted(unsubscribe);
+  // Cleanup subscription when the store is disposed. Not onUnmounted: in a
+  // store that would bind to the first component using it, and leaving that
+  // page would stop live updates while the store keeps its data.
+  onScopeDispose(unsubscribe);
 
   watch(
     data,

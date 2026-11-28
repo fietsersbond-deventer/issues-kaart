@@ -5,6 +5,7 @@ import {
   defineComponent,
   h,
   nextTick,
+  onScopeDispose,
   onUnmounted,
   reactive,
   ref,
@@ -24,6 +25,7 @@ let store: ReturnType<typeof useSelectedIssue>;
 let route: { params: { id: string } };
 const categories = ref<{ id: number; name: string }[]>([]);
 const navigate = vi.fn();
+const unsubscribe = vi.fn();
 const socketStatus = ref("OPEN");
 const loadedIssue = {
   id: 1,
@@ -39,6 +41,7 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({
     computed,
     defineStore,
+    onScopeDispose,
     onUnmounted,
     ref,
     watch,
@@ -52,7 +55,7 @@ beforeEach(async () => {
     status: socketStatus,
     subscribe: (listener: typeof receive) => {
       receive = listener;
-      return vi.fn();
+      return unsubscribe;
     },
   }));
   vi.stubGlobal("$fetch", vi.fn().mockResolvedValue(loadedIssue));
@@ -201,6 +204,13 @@ describe("geselecteerd onderwerp", () => {
     );
     expect(store.selectedId).toBe(1);
     expect(store.issue?.id).toBe(1);
+  });
+
+  it("blijft websocketberichten ontvangen nadat de pagina is verlaten, tot de store wordt opgeruimd", () => {
+    wrapper.unmount();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    store.$dispose();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it("negeert berichten als er geen bestaand onderwerp is geselecteerd", () => {
