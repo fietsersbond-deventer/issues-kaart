@@ -11,7 +11,10 @@ import {
   createUniqueIssueSlug,
   getIssueIdFromIdentifier,
 } from "~~/server/utils/issueSlugs";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import {
+  getImageVersion,
+  getIssueImageUrl,
+} from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
   requireUserSession(event);
@@ -102,6 +105,8 @@ export default defineEventHandler(async (event) => {
     values.push(updates.description);
     updateFields.push(`plain_text = ?`);
     values.push(getPlainText(updates.description));
+    updateFields.push(`image_version = ?`);
+    values.push(getImageVersion(updates.description));
   }
   if (updates.legend_id !== undefined) {
     updateFields.push(`legend_id = ?`);

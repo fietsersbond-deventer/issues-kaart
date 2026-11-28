@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds } from "~~/server/utils/issueTags";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { PrintIssue } from "~~/shared/types/Issue";
@@ -20,7 +20,7 @@ type PrintIssueRow = {
   id: number;
   slug: string;
   title: string;
-  description: string;
+  image_version: string | null;
   plain_text: string;
   legend_id: number;
   geometry: string;
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT i.id, i.slug, i.title, i.description, i.plain_text, i.legend_id, i.geometry,
+      `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.legend_id, i.geometry,
          COALESCE(i.updated_at, i.created_at) AS updated_at
        FROM issues i
        WHERE i.id IN (${ids.map(() => "?").join(", ")})
@@ -58,11 +58,11 @@ export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
     rows.map((row) => row.id),
   );
 
-  return rows.map(({ description, plain_text, geometry, ...issue }) => ({
+  return rows.map(({ image_version, plain_text, geometry, ...issue }) => ({
     ...issue,
     excerpt: toExcerpt(plain_text),
     geometry: JSON.parse(geometry),
     tags: tagsByIssueId.get(issue.id) ?? [],
-    imageUrl: getIssueImageUrl(issue.id, description),
+    imageUrl: issueImageUrl(issue.id, image_version),
   }));
 });

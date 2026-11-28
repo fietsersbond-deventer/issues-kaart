@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 import { getCommentsForIssueIds } from "~~/server/utils/comments";
 import { escapeLikePattern } from "~~/server/utils/escapeLikePattern";
@@ -172,7 +172,8 @@ export default defineEventHandler(async (event) => {
     .get(...whereParams) as { total: number };
 
   const offset = (page - 1) * itemsPerPage;
-  const sqlStatement = `SELECT i.id, i.slug, i.title, i.description, i.plain_text, i.legend_id, i.created_at, i.updated_at,
+  // Not the description: it holds the images and is not needed for searching.
+  const sqlStatement = `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.legend_id, i.created_at, i.updated_at,
       l.name AS legend_name${
         isAuthenticated
           ? `,
@@ -201,7 +202,7 @@ export default defineEventHandler(async (event) => {
     : new Map<number, string[]>();
 
   const items = rows.map((issue) => {
-    const { description, plain_text, legend_name, ...issueFields } = issue;
+    const { image_version, plain_text, legend_name, ...issueFields } = issue;
     const plainTextDescription =
       typeof plain_text === "string" ? plain_text : "";
     const commentSnippets = (
@@ -229,10 +230,10 @@ export default defineEventHandler(async (event) => {
       ],
     };
 
-    // Add imageUrl if requested (returns URL path, not actual data)
-    if (typeof description === "string") {
-      result.imageUrl = getIssueImageUrl(issue.id as number, description);
-    }
+    result.imageUrl = issueImageUrl(
+      issue.id as number,
+      typeof image_version === "string" ? image_version : null,
+    );
 
     return result;
   });

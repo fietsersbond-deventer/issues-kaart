@@ -312,6 +312,21 @@ describe("issue persistence contracts with the migrated schema", () => {
     expect((await routes.search(h.event)).items).toEqual([
       expect.objectContaining({ imageUrl: null }),
     ]);
+
+    // Lists use the stored version and do not read or return descriptions.
+    db.prepare(
+      "UPDATE issues SET image_version = 'opgeslagen' WHERE id = ?",
+    ).run(created.id);
+    const storedUrl = `/api/issues/${created.id}/image?v=opgeslagen`;
+    h.input.query = { fields: "id,imageUrl" };
+    expect(await routes.list(h.event)).toEqual([
+      { id: created.id, imageUrl: storedUrl },
+    ]);
+    h.input.query = {};
+    const [item] = (await routes.search(h.event)).items;
+    expect(item).toMatchObject({ imageUrl: storedUrl });
+    expect(item).not.toHaveProperty("description");
+    expect(item).not.toHaveProperty("image_version");
   });
   it("creates unique title slugs, permits custom slugs, and resolves both slugs and numeric IDs", async () => {
     const first = await create("De Brink op slot");

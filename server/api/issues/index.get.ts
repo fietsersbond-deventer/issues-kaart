@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 
 type IssueRow = {
@@ -7,6 +7,7 @@ type IssueRow = {
   slug?: string;
   title?: string;
   description?: string;
+  image_version?: string | null;
   legend_id?: number;
   geometry?: string;
   created_at?: string;
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
     legend_id: "i.legend_id",
     geometry: "i.geometry",
     created_at: "i.created_at",
-    imageUrl: "i.description", // Special field - will be processed
+    imageUrl: "i.image_version", // Special field - will be processed
     tags: "i.id", // Special field - will be processed
   };
 
@@ -64,10 +65,11 @@ export default defineEventHandler(async (event) => {
     includeImageUrl = validFields.includes("imageUrl");
     includeTags = validFields.some((field) => field.trim() === "tags");
 
-    // Build select fields, replacing imageUrl with description temporarily
+    // Build select fields; imageUrl is built from the stored image version,
+    // so the (large) descriptions are not read.
     const sqlFields = validFields.map((field) => {
       if (field.trim() === "imageUrl") {
-        return "i.id, i.description"; // We'll process this after fetching
+        return "i.id, i.image_version"; // We'll process this after fetching
       }
       if (field.trim() === "tags") {
         return "i.id"; // We'll process this after fetching
@@ -80,7 +82,7 @@ export default defineEventHandler(async (event) => {
     includeGeometry = validFields.includes("geometry");
   } else {
     // Return all fields if none specified
-    selectFields = `i.id, i.slug, i.title, i.description, i.legend_id, i.geometry, i.created_at`;
+    selectFields = `i.id, i.slug, i.title, i.description, i.image_version, i.legend_id, i.geometry, i.created_at`;
     includeImageUrl = true; // Include imageUrl processing for full data
     includeTags = true;
   }
@@ -123,18 +125,10 @@ export default defineEventHandler(async (event) => {
     }
 
     // Add imageUrl if requested (returns URL path, not actual data)
-    if (
-      includeImageUrl &&
-      typeof issue.id === "number" &&
-      typeof issue.description === "string"
-    ) {
-      result.imageUrl = getIssueImageUrl(issue.id, issue.description);
-
-      // Remove description from result if it wasn't explicitly requested
-      if (requestedFields && !requestedFields.includes("description")) {
-        delete result.description;
-      }
+    if (includeImageUrl && typeof issue.id === "number") {
+      result.imageUrl = issueImageUrl(issue.id, issue.image_version);
     }
+    delete result.image_version;
 
     if (includeTags) {
       result.tags =

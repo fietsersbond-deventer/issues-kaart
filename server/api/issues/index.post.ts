@@ -6,7 +6,10 @@ import { getEmitter } from "~~/server/utils/getEmitter";
 import { getDb } from "~~/server/utils/db";
 import { replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import {
+  getImageVersion,
+  getIssueImageUrl,
+} from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
   requireUserSession(event);
@@ -70,7 +73,7 @@ export default defineEventHandler(async (event) => {
   const db = getDb();
   const updatedByUserId = event.context.user?.id ?? null;
   const insertStmt = db.prepare(
-    "INSERT INTO issues (title, slug, description, plain_text, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+    "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
   let result;
   let normalizedTags: string[];
@@ -82,6 +85,7 @@ export default defineEventHandler(async (event) => {
       uniqueSlug,
       sanitizedDescription,
       getPlainText(sanitizedDescription),
+      getImageVersion(sanitizedDescription),
       legend_id,
       JSON.stringify(geometry),
       updatedByUserId,
