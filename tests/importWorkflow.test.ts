@@ -38,6 +38,7 @@ import { readImportFile } from "../app/utils/readImportFile";
 import {
   CATEGORY_COLORS,
   defaultCategoryColor,
+  nearestCategoryColor,
   toCategoryColor,
 } from "../shared/utils/categoryColors";
 import type { ImportSettings } from "../shared/types/GeojsonImport";
@@ -137,6 +138,47 @@ describe("shared import functions", () => {
     ]);
   });
 
+  it("hides style fields and gives each category value its most common file color", () => {
+    const styled = collection();
+    styled.features[0]!.properties = {
+      ...styled.features[0]!.properties,
+      // Not a color: the next color field is used.
+      "marker-color": "geen kleur",
+      "icon-color": "red",
+      "icon-scale": 1,
+    };
+    styled.features[1]!.properties = {
+      ...styled.features[1]!.properties,
+      soort: "Oversteek",
+      stroke: "#00ff00",
+    };
+    styled.features.push({
+      type: "Feature",
+      properties: { soort: "Oversteek", fill: "#00FF00", "fill-opacity": 0.5 },
+      geometry: { type: "Point", coordinates: [6, 52] },
+    });
+    expect(listImportFields(styled).map(({ name }) => name)).toEqual([
+      "naam",
+      "soort",
+      "info",
+    ]);
+    expect(listCategoryValues(styled, "soort")).toEqual([
+      { value: "Oversteek", count: 3, color: "#00ff00" },
+    ]);
+    styled.features[1]!.properties!.soort = "Route";
+    expect(listCategoryValues(styled, "soort")).toEqual([
+      { value: "Oversteek", count: 2, color: "#00ff00" },
+      { value: "Route", count: 1, color: "#00ff00" },
+    ]);
+    styled.features[1]!.properties!.soort = "Oversteek";
+    styled.features[3]!.properties!.fill = "#ff0000";
+    // Now red ("red" on feature 1 and #ff0000) is the most common.
+    expect(listCategoryValues(styled, "soort")[0]!.color).toBe("#ff0000");
+    expect(listCategoryValues(collection(), "soort")[0]).not.toHaveProperty(
+      "color",
+    );
+  });
+
   it("escapes plain fields, keeps the HTML field and skips empty values", () => {
     const html = buildImportDescription(
       { info: "a < b\nregel 2", leeg: "", html: "<b>vet</b>", n: 3 },
@@ -230,6 +272,18 @@ describe("shared import functions", () => {
     ).toBe(true);
   });
 
+  it("picks the palette color that looks most like a file color", () => {
+    // Palette colors map to themselves.
+    expect(
+      CATEGORY_COLORS.every((color) => nearestCategoryColor(color) === color),
+    ).toBe(true);
+    // Google My Maps colors: red, light blue, yellow, grey.
+    expect(nearestCategoryColor("#ff0000")).toBe("#E31E1E");
+    expect(nearestCategoryColor("#0288d1")).toBe("#0077B6");
+    expect(nearestCategoryColor("#ffea00")).toBe("#FFD503");
+    expect(nearestCategoryColor("#757575")).toBe("#6C757D");
+  });
+
   it("finds remote images and replaces or removes them", () => {
     const html =
       '<p>x</p><img src="https://a.test/1.png?x=1&amp;y=2"><img src=\'data:image/png;base64,AA\'><img src="https://a.test/2.png">';
@@ -273,7 +327,7 @@ describe("reading import files in the browser", () => {
   </Folder>
 </Document></kml>`;
 
-  it("converts KML with folder, HTML description and media links, without style fields", async () => {
+  it("converts KML with folder, HTML description and media links, keeping only the style color", async () => {
     const result = await readImportFile(
       new File([kml('<img src="https://img.test/a.jpg">Tekst')], "kaart.kml"),
     );
@@ -283,6 +337,8 @@ describe("reading import files in the browser", () => {
       name: "Kruising",
       folder: "Knelpunten",
       Urgentie: "Hoog",
+      // KML colors are aabbggrr; ff0000ff is opaque red.
+      "icon-color": "#ff0000",
       description:
         '<img src="https://img.test/a.jpg">Tekst<img src="https://img.test/b.jpg">',
     });

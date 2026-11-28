@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, GeoJsonProperties } from "geojson";
+import Color from "color";
 import { flattenEach } from "@turf/meta";
 import { truncate } from "@turf/truncate";
 import { booleanValid } from "@turf/boolean-valid";
@@ -47,11 +48,42 @@ export function fieldText(value: unknown): string {
   return String(value).trim();
 }
 
+/**
+ * Styling fields from KML (via togeojson) and the GeoJSON simplestyle spec,
+ * such as "stroke" or "marker-color". They are not content: they are not
+ * offered as fields and not shown in descriptions.
+ */
+export function isStyleField(name: string): boolean {
+  return /^(style|stroke|fill|icon|label|marker-|@geometry-type$|visibility$)/.test(
+    name,
+  );
+}
+
+/** Style fields that hold a feature's color, in order of preference. */
+export const COLOR_FIELDS = ["marker-color", "icon-color", "stroke", "fill"];
+
+/** The color of a feature in the file, as #rrggbb, if it has one. */
+export function featureColor(
+  properties: GeoJsonProperties,
+): string | undefined {
+  for (const field of COLOR_FIELDS) {
+    const value: unknown = properties?.[field];
+    if (typeof value !== "string" || !value.trim()) continue;
+    try {
+      return Color(value.trim()).hex().toLowerCase();
+    } catch {
+      // Not a color; try the next field.
+    }
+  }
+  return undefined;
+}
+
 /** All field names in file order, with a first non-empty sample value. */
 export function listImportFields(collection: FeatureCollection): ImportField[] {
   const samples = new Map<string, string>();
   for (const feature of collection.features) {
     for (const [name, value] of Object.entries(feature.properties ?? {})) {
+      if (isStyleField(name)) continue;
       if (!samples.get(name)) samples.set(name, fieldText(value));
     }
   }
@@ -71,14 +103,26 @@ export function listCategoryValues(
   categoryField: string | undefined,
 ): CategoryValue[] {
   const counts = new Map<string, number>();
+  const colors = new Map<string, Map<string, number>>();
   for (const feature of collection.features) {
     if (!feature.geometry) continue;
     const value = categoryValueOf(feature.properties, categoryField);
     counts.set(value, (counts.get(value) ?? 0) + 1);
+    const color = featureColor(feature.properties);
+    if (!color) continue;
+    const valueColors = colors.get(value) ?? new Map<string, number>();
+    valueColors.set(color, (valueColors.get(color) ?? 0) + 1);
+    colors.set(value, valueColors);
   }
-  return Array.from(counts, ([value, count]) => ({ value, count })).sort(
-    (a, b) => b.count - a.count || a.value.localeCompare(b.value),
-  );
+  const mostCommon = (valueColors?: Map<string, number>) =>
+    valueColors &&
+    [...valueColors].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    )[0]![0];
+  return Array.from(counts, ([value, count]) => {
+    const color = mostCommon(colors.get(value));
+    return color ? { value, count, color } : { value, count };
+  }).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
 export function escapeHtml(value: string): string {

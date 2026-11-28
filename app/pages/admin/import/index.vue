@@ -106,7 +106,10 @@ import {
   listImportFields,
   replaceImageSources,
 } from "~~/shared/utils/geojsonImport";
-import { defaultCategoryColor } from "~~/shared/utils/categoryColors";
+import {
+  defaultCategoryColor,
+  nearestCategoryColor,
+} from "~~/shared/utils/categoryColors";
 
 definePageMeta({
   middleware: [
@@ -189,14 +192,18 @@ watch(
     if (!loaded) return;
     const previous = new Map(rows.value.map((row) => [row.value, row]));
     rows.value = listCategoryValues(loaded, categoryField ?? undefined).map(
-      ({ value, count }, index) =>
+      ({ value, count, color }, index) =>
         previous.get(value) ?? {
           value,
           count,
           selected: true,
           legendId: undefined,
           newName: value,
-          newColor: defaultCategoryColor(index),
+          // The palette color closest to the color in the file, if any.
+          newColor: color
+            ? nearestCategoryColor(color)
+            : defaultCategoryColor(index),
+          sourceColor: color,
         },
     );
   },
