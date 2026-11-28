@@ -10,4 +10,6 @@ export type ImportCategoryRow = {
   legendId?: number | "new";
   newName: string;
   newColor: string;
+  /** Most common color of these features in the file, if any. */
+  sourceColor?: string;
 };

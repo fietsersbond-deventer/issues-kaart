@@ -1,3 +1,5 @@
+import Color from "color";
+
 /** The colors a category can have, in the order they are offered. */
 export const CATEGORY_COLORS = [
   "#FFD503",
@@ -47,6 +49,23 @@ export function toCategoryColor(value: unknown): string | null {
       ? color.slice(0, 7)
       : color;
   return CATEGORY_COLORS.find((allowed) => allowed === rgb) ?? null;
+}
+
+/**
+ * The allowed category color that looks most like the given color: the
+ * smallest distance in the L*a*b* color space, which follows perceived
+ * difference better than RGB.
+ */
+export function nearestCategoryColor(color: string): string {
+  const target = Color(color).lab().array();
+  const distance = (candidate: string) =>
+    Color(candidate)
+      .lab()
+      .array()
+      .reduce((sum, value, index) => sum + (value - target[index]!) ** 2, 0);
+  return CATEGORY_COLORS.reduce((best, candidate) =>
+    distance(candidate) < distance(best) ? candidate : best,
+  );
 }
 
 /**

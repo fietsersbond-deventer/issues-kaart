@@ -320,6 +320,8 @@ describe("import wizard", () => {
           name: "Brug",
           description: 'Tekst<img src="https://img.test/a.png">',
           folder: "Knelpunten",
+          // Style color from the file; not offered as a field.
+          "icon-color": "#ff0000",
           urgentie: "Hoog",
         },
         geometry: { type: "Point", coordinates: [6, 52] },
@@ -420,9 +422,13 @@ describe("import wizard", () => {
     await name.setValue(" ");
     expect(wrapper.text()).toContain("een naam");
     await name.setValue("Knelpunten");
-    wrapper
-      .findComponent({ name: "VColorPicker" })
-      .vm.$emit("update:modelValue", "#9D4EDD");
+    // The new category starts with the palette color closest to the file color.
+    expect(wrapper.get(".source-color").attributes("title")).toBe(
+      "Kleur in het bestand: #ff0000",
+    );
+    const picker = wrapper.findComponent({ name: "VColorPicker" });
+    expect(picker.props("modelValue")).toBe("#E31E1E");
+    picker.vm.$emit("update:modelValue", "#9D4EDD");
     await button(wrapper, "Volgende").trigger("click");
 
     await flushPromises();

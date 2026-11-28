@@ -2,7 +2,9 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { kmlWithFolders, type Folder, type Root } from "@tmcw/togeojson";
 import { unzip, type Unzipped } from "fflate";
 import {
+  COLOR_FIELDS,
   escapeHtml,
+  isStyleField,
   findImageSources,
   parseFeatureCollection,
   replaceImageSources,
@@ -34,10 +36,6 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
   avif: "image/avif",
 };
 
-/** KML styling that togeojson adds as properties; not useful as content. */
-const STYLE_PROPERTY =
-  /^(style|stroke|fill|icon|label|@geometry-type$|visibility$)/;
-
 function joinPath(directory: string, path: string): string {
   const parts = directory ? directory.split("/") : [];
   for (const part of path.split("/")) {
@@ -58,7 +56,10 @@ function normalizeKmlFeature(
 ): Feature<Geometry | null> {
   const properties: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(feature.properties ?? {})) {
-    if (!STYLE_PROPERTY.test(key)) properties[key] = value;
+    // Of the KML styling only the colors are kept, to suggest category colors.
+    if (!isStyleField(key) || COLOR_FIELDS.includes(key)) {
+      properties[key] = value;
+    }
   }
 
   const rawDescription = properties.description as

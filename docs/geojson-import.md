@@ -40,7 +40,10 @@ opgeslagen.
      de beschrijving. Lege waarden worden overgeslagen.
 3. **Categorieën**: koppel elke waarde van het categorieveld aan een bestaande
    categorie of maak een nieuwe aan met naam en kleur. Vink waarden uit die je niet
-   wilt importeren. Er wordt niets automatisch gekoppeld.
+   wilt importeren. Er wordt niets automatisch gekoppeld. Heeft het bestand een
+   kleur voor die objecten (bijvoorbeeld de kleur van een laag in Google My Maps),
+   dan zie je die als bolletje en krijgt een nieuwe categorie de kleur uit de
+   kleurenset die er het meest op lijkt.
 4. **Importeren**: je ziet hoeveel onderwerpen en nieuwe categorieën er komen.
    Externe afbeeldingen worden gedownload. Mislukt een download, dan kun je het
    opnieuw proberen of importeren zonder die afbeeldingen. Afbeeldingen in een

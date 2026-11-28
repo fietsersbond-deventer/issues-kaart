@@ -56,6 +56,8 @@ export type ImportField = {
 export type CategoryValue = {
   value: string;
   count: number;
+  /** Most common color of these features in the file, if any (#rrggbb). */
+  color?: string;
 };
 
 export type ImportIssue = {

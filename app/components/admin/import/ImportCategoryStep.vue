@@ -25,7 +25,15 @@
               :aria-label="`${label(row.value)} importeren`"
             />
           </td>
-          <td>{{ label(row.value) }}</td>
+          <td>
+            <span
+              v-if="row.sourceColor"
+              class="source-color"
+              :style="{ backgroundColor: row.sourceColor }"
+              :title="`Kleur in het bestand: ${row.sourceColor}`"
+            />
+            {{ label(row.value) }}
+          </td>
           <td class="text-right">{{ row.count }}</td>
           <td class="py-2">
             <v-select
@@ -127,6 +135,15 @@ const problem = computed(() => {
 </script>
 
 <style scoped>
+.source-color {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
 .category-column {
   min-width: 280px;
 }
