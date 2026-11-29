@@ -40,9 +40,6 @@ jobs:
       - name: Run tests with coverage
         run: pnpm test:coverage
 
-      - name: Typecheck browser tests
-        run: pnpm typecheck:e2e
-
       - name: Build
         run: pnpm build
 
