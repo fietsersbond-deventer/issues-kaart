@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { effectScope, nextTick, ref } from "vue";
+import { effectScope, nextTick, ref, toValue } from "vue";
 import { vueGlobals } from "./helpers/vue";
 const transport = vi.hoisted(() => vi.fn());
 vi.mock("@vueuse/core", async (original) => ({
@@ -8,6 +8,7 @@ vi.mock("@vueuse/core", async (original) => ({
   useWebSocket: transport,
 }));
 let scope: ReturnType<typeof effectScope>;
+let token: ReturnType<typeof ref<string | null>>;
 let socket: {
   data: ReturnType<typeof ref<string | null>>;
   status: ReturnType<typeof ref<string>>;
@@ -27,7 +28,8 @@ beforeEach(() => {
     close: vi.fn(),
   };
   transport.mockReset().mockReturnValue(socket);
-  vi.stubGlobal("useAuth", () => ({ token: ref("Bearer test-token") }));
+  token = ref<string | null>("Bearer test-token");
+  vi.stubGlobal("useAuth", () => ({ token }));
   vi.stubGlobal("useRequestURL", () => new URL("https://example.test/lijst"));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -73,9 +75,16 @@ describe("shared WebSocket clients", () => {
     const first = scope.run(useSharedAuthWebSocket)!;
     const second = scope.run(useSharedAuthWebSocket)!;
     expect(transport).toHaveBeenCalledTimes(1);
-    expect(transport.mock.calls[0]![0]).toContain("/ts/auth?token=test-token");
-    expect(transport.mock.calls[0]![0]).toBe(
+    expect(toValue(transport.mock.calls[0]![0])).toBe(
       "wss://example.test/ts/auth?token=test-token",
+    );
+    token.value = null;
+    expect(toValue(transport.mock.calls[0]![0])).toBe(
+      "wss://example.test/ts/auth",
+    );
+    token.value = "Bearer refreshed-token";
+    expect(toValue(transport.mock.calls[0]![0])).toBe(
+      "wss://example.test/ts/auth?token=refreshed-token",
     );
     const listener = vi.fn(),
       stop = first.subscribe(listener);
