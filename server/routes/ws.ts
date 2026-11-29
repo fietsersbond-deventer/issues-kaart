@@ -2,12 +2,8 @@ import type { Peer as WebSocketPeer } from "crossws";
 
 import type { User } from "../database/schema";
 import { verifyToken } from "../utils/verifyToken";
-import {
-  setPeerSession,
-  removePeerSession,
-  updatePeerActivity,
-} from "../utils/peerSession";
 import { closePeer, dispatchMessage, openPeer } from "../realtime/gateway";
+import { sendTo } from "../realtime/peers";
 
 const AUTH_COOKIE = "auth.token";
 
@@ -57,26 +53,20 @@ async function userFromHandshake(
 const closedPeers = new WeakSet<WebSocketPeer>();
 
 /**
- * The single realtime connection. It identifies the user and keeps the
- * session; the features that use the connection are gateways, registered in
+ * The single realtime connection. It only identifies the user; the features
+ * that use the connection are gateways, registered in
  * server/plugins/realtime.ts.
  */
 export default defineWebSocketHandler({
   async open(peer: WebSocketPeer) {
     const user = await userFromHandshake(peer);
     if (closedPeers.has(peer)) return;
-    if (user) {
-      setPeerSession(peer.toString(), user);
-      peer.send(
-        JSON.stringify({ type: "peer-connected", payload: peer.toString() }),
-      );
-    }
+    if (user) sendTo(peer, "peer-connected", peer.toString());
     openPeer(peer, user);
   },
 
   message(peer, message) {
     try {
-      updatePeerActivity(peer.toString());
       const data = JSON.parse(message.toString());
       if (!dispatchMessage(peer, data)) {
         console.log("[ws] Onbekend berichttype:", data.type);
@@ -89,7 +79,6 @@ export default defineWebSocketHandler({
   close(peer: WebSocketPeer) {
     closedPeers.add(peer);
     closePeer(peer);
-    removePeerSession(peer.toString());
   },
 
   error(peer: WebSocketPeer, error: Error) {

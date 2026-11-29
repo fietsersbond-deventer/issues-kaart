@@ -12,14 +12,6 @@ import {
 } from "vitest";
 import { admin, member, migratedDatabase, seed } from "./helpers/server";
 import type { User } from "../server/database/schema";
-import {
-  cleanupStaleSessions,
-  getAllPeerSessions,
-  getPeerSession,
-  removePeerSession,
-  setPeerSession,
-  updatePeerActivity,
-} from "../server/utils/peerSession";
 import { addPeer, removePeer } from "../server/realtime/peers";
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
@@ -38,6 +30,10 @@ const a = peer("a"),
 const asPeer = (p: ReturnType<typeof peer>) => p as unknown as Peer;
 const user = (value = admin) =>
   ({ ...value, password_hash: "not-public", created_at: new Date() }) as User;
+// The verified users of the test peers, as the gateway would pass them.
+const users: Record<string, User> = { a: user(), b: user(member) };
+const lockMessage = (p: ReturnType<typeof peer>, data: unknown) =>
+  locks.handleLockMessage(asPeer(p), data, users[p.toString()]);
 const lastMessage = (p: ReturnType<typeof peer>) =>
   JSON.parse(p.send.mock.calls.at(-1)![0]);
 beforeAll(() => vi.useFakeTimers());
@@ -49,8 +45,6 @@ beforeEach(async () => {
   seed(db);
   locks = await import("../server/realtime/locks.gateway");
   presence = await import("../server/realtime/presence.gateway");
-  setPeerSession("a", user());
-  setPeerSession("b", user(member));
   addPeer(asPeer(a), "users");
   addPeer(asPeer(b), "users");
   a.send.mockClear();
@@ -64,23 +58,10 @@ afterEach(() => {
   vi.advanceTimersByTime(1000);
   removePeer(asPeer(a));
   removePeer(asPeer(b));
-  getAllPeerSessions().forEach((s) => removePeerSession(s.peerId));
   db.close();
   vi.restoreAllMocks();
 });
-describe("verified peer sessions, editing locks and presence", () => {
-  it("tracks activity, expires idle sessions and removes disconnected peers", () => {
-    const connected = getPeerSession("a")!.connectedAt;
-    vi.advanceTimersByTime(500);
-    updatePeerActivity("a");
-    updatePeerActivity("missing");
-    expect(getPeerSession("a")!.lastActivity).toBe(connected + 500);
-    cleanupStaleSessions(200);
-    expect(getPeerSession("b")).toBeUndefined();
-    expect(getAllPeerSessions().map((s) => s.peerId)).toEqual(["a"]);
-    removePeerSession("a");
-    expect(getAllPeerSessions()).toEqual([]);
-  });
+describe("editing locks and presence", () => {
   it("sends new peers the existing lock state", () => {
     locks.initializeLockForPeer(asPeer(a));
     expect(lastMessage(a)).toEqual({ type: "editing-status", payload: {} });
@@ -88,7 +69,7 @@ describe("verified peer sessions, editing locks and presence", () => {
   });
   it("takes identity from the verified session and rejects competing lock/unlock attempts", () => {
     expect(
-      locks.handleLockMessage(asPeer(a), {
+      lockMessage(a, {
         type: "lockIssue",
         payload: { issueId: 1, username: "forged" },
       }),
@@ -101,12 +82,10 @@ describe("verified peer sessions, editing locks and presence", () => {
     // Every logged-in user sees the lock.
     expect(lastMessage(b)).toEqual(lastMessage(a));
     for (const type of ["lockIssue", "unlockIssue"])
-      expect(
-        locks.handleLockMessage(asPeer(b), { type, payload: { issueId: 1 } }),
-      ).toBe(false);
+      expect(lockMessage(b, { type, payload: { issueId: 1 } })).toBe(false);
     expect(lastMessage(b).payload[1].peer).toBe("a");
     expect(
-      locks.handleLockMessage(asPeer(a), {
+      lockMessage(a, {
         type: "unlockIssue",
         payload: { issueId: 1 },
       }),
@@ -114,49 +93,44 @@ describe("verified peer sessions, editing locks and presence", () => {
     expect(lastMessage(a).payload).toEqual({});
   });
   it("rejects unauthenticated/missing issue messages and ignores other domains", () => {
-    removePeerSession("a");
+    // A visitor has no verified user.
     expect(
-      locks.handleLockMessage(asPeer(a), {
-        type: "lockIssue",
-        payload: { issueId: 1 },
-      }),
+      locks.handleLockMessage(
+        asPeer(a),
+        { type: "lockIssue", payload: { issueId: 1 } },
+        undefined,
+      ),
     ).toBe(false);
-    expect(locks.handleLockMessage(asPeer(a), { type: "clearMyLocks" })).toBe(
-      false,
-    );
-    expect(locks.handleLockMessage(asPeer(b), { type: "lockIssue" })).toBe(
-      false,
-    );
-    expect(locks.handleLockMessage(asPeer(b), { type: "unknown" })).toBe(false);
+    expect(
+      locks.handleLockMessage(asPeer(a), { type: "clearMyLocks" }, undefined),
+    ).toBe(false);
+    expect(lockMessage(b, { type: "lockIssue" })).toBe(false);
+    expect(lockMessage(b, { type: "unknown" })).toBe(false);
   });
   it("clears only the reconnecting peer's locks and tolerates repeated cleanup", () => {
-    locks.handleLockMessage(asPeer(a), { type: "lockIssue", issueId: 1 });
-    locks.handleLockMessage(asPeer(b), {
+    lockMessage(a, { type: "lockIssue", issueId: 1 });
+    lockMessage(b, {
       type: "lockIssue",
       payload: { issueId: 2 },
     });
-    expect(locks.handleLockMessage(asPeer(a), { type: "clearMyLocks" })).toBe(
-      true,
-    );
+    expect(lockMessage(a, { type: "clearMyLocks" })).toBe(true);
     expect(lastMessage(a).payload).toEqual({
       2: expect.objectContaining({ peer: "b" }),
     });
-    expect(locks.handleLockMessage(asPeer(a), { type: "clearMyLocks" })).toBe(
-      true,
-    );
+    expect(lockMessage(a, { type: "clearMyLocks" })).toBe(true);
     removePeer(asPeer(b));
     locks.cleanupLockForPeer(asPeer(b));
     vi.advanceTimersByTime(500);
     expect(lastMessage(a).payload).toEqual({});
   });
   it("expires idle locks and allows another peer after the timeout", () => {
-    locks.handleLockMessage(asPeer(a), {
+    lockMessage(a, {
       type: "lockIssue",
       payload: { issueId: 3 },
     });
     vi.advanceTimersByTime(15 * 60000 + 1);
     expect(
-      locks.handleLockMessage(asPeer(b), {
+      lockMessage(b, {
         type: "lockIssue",
         payload: { issueId: 3 },
       }),

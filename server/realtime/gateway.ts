@@ -32,8 +32,11 @@ export interface Gateway {
   events?: { [E in ServerEventName]?: EventRoute<E> };
   /** A peer connected; `user` is undefined for visitors. */
   open?(peer: WebSocketPeer, user: User | undefined): void;
-  /** A parsed client message. Return true when this gateway handled it. */
-  message?(peer: WebSocketPeer, data: unknown): boolean;
+  /**
+   * A parsed client message; `user` is undefined for visitors. Return true
+   * when this gateway handled it.
+   */
+  message?(peer: WebSocketPeer, data: unknown, user: User | undefined): boolean;
   /** The peer disconnected. */
   close?(peer: WebSocketPeer): void;
 }
@@ -43,6 +46,8 @@ export function defineGateway(gateway: Gateway): Gateway {
 }
 
 const gateways = new Map<string, Gateway>();
+// The verified user of each logged-in peer, from the handshake.
+const users = new WeakMap<WebSocketPeer, User>();
 
 /** Registers gateways once; registering a name again is ignored. */
 export function registerGateways(list: Gateway[]): void {
@@ -64,20 +69,25 @@ export function registerGateways(list: Gateway[]): void {
 
 export function openPeer(peer: WebSocketPeer, user: User | undefined): void {
   addPeer(peer, "all");
-  if (user) addPeer(peer, "users");
+  if (user) {
+    users.set(peer, user);
+    addPeer(peer, "users");
+  }
   gateways.forEach((gateway) => gateway.open?.(peer, user));
 }
 
 /** Returns whether any gateway handled the message. */
 export function dispatchMessage(peer: WebSocketPeer, data: unknown): boolean {
+  const user = users.get(peer);
   let handled = false;
   gateways.forEach((gateway) => {
-    if (gateway.message?.(peer, data)) handled = true;
+    if (gateway.message?.(peer, data, user)) handled = true;
   });
   return handled;
 }
 
 export function closePeer(peer: WebSocketPeer): void {
   removePeer(peer);
+  users.delete(peer);
   gateways.forEach((gateway) => gateway.close?.(peer));
 }
