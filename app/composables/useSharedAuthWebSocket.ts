@@ -43,18 +43,23 @@ const useSharedAuthConnection = createSharedComposable(() => {
 
   const { token } = useAuth();
 
-  // Include JWT token as query parameter for authentication
+  // Include JWT token as query parameter for authentication.
+  // Read the token on every (re)connect: the connection is created before login
+  // and the token is refreshed later on.
   // Strip "Bearer " prefix if present - JWT verification expects raw token
-  const cleanToken = token.value?.replace(/^Bearer\s+/i, "") || "";
-  const tokenParam = cleanToken
-    ? `?token=${encodeURIComponent(cleanToken)}`
-    : "";
-  const websocketUrl = `${protocol}://${requestUrl.host}/ts/auth${tokenParam}`;
+  const getWebsocketUrl = () => {
+    const cleanToken = token.value?.replace(/^Bearer\s+/i, "") || "";
+    const tokenParam = cleanToken
+      ? `?token=${encodeURIComponent(cleanToken)}`
+      : "";
+    return `${protocol}://${requestUrl.host}/ts/auth${tokenParam}`;
+  };
 
   eventBus = createAuthWebSocketEventBus();
 
-  wsInstance = useWebSocket(websocketUrl, {
+  wsInstance = useWebSocket(getWebsocketUrl, {
     immediate: false, // Don't connect immediately - controlled by auth state
+    autoConnect: false, // Don't reconnect on token refresh; open() is controlled by auth state
     autoReconnect: {
       retries: -1, // Infinite retries
       delay: 1000,
@@ -65,7 +70,7 @@ const useSharedAuthConnection = createSharedComposable(() => {
       },
     },
     onConnected() {
-      console.debug("Auth WebSocket verbonden met", websocketUrl);
+      console.debug("Auth WebSocket verbonden");
       console.debug(
         "WebSocket status na verbinding:",
         wsInstance?.status.value,
