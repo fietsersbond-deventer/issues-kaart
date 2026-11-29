@@ -79,9 +79,9 @@ export function parseArgs(argv) {
   return options;
 }
 
-/** Resident geheugen in bytes uit /proc/<pid>/status. */
-export function parseRss(status) {
-  const match = status.match(/^VmRSS:\s+(\d+)\s+kB/m);
+/** Waarde van een veld in kB (zoals in /proc/<pid>/smaps_rollup) in bytes. */
+export function parseKilobytes(text, field) {
+  const match = text.match(new RegExp(`^${field}:\\s+(\\d+)\\s+kB`, "m"));
   return match ? Number(match[1]) * 1024 : 0;
 }
 
@@ -93,12 +93,14 @@ export function parseCpuTicks(stat) {
 }
 
 /**
- * Vat monsters samen. Elk monster: { time (ms), processes: [{ rss, ticks }] }.
+ * Vat monsters samen. Elk monster: { time (ms), processes: [{ memory, ticks }] }.
+ * Geheugen is PSS: gedeelde pagina's (zoals het Node-programma) worden over
+ * de processen verdeeld, zodat het totaal niet dubbel telt.
  * CPU is in procenten van één kern, opgeteld over alle instanties.
  */
 export function summarizeSamples(samples, ticksPerSecond) {
   const totals = samples.map((sample) =>
-    sample.processes.reduce((sum, process) => sum + process.rss, 0),
+    sample.processes.reduce((sum, process) => sum + process.memory, 0),
   );
   const cpu = [];
   for (let index = 1; index < samples.length; index++) {
@@ -119,8 +121,8 @@ export function summarizeSamples(samples, ticksPerSecond) {
       ? values.reduce((sum, value) => sum + value, 0) / values.length
       : 0;
   return {
-    rssTotalAverage: average(totals),
-    rssTotalPeak: totals.length ? Math.max(...totals) : 0,
+    memoryTotalAverage: average(totals),
+    memoryTotalPeak: totals.length ? Math.max(...totals) : 0,
     cpuPercentAverage: average(cpu),
     cpuPercentPeak: cpu.length ? Math.max(...cpu) : 0,
   };
@@ -161,11 +163,14 @@ function sampleProcesses(pids) {
     processes: pids.map((pid) => {
       try {
         return {
-          rss: parseRss(readFileSync(`/proc/${pid}/status`, "utf8")),
+          memory: parseKilobytes(
+            readFileSync(`/proc/${pid}/smaps_rollup`, "utf8"),
+            "Pss",
+          ),
           ticks: parseCpuTicks(readFileSync(`/proc/${pid}/stat`, "utf8")),
         };
       } catch {
-        return { rss: 0, ticks: 0 };
+        return { memory: 0, ticks: 0 };
       }
     }),
   };
@@ -342,7 +347,7 @@ async function main() {
       options: { ...options, db: sourceDb },
       idle: {
         ...idle,
-        rssPerInstance: idle.rssTotalAverage / options.instances,
+        memoryPerInstance: idle.memoryTotalAverage / options.instances,
         memAvailable: memAvailable(),
       },
     };
@@ -392,14 +397,14 @@ function printSummary({ host, options, idle, load }) {
     `\n== ${options.instances} instanties, ${host.cpus} kernen, ${megabytes(host.totalMemory)} RAM ==`,
   );
   console.log(
-    `Rust:      ${megabytes(idle.rssTotalAverage)} totaal, ${megabytes(idle.rssPerInstance)} per instantie, ${megabytes(idle.memAvailable)} beschikbaar`,
+    `Rust:      ${megabytes(idle.memoryTotalAverage)} totaal, ${megabytes(idle.memoryPerInstance)} per instantie, ${megabytes(idle.memAvailable)} beschikbaar`,
   );
   if (!load) return;
   console.log(
     `Belasting: ${options.rate} bezoekers/s per instantie, ${options.duration} s`,
   );
   console.log(
-    `Geheugen:  piek ${megabytes(load.rssTotalPeak)} totaal, ${megabytes(load.memAvailableAfter)} beschikbaar na afloop`,
+    `Geheugen:  piek ${megabytes(load.memoryTotalPeak)} totaal, ${megabytes(load.memAvailableAfter)} beschikbaar na afloop`,
   );
   console.log(
     `CPU:       gemiddeld ${Math.round(load.cpuPercentAverage)}%, piek ${Math.round(load.cpuPercentPeak)}% (100% = één kern)`,
