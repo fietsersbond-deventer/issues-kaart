@@ -26,7 +26,7 @@ let route: { params: { id: string } };
 const categories = ref<{ id: number; name: string }[]>([]);
 const navigate = vi.fn();
 const unsubscribe = vi.fn();
-const socketStatus = ref("OPEN");
+let reconnect: () => void = () => {};
 const loadedIssue = {
   id: 1,
   title: "Onderwerp",
@@ -35,7 +35,6 @@ const loadedIssue = {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  socketStatus.value = "OPEN";
   categories.value = [];
   route = reactive({ params: { id: "1" } });
   for (const [name, value] of Object.entries({
@@ -51,8 +50,11 @@ beforeEach(async () => {
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useIsEditing", () => ({ isEditing: ref(false) }));
   vi.stubGlobal("useCategories", () => ({ categories }));
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
-    status: socketStatus,
+  vi.stubGlobal("useRealtime", () => ({
+    onReconnect: (handler: () => void) => {
+      reconnect = handler;
+      return vi.fn();
+    },
     subscribe: (listener: typeof receive) => {
       receive = listener;
       return unsubscribe;
@@ -320,13 +322,11 @@ it("clears stale details and exposes a missing issue instead of rejecting the ro
 });
 
 it("reloads the selected issue after a notification connection recovers", async () => {
-  socketStatus.value = "CLOSED";
-  await nextTick();
   vi.mocked(globalThis.$fetch).mockResolvedValueOnce({
     ...loadedIssue,
     title: "Updated while disconnected",
   });
-  socketStatus.value = "OPEN";
+  reconnect();
   await nextTick();
   await nextTick();
   expect(store.issue?.title).toBe("Updated while disconnected");

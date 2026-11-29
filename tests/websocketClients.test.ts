@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { effectScope, nextTick, ref, toValue } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 const transport = vi.hoisted(() => vi.fn());
 vi.mock("@vueuse/core", async (original) => ({
@@ -8,27 +8,25 @@ vi.mock("@vueuse/core", async (original) => ({
   useWebSocket: transport,
 }));
 let scope: ReturnType<typeof effectScope>;
-let token: ReturnType<typeof ref<string | null>>;
 let socket: {
-  data: ReturnType<typeof ref<string | null>>;
   status: ReturnType<typeof ref<string>>;
   send: ReturnType<typeof vi.fn>;
   open: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
 };
+let token: ReturnType<typeof ref<string | null>>;
 beforeEach(() => {
   vi.resetModules();
   vueGlobals();
   scope = effectScope();
   socket = {
-    data: ref<string | null>(null),
     status: ref("CLOSED"),
     send: vi.fn(),
     open: vi.fn(),
     close: vi.fn(),
   };
   transport.mockReset().mockReturnValue(socket);
-  token = ref<string | null>("Bearer test-token");
+  token = ref<string | null>(null);
   vi.stubGlobal("useAuth", () => ({ token }));
   vi.stubGlobal("useRequestURL", () => new URL("https://example.test/lijst"));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -38,124 +36,122 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-describe("shared WebSocket clients", () => {
-  it("shares one notify transport and delivers each message once to subscribed consumers", async () => {
-    const { useSharedIssuesWebSocket } =
-      await import("../app/composables/useSharedIssuesWebSocket");
-    const first = scope.run(useSharedIssuesWebSocket)!;
-    const second = scope.run(useSharedIssuesWebSocket)!;
+async function setup() {
+  const { useRealtime } = await import("../app/composables/useRealtime");
+  return scope.run(useRealtime)!;
+}
+// Simulates the callbacks useWebSocket would call.
+function transportCallbacks(call = 0) {
+  const [url, options] = transport.mock.calls[call]!;
+  return {
+    url,
+    options,
+    receive: (message: unknown) =>
+      options.onMessage(null, {
+        data: typeof message === "string" ? message : JSON.stringify(message),
+      }),
+  };
+}
+describe("realtime connection", () => {
+  it("shares one transport and delivers each message once to subscribed consumers", async () => {
+    const first = await setup();
+    const second = await setup();
     const a = vi.fn(),
       b = vi.fn();
     const unsubscribe = first.subscribe(a);
     second.subscribe(b);
     expect(transport).toHaveBeenCalledTimes(1);
-    expect(transport.mock.calls[0]![0]).toContain("/ts/notify");
-    expect(transport.mock.calls[0]![0]).toBe("wss://example.test/ts/notify");
+    const { url, receive } = transportCallbacks();
+    expect(url).toBe("wss://example.test/ws");
     const payload = { type: "issue-deleted", payload: { id: 1 } };
-    socket.data.value = JSON.stringify(payload);
-    await nextTick();
+    receive(payload);
     expect(a).toHaveBeenCalledExactlyOnceWith(payload);
     expect(b).toHaveBeenCalledExactlyOnceWith(payload);
     unsubscribe();
-    socket.data.value = JSON.stringify({ ...payload, payload: { id: 2 } });
-    await nextTick();
+    receive({ ...payload, payload: { id: 2 } });
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(2);
-    socket.data.value = "malformed";
-    await nextTick();
+    receive("malformed");
     expect(b).toHaveBeenCalledTimes(2);
-    first.open();
-    first.close();
-    expect(socket.open).toHaveBeenCalledTimes(1);
-    expect(socket.close).toHaveBeenCalledTimes(1);
   });
-  it("normalizes auth tokens, tracks peer IDs, sends typed messages and reference-counts closes", async () => {
-    const { useSharedAuthWebSocket } =
-      await import("../app/composables/useSharedAuthWebSocket");
-    const first = scope.run(useSharedAuthWebSocket)!;
-    const second = scope.run(useSharedAuthWebSocket)!;
-    expect(transport).toHaveBeenCalledTimes(1);
-    expect(toValue(transport.mock.calls[0]![0])).toBe(
-      "wss://example.test/ts/auth?token=test-token",
-    );
-    token.value = null;
-    expect(toValue(transport.mock.calls[0]![0])).toBe(
-      "wss://example.test/ts/auth",
-    );
-    token.value = "Bearer refreshed-token";
-    expect(toValue(transport.mock.calls[0]![0])).toBe(
-      "wss://example.test/ts/auth?token=refreshed-token",
-    );
-    const listener = vi.fn(),
-      stop = first.subscribe(listener);
-    socket.data.value = JSON.stringify({
-      type: "peer-connected",
-      payload: "peer-1",
-    });
+  it("calls reconnect handlers on every connection after the first", async () => {
+    const realtime = await setup();
+    const handler = vi.fn();
+    const stop = realtime.onReconnect(handler);
+    const { options } = transportCallbacks();
+    options.onConnected();
+    expect(handler).not.toHaveBeenCalled();
+    options.onConnected();
+    expect(handler).toHaveBeenCalledTimes(1);
+    stop();
+    options.onConnected();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+  it("reconnects when the token changes so the server reads the new auth cookie", async () => {
+    await setup();
+    expect(socket.open).not.toHaveBeenCalled();
+    token.value = "Bearer login";
     await nextTick();
-    expect(first.peerId.value).toBe("peer-1");
-    expect(listener).toHaveBeenCalledTimes(1);
-    first.sendMessage("lockIssue", { issueId: 3 });
+    expect(socket.open).toHaveBeenCalledTimes(1);
+    token.value = "Bearer refreshed";
+    await nextTick();
+    expect(socket.open).toHaveBeenCalledTimes(2);
+    token.value = null;
+    await nextTick();
+    expect(socket.open).toHaveBeenCalledTimes(3);
+  });
+  it("tracks the peer ID while the server knows the user and sends typed messages", async () => {
+    const realtime = await setup();
+    const { receive } = transportCallbacks();
+    socket.status.value = "OPEN";
+    await nextTick();
+    expect(realtime.peerId.value).toBeNull();
+    receive({ type: "peer-connected", payload: "peer-1" });
+    expect(realtime.peerId.value).toBe("peer-1");
+    realtime.send("lockIssue", { issueId: 3 });
     expect(socket.send).toHaveBeenCalledWith(
       JSON.stringify({ type: "lockIssue", payload: { issueId: 3 } }),
+      false,
     );
-    stop();
-    socket.data.value = "not-json";
+    socket.status.value = "CONNECTING";
     await nextTick();
-    expect(listener).toHaveBeenCalledTimes(1);
-    const callbacks = transport.mock.calls[0]![1];
-    callbacks.onDisconnected();
-    expect(first.peerId.value).toBeNull();
-    first.close();
-    expect(socket.close).not.toHaveBeenCalled();
-    second.close();
-    expect(socket.close).toHaveBeenCalledTimes(1);
-    socket.data.value = JSON.stringify({
-      type: "error",
-      payload: { message: "unauthorized" },
-    });
-    await nextTick();
-    expect(socket.close).toHaveBeenCalledTimes(2);
+    expect(realtime.peerId.value).toBeNull();
   });
-  it("builds the auth connection without accessing window and keeps subscribers isolated after disposal", async () => {
-    const { useSharedAuthWebSocket } =
-      await import("../app/composables/useSharedAuthWebSocket");
+  it("replays the latest state snapshots to late subscribers until the connection is lost", async () => {
+    const realtime = await setup();
+    const { receive } = transportCallbacks();
+    socket.status.value = "OPEN";
+    await nextTick();
+    const peer = { type: "peer-connected", payload: "peer-1" };
+    const users = { type: "online-users", payload: [{ peerId: "peer-1" }] };
+    receive(peer);
+    receive({ type: "online-users", payload: [] });
+    receive(users);
+    receive({ type: "issue-deleted", payload: { id: 1 } });
+    const late = vi.fn();
+    realtime.subscribe(late);
+    expect(late.mock.calls).toEqual([[peer], [users]]);
+    socket.status.value = "CONNECTING";
+    await nextTick();
+    const afterDisconnect = vi.fn();
+    realtime.subscribe(afterDisconnect);
+    expect(afterDisconnect).not.toHaveBeenCalled();
+  });
+  it("builds the connection without accessing window and keeps subscribers isolated after disposal", async () => {
     vi.stubGlobal("window", undefined);
-    const first = scope.run(useSharedAuthWebSocket)!;
+    const first = await setup();
     const listener = vi.fn();
     first.subscribe(listener);
     expect(first.status.value).toBe("CLOSED");
-    expect(first.peerId.value).toBeNull();
     scope.stop();
     scope = effectScope();
-    const second = scope.run(useSharedAuthWebSocket)!;
+    const second = await setup();
     expect(transport).toHaveBeenCalledTimes(2);
-    socket.data.value = JSON.stringify({
+    transportCallbacks(1).receive({
       type: "peer-connected",
       payload: "new-peer",
     });
-    await nextTick();
     expect(listener).not.toHaveBeenCalled();
     expect(second.peerId.value).toBe("new-peer");
-  });
-  it("keeps the shared auth transport active when its first consumer is disposed", async () => {
-    const { useSharedAuthWebSocket } =
-      await import("../app/composables/useSharedAuthWebSocket");
-    const first = scope.run(useSharedAuthWebSocket)!;
-    const firstScope = scope;
-    scope = effectScope();
-    const second = scope.run(useSharedAuthWebSocket)!;
-    const listener = vi.fn();
-    second.subscribe(listener);
-    first.close();
-    firstScope.stop();
-    socket.data.value = JSON.stringify({
-      type: "peer-connected",
-      payload: "shared-peer",
-    });
-    await nextTick();
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(second.peerId.value).toBe("shared-peer");
-    expect(socket.close).not.toHaveBeenCalled();
   });
 });

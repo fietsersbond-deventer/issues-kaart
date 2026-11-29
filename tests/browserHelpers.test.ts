@@ -23,7 +23,6 @@ import {
   isIssueMessage,
   isLockMessage,
   isMessageOfType,
-  isOnlineUserMessage,
 } from "../shared/types/WebSocketMessages";
 let scope: ReturnType<typeof effectScope>;
 beforeEach(() => {
@@ -139,13 +138,9 @@ it("classifies new/existing issues and supported message families", () => {
   const message = createWebSocketMessage("lockIssue", { issueId: 1 });
   expect(isLockMessage(message)).toBe(true);
   expect(isMessageOfType(message, "lockIssue")).toBe(true);
-  expect(isOnlineUserMessage(createWebSocketMessage("user-online", {}))).toBe(
-    true,
-  );
   expect(isIssueMessage({ type: "issue-created" })).toBe(true);
   for (const invalid of [null, undefined, "x", {}, { type: "unknown" }]) {
     expect(isLockMessage(invalid)).toBe(false);
-    expect(isOnlineUserMessage(invalid)).toBe(false);
     expect(isIssueMessage(invalid)).toBe(false);
   }
 });

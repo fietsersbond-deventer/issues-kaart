@@ -13,7 +13,7 @@ const refresh = vi.fn(),
   refreshCategories = vi.fn(),
   refreshTagList = vi.fn(),
   unsubscribe = vi.fn();
-const socketStatus = ref("OPEN");
+let reconnect: () => void = () => {};
 const isEditing = ref(false);
 const wrappers: Array<{
     unmount(): void;
@@ -24,7 +24,6 @@ const wrappers: Array<{
 beforeEach(() => {
   vueGlobals();
   vi.useFakeTimers();
-  socketStatus.value = "OPEN";
   isEditing.value = false;
   data.value = [];
   categories.value = [];
@@ -43,8 +42,11 @@ beforeEach(() => {
   vi.stubGlobal("useFetch", () => ({ data, status, refresh }));
   vi.stubGlobal("useIssuesMethods", () => ({ create: vi.fn() }));
   vi.stubGlobal("isNewIssue", isNewIssue);
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
-    status: socketStatus,
+  vi.stubGlobal("useRealtime", () => ({
+    onReconnect: (handler: () => void) => {
+      reconnect = handler;
+      return vi.fn();
+    },
     subscribe: (fn: typeof receive) => {
       receive = fn;
       return unsubscribe;
@@ -221,9 +223,7 @@ it("shows short own-action notifications, attributed remote notifications and ig
 
 it("refreshes the persisted snapshot after reconnect and does not duplicate creation notifications", async () => {
   const store = await setup();
-  socketStatus.value = "CLOSED";
-  await nextTick();
-  socketStatus.value = "OPEN";
+  reconnect();
   await nextTick();
   expect(refresh).toHaveBeenCalledTimes(1);
   message("issue-created", { id: 1, title: "One", geometry, tags: [] });
@@ -253,9 +253,7 @@ it.each([undefined, 1])(
         { id: 2, title: "Remote update", geometry, tags: [] },
       ];
     });
-    socketStatus.value = "CLOSED";
-    await nextTick();
-    socketStatus.value = "OPEN";
+    reconnect();
     await nextTick();
     await vi.advanceTimersByTimeAsync(101);
     expect(refresh).toHaveBeenCalledTimes(1);

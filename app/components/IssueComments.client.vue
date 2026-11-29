@@ -130,7 +130,7 @@ const { data: user, status } = useAuth();
 const isAuthenticated = computed(() => status.value === "authenticated");
 const commentsApi = useCommentsApi();
 const { showSuccess, showError } = useSnackbar();
-const authWs = useSharedAuthWebSocket();
+const realtime = useRealtime();
 
 const comments = ref<Comment[]>([]);
 const isLoading = ref(false);
@@ -348,7 +348,7 @@ let unsubscribeWs: (() => void) | null = null;
 
 onMounted(() => {
   loadComments();
-  unsubscribeWs = authWs.subscribe(handleWebSocketMessage);
+  unsubscribeWs = realtime.subscribe(handleWebSocketMessage);
 });
 
 onUnmounted(() => {

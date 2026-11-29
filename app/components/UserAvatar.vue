@@ -6,6 +6,8 @@
         :size="size"
         :color="backgroundColor"
         class="user-avatar"
+        role="img"
+        :aria-label="`${displayName} is online`"
         :class="{ 'cursor-pointer': showTooltip }"
       >
         <span class="avatar-text" :style="{ fontSize: textSize }">

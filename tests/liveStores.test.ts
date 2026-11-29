@@ -4,16 +4,14 @@ import { nextTick, ref } from "vue";
 import type { AnyWebSocketMessage } from "../shared/types/WebSocketMessages";
 import { vueGlobals, withSetup } from "./helpers/vue";
 const getSocket = vi.hoisted(() => vi.fn());
-vi.mock("../app/composables/useSharedAuthWebSocket", () => ({
-  useSharedAuthWebSocket: getSocket,
+vi.mock("../app/composables/useRealtime", () => ({
+  useRealtime: getSocket,
 }));
 let receive: (message: AnyWebSocketMessage) => void;
+// peerId is set while the server knows the user on the connection.
 const socket = {
-  status: ref("CLOSED"),
-  peerId: ref("self"),
-  sendMessage: vi.fn(),
-  open: vi.fn(),
-  close: vi.fn(),
+  peerId: ref<string | null>(null),
+  send: vi.fn(),
   subscribe: vi.fn(),
 };
 const status = ref("authenticated"),
@@ -37,7 +35,7 @@ const stores: Array<{
 beforeEach(() => {
   vueGlobals();
   vi.clearAllMocks();
-  socket.status.value = "CLOSED";
+  socket.peerId.value = null;
   isEditing.value = false;
   selectedId.value = 1;
   status.value = "authenticated";
@@ -62,28 +60,49 @@ function message(type: string, payload: unknown) {
   receive({ type, payload } as AnyWebSocketMessage);
 }
 describe("presence, connection warnings and editing lock stores", () => {
-  it("warns once on disconnect and announces recovery, stopping watchers on unmount", async () => {
+  it("warns once when the connection stays lost, announces recovery and ignores short reconnects", async () => {
+    vi.useFakeTimers();
     const { useConnectionStatus } =
       await import("../app/composables/useConnectionStatus");
     const mounted = withSetup(useConnectionStatus);
-    wrappers.push(mounted.wrapper);
-    socket.status.value = "OPEN";
+    const secondConsumer = withSetup(useConnectionStatus);
+    // Connecting after page load or login takes less than the warning delay.
+    await vi.advanceTimersByTimeAsync(1000);
+    socket.peerId.value = "self";
     await nextTick();
-    expect(snackbar.showMessage).not.toHaveBeenCalled();
-    socket.status.value = "CLOSED";
-    await nextTick();
-    socket.status.value = "CONNECTING";
-    await nextTick();
-    expect(snackbar.showPersistent).toHaveBeenCalledTimes(1);
-    socket.status.value = "OPEN";
-    await nextTick();
+    await vi.advanceTimersByTimeAsync(5000);
     expect(mounted.value.isConnected.value).toBe(true);
+    expect(snackbar.showPersistent).not.toHaveBeenCalled();
+
+    socket.peerId.value = null;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(mounted.value.isConnected.value).toBe(false);
+    expect(snackbar.showPersistent).toHaveBeenCalledExactlyOnceWith(
+      "Verbinding verbroken",
+    );
+    socket.peerId.value = "self";
+    await nextTick();
     expect(snackbar.hide).toHaveBeenCalledTimes(1);
     expect(snackbar.showMessage).toHaveBeenCalledWith("Verbinding hersteld");
-    mounted.wrapper.unmount();
-    socket.status.value = "CLOSED";
+
+    // Logging out while the warning is shown only hides it.
+    socket.peerId.value = null;
     await nextTick();
-    expect(snackbar.showPersistent).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    snackbar.showMessage.mockClear();
+    status.value = "unauthenticated";
+    await nextTick();
+    expect(snackbar.hide).toHaveBeenCalledTimes(2);
+    expect(snackbar.showMessage).not.toHaveBeenCalled();
+
+    secondConsumer.wrapper.unmount();
+    mounted.wrapper.unmount();
+    status.value = "authenticated";
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(snackbar.showPersistent).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
   it("registers authenticated users, deduplicates peers and reports joins/leaves", async () => {
     const { useOnlineUsers } =
@@ -92,10 +111,8 @@ describe("presence, connection warnings and editing lock stores", () => {
     wrappers.push(mounted.wrapper);
     stores.push(mounted.value);
     const store = mounted.value;
-    expect(socket.open).toHaveBeenCalledTimes(1);
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     await nextTick();
-    expect(socket.sendMessage).toHaveBeenCalledWith("user-online", {});
     const self = {
       peerId: "self",
       username: "me",
@@ -112,7 +129,6 @@ describe("presence, connection warnings and editing lock stores", () => {
     };
     message("online-users", [self]);
     await nextTick();
-    message("peer-connected", "self");
     expect(store.displayedUserCount).toBe(0);
     message("online-users", [
       self,
@@ -143,30 +159,24 @@ describe("presence, connection warnings and editing lock stores", () => {
       "U",
     );
     expect(store.getUserAvatarColor(other)).toBe("#424242");
-    socket.status.value = "CLOSED";
+    socket.peerId.value = null;
     await nextTick();
     expect(store.onlineUsers).toEqual([]);
-    status.value = "unauthenticated";
-    await nextTick();
-    expect(socket.close).toHaveBeenCalled();
-    store.notifyUserOnline();
-    store.notifyUserOffline();
   });
   it("sends editing transitions, distinguishes own locks and clears stale locks on reconnect", async () => {
-    vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
     const { useIssueLocks } = await import("../app/composables/useIssueLocks");
     const mounted = withSetup(() => useIssueLocks());
     wrappers.push(mounted.wrapper);
     stores.push(mounted.value);
     const store = mounted.value;
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     await nextTick();
     store.acquireLock(1);
-    expect(socket.sendMessage).toHaveBeenCalledWith("lockIssue", {
+    expect(socket.send).toHaveBeenCalledWith("lockIssue", {
       issueId: 1,
     });
     store.releaseLock(1);
-    expect(socket.sendMessage).toHaveBeenCalledWith("unlockIssue", {
+    expect(socket.send).toHaveBeenCalledWith("unlockIssue", {
       issueId: 1,
     });
     store.acquireLock(2);
@@ -215,7 +225,7 @@ describe("presence, connection warnings and editing lock stores", () => {
       isLockedByOther: false,
       canEdit: true,
     });
-    socket.status.value = "CLOSED";
+    socket.peerId.value = null;
     expect(availability.isConnected.value).toBe(false);
     expect(availability.canEdit.value).toBe(false);
     expect(store.getEditAvailability(2)).toEqual({
@@ -230,19 +240,19 @@ describe("presence, connection warnings and editing lock stores", () => {
     });
     await nextTick();
     expect(store.locks).toEqual({});
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     await nextTick();
-    expect(socket.sendMessage).toHaveBeenLastCalledWith("lockIssue", {
+    expect(socket.send).toHaveBeenLastCalledWith("lockIssue", {
       issueId: 2,
     });
     store.releaseLock(2);
     selectedId.value = null;
     await nextTick();
-    socket.status.value = "CLOSED";
+    socket.peerId.value = null;
     await nextTick();
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     await nextTick();
-    expect(socket.sendMessage).toHaveBeenLastCalledWith("clearMyLocks", {});
+    expect(socket.send).toHaveBeenLastCalledWith("unlockIssue", { issueId: 2 });
   });
   it("keeps availability and owned locks consistent across reconnect and authentication changes", async () => {
     const { useIssueLocks } = await import("../app/composables/useIssueLocks");
@@ -251,12 +261,12 @@ describe("presence, connection warnings and editing lock stores", () => {
     const store = mounted.value;
     stores.push(store);
     store.acquireLock(9);
-    expect(socket.sendMessage).not.toHaveBeenCalledWith("lockIssue", {
+    expect(socket.send).not.toHaveBeenCalledWith("lockIssue", {
       issueId: 9,
     });
     store.releaseLock(9);
     store.releaseLock(9);
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     await nextTick();
     store.acquireLock(9);
     message("editing-status", {
@@ -267,20 +277,23 @@ describe("presence, connection warnings and editing lock stores", () => {
       isLockedByOther: "fallback",
       canEdit: false,
     });
+    // Logging out reconnects anonymously; the server then releases the locks.
     status.value = "unauthenticated";
+    socket.peerId.value = null;
     await nextTick();
-    expect(socket.sendMessage).toHaveBeenLastCalledWith("clearMyLocks", {});
+    expect(store.getEditAvailability(4).canEdit).toBe(false);
+    socket.send.mockClear();
     status.value = "authenticated";
+    socket.peerId.value = "self";
     await nextTick();
-    expect(socket.sendMessage).toHaveBeenLastCalledWith("lockIssue", {
+    expect(socket.send).toHaveBeenLastCalledWith("lockIssue", {
       issueId: 9,
     });
     store.releaseLock(9);
     store.cleanup();
   });
   it("acquires and releases edit-form locks as the issue changes and the form unmounts", async () => {
-    vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
-    socket.status.value = "OPEN";
+    socket.peerId.value = "self";
     const { useIssueEditLock } =
       await import("../app/composables/useIssueEditLock");
     const issueId = ref<number | null>(1);
@@ -298,24 +311,24 @@ describe("presence, connection warnings and editing lock stores", () => {
       await import("../app/composables/useIssueLocks")
     ).useIssueLocks();
     stores.push(store);
-    expect(socket.sendMessage).toHaveBeenCalledWith("lockIssue", {
+    expect(socket.send).toHaveBeenCalledWith("lockIssue", {
       issueId: 1,
     });
     issueId.value = 2;
     await nextTick();
-    expect(socket.sendMessage).not.toHaveBeenCalledWith("unlockIssue", {
+    expect(socket.send).not.toHaveBeenCalledWith("unlockIssue", {
       issueId: 1,
     });
     secondEditor.wrapper.unmount();
     wrappers.splice(wrappers.indexOf(secondEditor.wrapper), 1);
-    expect(socket.sendMessage).toHaveBeenCalledWith("unlockIssue", {
+    expect(socket.send).toHaveBeenCalledWith("unlockIssue", {
       issueId: 1,
     });
-    expect(socket.sendMessage).toHaveBeenCalledWith("lockIssue", {
+    expect(socket.send).toHaveBeenCalledWith("lockIssue", {
       issueId: 2,
     });
     mounted.wrapper.unmount();
-    expect(socket.sendMessage).toHaveBeenLastCalledWith("unlockIssue", {
+    expect(socket.send).toHaveBeenLastCalledWith("unlockIssue", {
       issueId: 2,
     });
   });

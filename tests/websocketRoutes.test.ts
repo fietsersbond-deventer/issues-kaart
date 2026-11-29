@@ -1,5 +1,5 @@
 import type { Peer } from "crossws";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getEmitter } from "../server/utils/getEmitter";
 import { getPeerSession } from "../server/utils/peerSession";
 const verify = vi.hoisted(() => vi.fn());
@@ -15,30 +15,36 @@ type Handlers = {
   ): unknown;
   error(peer: Peer, error: Error): unknown;
 };
-let auth: Handlers, notify: Handlers;
-function peer(id: string, token = "valid") {
+let ws: Handlers;
+function peer(
+  id: string,
+  { token = "valid", origin = "http://localhost" } = {},
+) {
+  const headers = new Headers({ host: "localhost" });
+  if (origin) headers.set("origin", origin);
+  if (token) headers.set("cookie", `other=1; auth.token=${token}`);
   return {
     toString: () => id,
     send: vi.fn(),
     subscribe: vi.fn(),
     publish: vi.fn(),
     close: vi.fn(),
-    request: {
-      url: `http://localhost/ts/auth${token ? `?token=${encodeURIComponent(token)}` : ""}`,
-      headers: new Headers(),
-    },
+    request: { url: "http://localhost/ws", headers },
   };
 }
 const cast = (p: ReturnType<typeof peer>) => p as unknown as Peer;
+const sent = (p: ReturnType<typeof peer>) =>
+  p.send.mock.calls.map(([data]) => JSON.parse(data).type);
+const testUser = { id: 1, username: "test", name: "Test", role: "user" };
 beforeAll(async () => {
   vi.useFakeTimers();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("defineWebSocketHandler", (handlers: Handlers) => handlers);
-  auth = (await import("../server/routes/ts/auth"))
-    .default as unknown as Handlers;
-  notify = (await import("../server/routes/ts/notify"))
-    .default as unknown as Handlers;
+  ws = (await import("../server/routes/ws")).default as unknown as Handlers;
+});
+beforeEach(() => {
+  verify.mockReset().mockResolvedValue(testUser);
 });
 afterAll(() => {
   vi.useRealTimers();
@@ -46,55 +52,55 @@ afterAll(() => {
   vi.restoreAllMocks();
   getEmitter().removeAllListeners();
 });
-it("rejects missing/malformed/expired tokens without registering a session", async () => {
-  for (const [name, message, expected] of [
-    ["Error", "invalid", "Invalid"],
-    ["TokenExpiredError", "expired", "expired"],
-    ["Error", "JWS malformed", "Malformed"],
-  ]) {
-    const error = new Error(message);
-    error.name = name!;
-    verify.mockRejectedValueOnce(error);
-    const p = peer(`bad-${name}-${message}`);
-    await auth.open(cast(p));
-    expect(p.close).toHaveBeenCalledTimes(1);
-    expect(p.send).toHaveBeenCalledWith(expect.stringContaining(expected!));
-    expect(getPeerSession(p.toString())).toBeUndefined();
-  }
-  const missing = peer("missing", "");
-  await auth.open(cast(missing));
-  expect(missing.close).toHaveBeenCalledTimes(1);
-});
-it("authenticates clean tokens, initializes channels and cleans up sessions on close", async () => {
-  const p = peer("authorized", "Bearer valid");
-  verify.mockResolvedValueOnce({
-    id: 1,
-    username: "test",
-    name: "Test",
-    role: "user",
-  });
-  await auth.open(cast(p));
+it("identifies users by the auth cookie, initializes their channels and cleans up on close", async () => {
+  const p = peer("authorized");
+  await ws.open(cast(p));
   expect(verify).toHaveBeenLastCalledWith("valid");
   expect(getPeerSession("authorized")!.user.id).toBe(1);
+  expect(sent(p)).toEqual(["peer-connected", "editing-status", "online-users"]);
   expect(p.subscribe).toHaveBeenCalledWith("presence");
   expect(p.subscribe).toHaveBeenCalledWith("editing-status");
-  for (const data of [
-    { type: "get-peer-id" },
-    { type: "user-online" },
-    { type: "unknown" },
-  ])
-    auth.message(cast(p), { toString: () => JSON.stringify(data) });
-  auth.message(cast(p), { toString: () => "not JSON" });
-  auth.error(cast(p), new Error("socket"));
-  auth.close(cast(p));
+  ws.message(cast(p), { toString: () => JSON.stringify({ type: "unknown" }) });
+  ws.message(cast(p), { toString: () => "not JSON" });
+  ws.error(cast(p), new Error("socket"));
+  ws.close(cast(p));
   vi.advanceTimersByTime(1000);
   expect(getPeerSession("authorized")).toBeUndefined();
 });
-it("broadcasts one notification per connected peer and never sends to closed peers", () => {
+it("treats visitors without a valid cookie or from another origin as anonymous", async () => {
+  verify.mockRejectedValueOnce(new Error("expired"));
+  const visitors = [
+    peer("no-cookie", { token: "" }),
+    peer("expired"),
+    peer("foreign", { origin: "https://evil.test" }),
+    peer("bad-origin", { origin: "not a url" }),
+  ];
+  for (const visitor of visitors) {
+    await ws.open(cast(visitor));
+    expect(getPeerSession(visitor.toString())).toBeUndefined();
+    expect(visitor.send).not.toHaveBeenCalled();
+    expect(visitor.close).not.toHaveBeenCalled();
+    // Lock requests from visitors are refused.
+    ws.message(cast(visitor), {
+      toString: () =>
+        JSON.stringify({ type: "lockIssue", payload: { issueId: 1 } }),
+    });
+  }
+  expect(verify).toHaveBeenCalledTimes(1);
+  visitors.forEach((visitor) => ws.close(cast(visitor)));
+});
+it("accepts non-browser clients without an origin", async () => {
+  const p = peer("cli", { origin: "" });
+  await ws.open(cast(p));
+  expect(getPeerSession("cli")).toBeDefined();
+  ws.close(cast(p));
+});
+it("broadcasts issue notifications to every peer and never to closed peers", async () => {
   const a = peer("a"),
-    b = peer("b");
-  notify.open(cast(a));
-  notify.open(cast(b));
+    b = peer("b", { token: "" });
+  await ws.open(cast(a));
+  await ws.open(cast(b));
+  a.send.mockClear();
   for (const [event, type] of [
     ["issue:created", "issue-created"],
     ["issue:modified", "issue-modified"],
@@ -105,87 +111,45 @@ it("broadcasts one notification per connected peer and never sends to closed pee
     const payload = { id: 1, title: "Issue", ids: [1] };
     getEmitter().emit(event!, payload);
     expect(a.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
+    expect(b.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
   }
-  expect(a.send).toHaveBeenCalledTimes(5);
-  expect(b.send).toHaveBeenCalledTimes(5);
-  notify.close(cast(a));
+  ws.close(cast(a));
   getEmitter().emit("issue:created", { id: 2 });
   expect(a.send).toHaveBeenCalledTimes(5);
   expect(b.send).toHaveBeenCalledTimes(6);
-  notify.close(cast(b));
+  ws.close(cast(b));
 });
+it("broadcasts comment events only to logged-in peers that are still connected", async () => {
+  const user1 = peer("user-1"),
+    user2 = peer("user-2"),
+    visitor = peer("visitor", { token: "" });
+  for (const p of [user1, user2, visitor]) await ws.open(cast(p));
+  [user1, user2, visitor].forEach((p) => p.send.mockClear());
 
-it("broadcasts comment events to authenticated peers and never leaks to unauthenticated or closed peers", async () => {
-  const authPeer1 = peer("auth-1", "valid");
-  const authPeer2 = peer("auth-2", "valid");
-  const unauthPeer = peer("unauth", "");
-  verify.mockResolvedValue({
-    id: 1,
-    username: "test",
-    name: "Test",
-    role: "user",
+  const created = { id: 10, issue_id: 1, body: "Comment" };
+  getEmitter().emit("comment:created", created);
+  const createdMessage = JSON.stringify({
+    type: "comment-created",
+    payload: created,
   });
+  expect(user1.send).toHaveBeenCalledWith(createdMessage);
+  expect(user2.send).toHaveBeenCalledWith(createdMessage);
+  expect(visitor.send).not.toHaveBeenCalled();
 
-  await auth.open(cast(authPeer1));
-  await auth.open(cast(authPeer2));
-  await auth.open(cast(unauthPeer));
-
-  authPeer1.send.mockClear();
-  authPeer2.send.mockClear();
-  unauthPeer.send.mockClear();
-
-  const commentData = {
-    id: 10,
-    issue_id: 1,
-    body: "Comment text",
-    author_id: 1,
-    author_name: "Test",
-    createdBy: "Test",
-    createdByUserId: 1,
-  };
-  getEmitter().emit("comment:created", commentData);
-
-  expect(authPeer1.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-created", payload: commentData }),
+  ws.close(cast(user1));
+  user1.send.mockClear();
+  const modified = { id: 10, issue_id: 1, body: "Updated" };
+  getEmitter().emit("comment:modified", modified);
+  const deleted = { id: 10, issue_id: 1, soft: true };
+  getEmitter().emit("comment:deleted", deleted);
+  expect(user1.send).not.toHaveBeenCalled();
+  expect(user2.send).toHaveBeenCalledWith(
+    JSON.stringify({ type: "comment-modified", payload: modified }),
   );
-  expect(authPeer2.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-created", payload: commentData }),
+  expect(user2.send).toHaveBeenCalledWith(
+    JSON.stringify({ type: "comment-deleted", payload: deleted }),
   );
-  expect(unauthPeer.send).not.toHaveBeenCalled();
-
-  auth.close(cast(authPeer1));
-  authPeer1.send.mockClear();
-  authPeer2.send.mockClear();
-
-  const updateData = {
-    id: 10,
-    issue_id: 1,
-    body: "Updated",
-    author_id: 1,
-    author_name: "Test",
-    modifiedBy: "Test",
-    modifiedByUserId: 1,
-  };
-  getEmitter().emit("comment:modified", updateData);
-
-  expect(authPeer1.send).not.toHaveBeenCalled();
-  expect(authPeer2.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-modified", payload: updateData }),
-  );
-
-  const deleteData = {
-    id: 10,
-    issue_id: 1,
-    deletedBy: "Test",
-    deletedByUserId: 1,
-    soft: true,
-  };
-  getEmitter().emit("comment:deleted", deleteData);
-
-  expect(authPeer1.send).not.toHaveBeenCalled();
-  expect(authPeer2.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-deleted", payload: deleteData }),
-  );
-
-  auth.close(cast(authPeer2));
+  expect(visitor.send).not.toHaveBeenCalled();
+  ws.close(cast(user2));
+  ws.close(cast(visitor));
 });

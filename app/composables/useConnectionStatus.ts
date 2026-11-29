@@ -1,65 +1,50 @@
-import { ref, watch, computed, onUnmounted } from "vue";
-import { useSharedAuthWebSocket } from "./useSharedAuthWebSocket";
+import { createSharedComposable, useTimeoutFn } from "@vueuse/core";
+import { useRealtime } from "./useRealtime";
 
-export function useConnectionStatus() {
-  const authWs = useSharedAuthWebSocket();
+const WARNING_DELAY_MS = 3000;
+
+/**
+ * Whether the server knows the logged-in user on the realtime connection,
+ * which editing needs. Warns once when that stays lost for a few seconds;
+ * short reconnects, such as right after login, go unnoticed.
+ */
+export const useConnectionStatus = createSharedComposable(() => {
+  const { peerId } = useRealtime();
+  const { status: authStatus } = useAuth();
   const { showPersistent, hide, showMessage } = useSnackbar();
 
-  // Track connection status for warnings
-  const isConnected = computed(() => authWs.status.value === "OPEN");
-  const connectionWarningShown = ref(false);
-  const isPageUnloading = ref(false);
-
-  // Track page unload to avoid showing warnings during normal navigation
-  let handleBeforeUnload: (() => void) | null = null;
-  if (import.meta.client) {
-    handleBeforeUnload = () => {
-      isPageUnloading.value = true;
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    window.addEventListener("pagehide", handleBeforeUnload);
-  }
-
-  // Handle connection status changes
-  const unwatchConnection = watch(
-    () => authWs.status.value,
-    (status, prevStatus) => {
-      if (status === "CLOSED" || status === "CONNECTING") {
-        // Show warning about unsafe editing when connection is lost
-        // But only if the page is not being unloaded (normal navigation)
-        if (!connectionWarningShown.value && !isPageUnloading.value) {
-          showPersistent("Verbinding verbroken");
-          connectionWarningShown.value = true;
-        }
-      } else if (status === "OPEN" && prevStatus !== "OPEN") {
-        // Only show "reconnected" message if we had previously shown a disconnection warning
-        // This prevents showing the message on initial connection
-        if (connectionWarningShown.value) {
-          hide(); // Hide the persistent warning
-          showMessage("Verbinding hersteld");
-          connectionWarningShown.value = false;
-        }
-      }
-    },
+  const isConnected = computed(() => peerId.value !== null);
+  const isLost = computed(
+    () => authStatus.value === "authenticated" && !isConnected.value,
   );
 
-  // Cleanup function
-  function cleanup() {
-    unwatchConnection();
+  let warningShown = false;
+  const warning = useTimeoutFn(
+    () => {
+      showPersistent("Verbinding verbroken");
+      warningShown = true;
+    },
+    WARNING_DELAY_MS,
+    { immediate: false },
+  );
 
-    // Clean up event listeners
-    if (import.meta.client && handleBeforeUnload) {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-      window.removeEventListener("pagehide", handleBeforeUnload);
-    }
+  if (import.meta.client) {
+    watch(
+      isLost,
+      (lost) => {
+        if (lost) {
+          warning.start();
+          return;
+        }
+        warning.stop();
+        if (!warningShown) return;
+        hide();
+        warningShown = false;
+        if (isConnected.value) showMessage("Verbinding hersteld");
+      },
+      { immediate: true },
+    );
   }
 
-  // Auto cleanup on component unmount
-  onUnmounted(cleanup);
-
-  return {
-    isConnected,
-    connectionWarningShown,
-    isPageUnloading,
-  };
-}
+  return { isConnected };
+});

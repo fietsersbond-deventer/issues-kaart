@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { useSharedAuthWebSocket } from "./useSharedAuthWebSocket";
+import { useRealtime } from "./useRealtime";
 import type { OnlineUser } from "~~/shared/types/WebSocketMessages";
 
 export const useOnlineUsers = defineStore("onlineUsers", () => {
@@ -7,8 +7,7 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
   const { data: authData, status } = useAuth();
   const isAuthenticated = computed(() => status.value === "authenticated");
 
-  // Use shared WebSocket connection
-  const authWs = useSharedAuthWebSocket();
+  const realtime = useRealtime();
 
   // Import snackbar for notifications
   const { showMessage } = useSnackbar();
@@ -16,63 +15,20 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
   // Store online users
   const onlineUsers = ref<OnlineUser[]>([]);
   const previousOnlineUsers = ref<OnlineUser[]>([]);
-  const connectionStatus = computed(() => authWs.status.value);
+  // Set while the server knows us; it then sends the online users itself.
+  const myPeerId = realtime.peerId;
 
-  // Track our own peer ID
-  const myPeerId = ref<string | null>(null);
-
-  // Clear online users when disconnected (they'll be repopulated on reconnect)
-  watch(connectionStatus, (status) => {
-    if (status === "CLOSED" || status === "CONNECTING") {
+  // Clear online users when disconnected or logged out (they'll be repopulated on reconnect)
+  watch(myPeerId, (peerId) => {
+    if (peerId === null) {
       previousOnlineUsers.value = [...onlineUsers.value];
       onlineUsers.value = [];
-      myPeerId.value = null;
     }
   });
 
-  // Notify server that user is online
-  function notifyUserOnline() {
-    if (
-      !isAuthenticated.value ||
-      !authData.value ||
-      authWs.status.value !== "OPEN"
-    ) {
-      return;
-    }
-
-    // Server will derive user info from verified JWT token
-    authWs.sendMessage("user-online", {});
-  }
-
-  // Notify server that user is offline
-  function notifyUserOffline() {
-    if (authWs.status.value === "OPEN") {
-      authWs.sendMessage("user-offline", {});
-    }
-  }
-
-  // Watch authentication status and manage WebSocket connection
-  watch(
-    isAuthenticated,
-    (authenticated) => {
-      if (authenticated) {
-        authWs.open();
-        // Don't try to send immediately - wait for connection status change
-      } else {
-        notifyUserOffline();
-        authWs.close();
-        onlineUsers.value = []; // Clear online users when not authenticated
-      }
-    },
-    { immediate: true },
-  );
-
-  // Subscribe to WebSocket messages
-  const unsubscribe = authWs.subscribe((message) => {
+  const unsubscribe = realtime.subscribe((message) => {
     if (message.type === "online-users") {
       onlineUsers.value = (message.payload as OnlineUser[]) || [];
-    } else if (message.type === "peer-connected") {
-      myPeerId.value = message.payload as string;
     }
   });
 
@@ -124,16 +80,6 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
       previousOnlineUsers.value = [...newUsers];
     },
     { deep: true },
-  );
-
-  // Watch for connection events to re-register user
-  watch(
-    () => authWs.status.value,
-    (status, prevStatus) => {
-      if (status === "OPEN" && prevStatus !== "OPEN" && isAuthenticated.value) {
-        notifyUserOnline();
-      }
-    },
   );
 
   // Computed properties for easier use
@@ -224,11 +170,8 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
     onlineUserCount,
     displayedUserCount,
     currentUser,
-    connectionStatus,
     getUserDisplayName,
     getUserInitials,
     getUserAvatarColor,
-    notifyUserOnline,
-    notifyUserOffline,
   };
 });
