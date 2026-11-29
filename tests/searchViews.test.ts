@@ -190,19 +190,18 @@ it("renders paginated issue search, enriches category/tag labels and opens the s
   const removeIssue = vi.fn();
   const activeLockIds = new Set<number>();
   const isConnected = ref(true);
-  const socketStatus = ref("OPEN");
+  let reconnect: () => void = () => {};
   const unsubscribe = vi.fn();
   let receiveList: ((message: { type: string }) => void) | undefined;
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
-    status: socketStatus,
+  vi.stubGlobal("useRealtime", () => ({
+    onReconnect: (handler: () => void) => {
+      reconnect = handler;
+      return vi.fn();
+    },
     subscribe: (listener: (message: { type: string }) => void) => {
       receiveList = listener;
       return unsubscribe;
     },
-  }));
-  const unsubscribeComments = vi.fn();
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
-    subscribe: () => unsubscribeComments,
   }));
   const useFetch = vi.fn().mockResolvedValue({
     data: response,
@@ -537,9 +536,7 @@ it("renders paginated issue search, enriches category/tag labels and opens the s
   );
   receiveList?.({ type: "issue-created" });
   expect(refreshList).toHaveBeenCalledTimes(1);
-  socketStatus.value = "CLOSED";
-  await flushPromises();
-  socketStatus.value = "OPEN";
+  reconnect();
   await flushPromises();
   expect(refreshList).toHaveBeenCalledTimes(2);
   wrapper.unmount();
@@ -579,11 +576,11 @@ it("selects issues across pages for printing or deleting when logged in", async 
   );
   const fetchIds = vi.fn().mockResolvedValue({ ids: [1, 2, 7] });
   vi.stubGlobal("$fetch", fetchIds);
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({ subscribe: () => vi.fn() }));
   vi.stubGlobal("useTagsApi", () => ({ getTag: (tag: string) => ({ tag }) }));
   vi.stubGlobal("parseSearchTerms", parseSearchTerms);
   // someone else is editing issue 7
@@ -975,11 +972,9 @@ it("handles error when fetching issue for editing", async () => {
     total: 1,
   });
   const showError = vi.fn();
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1104,11 +1099,9 @@ it("handles lock being taken before edit dialog opens", async () => {
   });
   const showError = vi.fn();
   let lockAvailable = true;
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1240,11 +1233,9 @@ it("handles error when fetching issue info", async () => {
     total: 1,
   });
   const showError = vi.fn();
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1377,11 +1368,9 @@ it("ignores issue info when a different issue is selected while waiting", async 
     total: 2,
   });
   const getUpdatedByCallOrder: number[] = [];
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1523,11 +1512,9 @@ it("handles error when deleting issue", async () => {
   });
   const showError = vi.fn();
   const refreshList = vi.fn();
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1654,11 +1641,9 @@ it("refreshes results after successful delete", async () => {
     total: 1,
   });
   const refreshList = vi.fn();
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({
@@ -1784,11 +1769,9 @@ it("prevents delete when lock is not available", async () => {
     ],
     total: 1,
   });
-  vi.stubGlobal("useSharedIssuesWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     status: ref("OPEN"),
-    subscribe: () => vi.fn(),
-  }));
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+    onReconnect: () => vi.fn(),
     subscribe: () => vi.fn(),
   }));
   vi.stubGlobal("useFetch", () => ({

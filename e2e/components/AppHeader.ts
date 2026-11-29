@@ -18,6 +18,13 @@ export class AppHeader {
       exact: true,
     });
   }
+  /** Avatar of another logged-in user in the header. */
+  onlineUser(name: string) {
+    return this.page.getByRole("img", {
+      name: `${name} is online`,
+      exact: true,
+    });
+  }
   get heading() {
     return this.page.locator(".header-link");
   }

@@ -8,7 +8,7 @@ import {
 export async function socketConnections(context: BrowserContext | Page) {
   const blocked = new Set<string>();
   const connections: { client: WebSocketRoute; server: WebSocketRoute }[] = [];
-  await context.routeWebSocket("**/ts/**", async (client) => {
+  await context.routeWebSocket("**/ws", async (client) => {
     if (blocked.has(new URL(client.url()).pathname)) {
       await client.close({ code: 1012 });
       return;

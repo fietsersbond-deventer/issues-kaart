@@ -31,7 +31,7 @@ function peer(id: string) {
     publish: vi.fn(),
     subscribe: vi.fn(),
     close: vi.fn(),
-    request: { url: "http://localhost/ts/auth", headers: new Headers() },
+    request: { url: "http://localhost/ws", headers: new Headers() },
   };
 }
 const a = peer("a"),
@@ -166,37 +166,21 @@ describe("verified peer sessions, editing locks and presence", () => {
     locks.initializeLockForPeer(asPeer(a));
     expect(lastMessage(a).payload).toEqual({});
   });
-  it("broadcasts public presence from verified users and removes offline users", () => {
-    presence.initializePresenceForPeer(asPeer(a));
+  it("announces verified users when they connect and removes them when they leave", () => {
+    presence.initializePresenceForPeer(asPeer(a), user());
     expect(a.subscribe).toHaveBeenCalledWith("presence");
-    expect(
-      presence.handlePresenceMessage(asPeer(a), {
-        type: "user-online",
-        payload: { username: "fake" },
-      }),
-    ).toBe(true);
     expect(lastMessage(a).payload).toEqual([
       expect.objectContaining({ userId: 1, username: admin.username }),
     ]);
     expect(lastMessage(a).payload[0]).not.toHaveProperty("password_hash");
-    presence.handlePresenceMessage(asPeer(b), { type: "user-online" });
+    presence.initializePresenceForPeer(asPeer(b), user(member));
     expect(lastMessage(b).payload).toHaveLength(2);
-    expect(
-      presence.handlePresenceMessage(asPeer(a), { type: "user-offline" }),
-    ).toBe(true);
-    expect(JSON.parse(a.publish.mock.calls.at(-1)![1]).payload).toHaveLength(1);
+    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toHaveLength(2);
     presence.cleanupPresenceForPeer(asPeer(b));
     vi.advanceTimersByTime(1000);
-    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toEqual([]);
-    expect(
-      presence.handlePresenceMessage(asPeer(a), { type: "user-offline" }),
-    ).toBe(true);
-    expect(presence.handlePresenceMessage(asPeer(a), { type: "other" })).toBe(
-      false,
-    );
-    removePeerSession("a");
-    expect(
-      presence.handlePresenceMessage(asPeer(a), { type: "user-online" }),
-    ).toBe(false);
+    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toEqual([
+      expect.objectContaining({ peerId: "a" }),
+    ]);
+    presence.cleanupPresenceForPeer(asPeer(b));
   });
 });

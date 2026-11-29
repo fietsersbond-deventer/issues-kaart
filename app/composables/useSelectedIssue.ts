@@ -16,8 +16,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   const issue = ref<Issue | NewIssue | null>(null);
   const loadError = ref("");
 
-  // Use shared WebSocket to receive updates for the selected issue
-  const ws = useSharedIssuesWebSocket();
+  // Receive live updates for the selected issue
+  const ws = useRealtime();
 
   // Access categories store to enrich issues with legend info
   const { categories } = storeToRefs(useCategories());
@@ -90,12 +90,11 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   onScopeDispose(unsubscribe);
 
   const reload = ref(0);
-  let hasConnected = ws.status.value === "OPEN";
-  watch(ws.status, (state) => {
-    if (state !== "OPEN") return;
-    if (hasConnected && !isEditing.value) reload.value++;
-    hasConnected = true;
-  });
+  onScopeDispose(
+    ws.onReconnect(() => {
+      if (!isEditing.value) reload.value++;
+    }),
+  );
 
   // Bewaar de promise van de huidige selectie, zodat SSR kan wachten op hetzelfde
   // verzoek dat de store vult. Zo is geen tweede verzoek voor socialmediagegevens

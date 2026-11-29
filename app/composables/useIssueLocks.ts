@@ -1,6 +1,6 @@
 import { ref, watch, computed } from "vue";
 import { defineStore } from "pinia";
-import { useSharedAuthWebSocket } from "./useSharedAuthWebSocket";
+import { useRealtime } from "./useRealtime";
 import { useConnectionStatus } from "./useConnectionStatus";
 
 export type IssueEditAvailability = {
@@ -12,27 +12,9 @@ export type IssueEditAvailability = {
 export const useIssueLocks = defineStore("issueLocks", () => {
   const { selectedId } = storeToRefs(useSelectedIssue());
 
-  // Extract authentication status
-  const { status } = useAuth();
-  const isAuthenticated = computed(() => status.value === "authenticated");
-
-  // Use shared WebSocket connection
-  const authWs = useSharedAuthWebSocket();
-
-  // Use connection status composable for warnings and status tracking
+  const realtime = useRealtime();
+  // True once the server knows the user on the realtime connection
   const { isConnected } = useConnectionStatus();
-
-  // Watch authentication status and manage WebSocket connection
-  watch(
-    isAuthenticated,
-    (authenticated, wasAuthenticated) => {
-      if (authWs.status.value !== "OPEN") return;
-      if (authenticated) syncOwnedLocks();
-      else if (wasAuthenticated) authWs.sendMessage("clearMyLocks", {});
-      // Don't close connection here - let useOnlineUsers handle it
-    },
-    { immediate: false },
-  );
 
   const editingUsers = ref<
     Record<
@@ -41,54 +23,37 @@ export const useIssueLocks = defineStore("issueLocks", () => {
     >
   >({});
 
-  // Use centrally stored peer ID from shared WebSocket
-  const myPeerId = authWs.peerId;
+  const myPeerId = realtime.peerId;
   const ownedLocks = ref<Record<string, number>>({});
 
-  function syncOwnedLocks() {
-    const issueIds = Object.keys(ownedLocks.value);
-    if (issueIds.length === 0) {
-      authWs.sendMessage("clearMyLocks", {});
+  // A new connection starts without locks: claim ours again. When the
+  // connection is lost, forget the others' locks to avoid stale indicators.
+  watch(isConnected, (connected) => {
+    if (!connected) {
+      editingUsers.value = {};
       return;
     }
+    Object.keys(ownedLocks.value).forEach((issueId) =>
+      notifyEditing(Number(issueId), true),
+    );
+  });
 
-    issueIds.forEach((issueId) => notifyEditing(Number(issueId), true));
-  }
-
-  // Clear editing users when connection is lost (prevent stale lock indicators)
-  watch(
-    () => authWs.status.value,
-    (status, prevStatus) => {
-      if (status === "CLOSED" || status === "CONNECTING") {
-        editingUsers.value = {};
-        console.debug("Lock status gewist vanwege verbindingsverlies");
-      } else if (status === "OPEN" && prevStatus !== "OPEN") {
-        if (isAuthenticated.value) syncOwnedLocks();
-      }
-    },
-  );
-
-  // Subscribe to WebSocket messages for lock status updates
-  const unsubscribe = authWs.subscribe((message) => {
+  const unsubscribe = realtime.subscribe((message) => {
     if (message.type === "editing-status") {
       editingUsers.value = message.payload || {};
     }
-    // peer-connected is now handled centrally in useSharedAuthWebSocket
   });
 
   function notifyEditing(issueId: number, isEditing: boolean) {
-    // Only send if authenticated and WebSocket is connected
-    if (!isAuthenticated.value || authWs.status.value !== "OPEN") {
-      return;
-    }
+    if (!isConnected.value) return;
 
-    // Server will derive user info from verified JWT token
+    // The server takes the user from the verified session
     if (isEditing) {
-      authWs.sendMessage("lockIssue", {
+      realtime.send("lockIssue", {
         issueId,
       });
     } else {
-      authWs.sendMessage("unlockIssue", {
+      realtime.send("unlockIssue", {
         issueId,
       });
     }
@@ -154,11 +119,6 @@ export const useIssueLocks = defineStore("issueLocks", () => {
     return isLocked(selectedId.value);
   });
 
-  // Warn about unsafe editing when connection is lost
-  const isEditingUnsafe = computed(
-    () => isAuthenticated.value && !isConnected.value,
-  );
-
   // Cleanup function
   function cleanup() {
     unsubscribe();
@@ -173,7 +133,6 @@ export const useIssueLocks = defineStore("issueLocks", () => {
     getEditAvailability,
     locks,
     isConnected,
-    isEditingUnsafe,
     cleanup,
   };
 });

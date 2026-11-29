@@ -10,7 +10,7 @@ export function useIssueNotifications() {
   const snackbar = useSharedSnackbar();
   const { status, data: authData } = useAuth();
   const isAuthenticated = computed(() => status.value === "authenticated");
-  const ws = useSharedIssuesWebSocket();
+  const ws = useRealtime();
 
   // Subscribe to WebSocket messages and show appropriate notifications
   const unsubscribe = ws.subscribe((parsed) => {

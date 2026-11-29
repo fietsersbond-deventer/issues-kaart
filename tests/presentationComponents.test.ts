@@ -757,7 +757,7 @@ it("manages issue comments lifecycle, permissions, edits, deletions and live Web
   vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
 
   let wsSubscriber: ((msg: unknown) => void) | null = null;
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     subscribe: (cb: (msg: unknown) => void) => {
       wsSubscriber = cb;
       return () => {
@@ -935,7 +935,7 @@ it("handles error states, deletion cancellation, and author initials in IssueCom
   vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
   const confirmMock = vi.fn().mockReturnValue(false);
   vi.stubGlobal("confirm", confirmMock);
-  vi.stubGlobal("useSharedAuthWebSocket", () => ({
+  vi.stubGlobal("useRealtime", () => ({
     subscribe: () => () => {},
   }));
 

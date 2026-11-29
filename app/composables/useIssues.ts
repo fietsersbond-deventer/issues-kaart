@@ -9,7 +9,7 @@ import type { WebSocketMessage } from "~~/shared/types/WebSocketMessages";
 import { useThrottleFn } from "@vueuse/core";
 
 export const useIssues = defineStore("issues", () => {
-  const ws = useSharedIssuesWebSocket();
+  const ws = useRealtime();
   const issues = ref<(MapIssue | NewIssue)[]>([]);
 
   // Get categories for enriching issues
@@ -30,12 +30,8 @@ export const useIssues = defineStore("issues", () => {
     immediate: false,
   });
 
-  let hasConnected = ws.status.value === "OPEN";
-  watch(ws.status, (state) => {
-    if (state !== "OPEN") return;
-    if (hasConnected) refreshIssues();
-    hasConnected = true;
-  });
+  // Catch up on changes missed while disconnected.
+  onScopeDispose(ws.onReconnect(() => refreshIssues()));
 
   function processIssue<T extends MapIssue | NewIssue>(issue: T): T {
     if (issue.geometry && typeof issue.geometry === "string") {

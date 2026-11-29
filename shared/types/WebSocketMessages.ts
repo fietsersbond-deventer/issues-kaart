@@ -32,9 +32,7 @@ export interface WebSocketEvents {
     }
   >;
 
-  // Presence messages (server derives user info from JWT)
-  "user-online": Record<string, never>; // Empty payload
-  "user-offline": Record<string, never>; // Empty payload
+  // Presence messages (the server marks verified users online when they connect)
   "online-users": OnlineUser[];
   "peer-connected": string; // peer ID
 
@@ -90,9 +88,6 @@ export type LockMessage =
   | WebSocketMessage<"unlockIssue">
   | WebSocketMessage<"clearMyLocks">;
 
-export type OnlineUserMessage =
-  WebSocketMessage<"user-online"> | WebSocketMessage<"user-offline">;
-
 export type EditingStatusMessage = WebSocketMessage<"editing-status">;
 export type OnlineUsersMessage = WebSocketMessage<"online-users">;
 export type PeerConnectedMessage = WebSocketMessage<"peer-connected">;
@@ -123,19 +118,6 @@ export function isLockMessage(message: unknown): message is LockMessage {
     message !== null &&
     "type" in message &&
     ["lockIssue", "unlockIssue", "clearMyLocks"].includes(
-      (message as Record<string, unknown>).type as string,
-    )
-  );
-}
-
-export function isOnlineUserMessage(
-  message: unknown,
-): message is OnlineUserMessage {
-  return (
-    typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    ["user-online", "user-offline"].includes(
       (message as Record<string, unknown>).type as string,
     )
   );

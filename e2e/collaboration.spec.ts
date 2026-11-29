@@ -11,6 +11,9 @@ test("6 — lock ownership, competing editor, cancel, reconnect and disconnect r
   const sockets = await socketConnections(page);
   await app.loginPage.login();
   const other = await secondUser();
+  // Both see each other, also the user who logged in last.
+  await expect(app.header.onlineUser("E2E Admin")).toBeVisible();
+  await expect(other.header.onlineUser("E2E User")).toBeVisible();
   await other.issueMap.goto(101);
   await expect(other.issueMap.details.editButton).toBeEnabled();
   await app.issueMap.editIssue();
@@ -21,7 +24,7 @@ test("6 — lock ownership, competing editor, cancel, reconnect and disconnect r
 
   await app.issueMap.details.edit();
   await expect(other.issueMap.details.lockedBy("E2E User")).toBeVisible();
-  await interrupt(sockets, "/ts/auth");
+  await interrupt(sockets, "/ws");
   await expect(other.issueMap.details.lockedBy("E2E User")).toBeVisible();
   await expect(app.issueMap.editor.title).toHaveValue("E2E Point");
   await context.close();
@@ -66,7 +69,7 @@ test("7 — another browser receives real create, update, delete and reconnect r
     app.issueMap.details.heading("Realtime bijgewerkt"),
   ).toBeVisible();
   await expect(list.issueCell("Realtime bijgewerkt")).toBeVisible();
-  await interrupt(sockets, "/ts/notify", async () => {
+  await interrupt(sockets, "/ws", async () => {
     await other.issueMap.editIssue(created.id);
     await other.issueMap.editor.title.fill("Na herstel bijgewerkt");
     await other.issueMap.editor.saveSuccessfully("PATCH");

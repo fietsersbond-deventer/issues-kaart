@@ -340,40 +340,24 @@ watch(urlSearch, () => {
   });
 });
 
-// Search results come from a separate endpoint, so invalidate them on persisted changes.
-const ws = useSharedIssuesWebSocket();
-const unsubscribe = ws.subscribe((message) => {
-  if (
-    [
-      "issue-created",
-      "issue-modified",
-      "issue-deleted",
-      "issues-deleted",
-    ].includes(message.type)
-  ) {
-    refreshResults();
-  }
-});
-onUnmounted(unsubscribe);
-
-// Comment counts come from the search results too; refresh them on comment activity.
-const authWs = useSharedAuthWebSocket();
-const unsubscribeComments = authWs.subscribe((message) => {
-  if (
-    ["comment-created", "comment-modified", "comment-deleted"].includes(
-      message.type,
-    )
-  ) {
-    refreshResults();
-  }
-});
-onUnmounted(unsubscribeComments);
-let hasConnected = ws.status.value === "OPEN";
-watch(ws.status, (state) => {
-  if (state !== "OPEN") return;
-  if (hasConnected) refreshResults();
-  hasConnected = true;
-});
+// Search results (including comment counts) come from a separate endpoint,
+// so refresh them on persisted changes and after a reconnect.
+const realtime = useRealtime();
+const refreshingMessages = [
+  "issue-created",
+  "issue-modified",
+  "issue-deleted",
+  "issues-deleted",
+  "comment-created",
+  "comment-modified",
+  "comment-deleted",
+];
+onUnmounted(
+  realtime.subscribe((message) => {
+    if (refreshingMessages.includes(message.type)) refreshResults();
+  }),
+);
+onUnmounted(realtime.onReconnect(() => refreshResults()));
 
 const { categories } = storeToRefs(useCategories());
 const issues = computed(() =>
