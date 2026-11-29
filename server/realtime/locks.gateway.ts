@@ -1,6 +1,6 @@
 import type { Peer as WebSocketPeer } from "crossws";
 import { getDb } from "../utils/db";
-import { getPeerSession } from "../utils/peerSession";
+import type { User } from "../database/schema";
 import { defineGateway } from "./gateway";
 import { broadcast, sendTo } from "./peers";
 
@@ -62,7 +62,11 @@ function getIssueTitle(issueId: number): string {
   }
 }
 
-export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
+export function handleLockMessage(
+  peer: WebSocketPeer,
+  data: unknown,
+  user: User | undefined,
+): boolean {
   const message = data as {
     type: string;
     payload?: Record<string, unknown>;
@@ -70,17 +74,12 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
   };
 
   if (message.type === "lockIssue" || message.type === "unlockIssue") {
-    // Get verified user data from peer session (server-side)
+    // Use the user verified at the handshake, not the client payload
     const peerId = peer.toString();
-    const session = getPeerSession(peerId);
-
-    if (!session) {
-      console.error("[locks] Geen geverifieerde sessie gevonden voor peer");
+    if (!user) {
+      console.error("[locks] Lockbericht van een niet-ingelogde peer");
       return false;
     }
-
-    // Use server-verified user data, not client payload
-    const { user } = session;
     const displayName = user.name || user.username;
 
     // Handle new message format with payload
@@ -136,14 +135,10 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
   } else if (message.type === "clearMyLocks") {
     const peerId = peer.toString();
 
-    // Get verified user data from peer session (server-side)
-    const session = getPeerSession(peerId);
-    if (!session) {
-      console.error("[locks] Geen geverifieerde sessie gevonden voor peer");
+    if (!user) {
+      console.error("[locks] Lockbericht van een niet-ingelogde peer");
       return false;
     }
-
-    const { user } = session;
     const displayName = user.name || user.username;
 
     // Find and remove all locks for this peer
@@ -203,7 +198,7 @@ export function cleanupLockForPeer(peer: WebSocketPeer) {
 
 /**
  * Issue locks for logged-in users. Lock messages from visitors are refused:
- * they have no session.
+ * they have no verified user.
  */
 export default defineGateway({
   name: "locks",

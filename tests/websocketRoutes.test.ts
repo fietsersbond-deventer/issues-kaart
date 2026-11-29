@@ -1,7 +1,6 @@
 import type { Peer } from "crossws";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getEmitter } from "../server/utils/getEmitter";
-import { getPeerSession } from "../server/utils/peerSession";
 const verify = vi.hoisted(() => vi.fn());
 vi.mock("../server/utils/verifyToken", () => ({ verifyToken: verify }));
 type Handlers = {
@@ -59,7 +58,6 @@ it("identifies users by the auth cookie, initializes their channels and cleans u
   const p = peer("authorized");
   await ws.open(cast(p));
   expect(verify).toHaveBeenLastCalledWith("valid");
-  expect(getPeerSession("authorized")!.user.id).toBe(1);
   // The peer ID comes first; the plugins' snapshots follow in any order.
   expect(sent(p)[0]).toBe("peer-connected");
   expect(sent(p).toSorted()).toEqual([
@@ -67,12 +65,27 @@ it("identifies users by the auth cookie, initializes their channels and cleans u
     "online-users",
     "peer-connected",
   ]);
+  // Locks use the user from the cookie, not from the message.
+  const lock = (type: string) =>
+    ws.message(cast(p), {
+      toString: () =>
+        JSON.stringify({ type, payload: { issueId: 1, username: "forged" } }),
+    });
+  lock("lockIssue");
+  const status = JSON.parse(p.send.mock.calls.at(-1)![0]);
+  expect(status.payload[1]).toMatchObject({
+    username: "test",
+    peer: "authorized",
+  });
+  lock("unlockIssue");
   ws.message(cast(p), { toString: () => JSON.stringify({ type: "unknown" }) });
   ws.message(cast(p), { toString: () => "not JSON" });
   ws.error(cast(p), new Error("socket"));
   ws.close(cast(p));
   vi.advanceTimersByTime(1000);
-  expect(getPeerSession("authorized")).toBeUndefined();
+  const received = p.send.mock.calls.length;
+  getEmitter().emit("comment:created", { id: 1 });
+  expect(p.send).toHaveBeenCalledTimes(received);
 });
 it("treats visitors without a valid cookie or from another origin as anonymous", async () => {
   verify.mockRejectedValueOnce(new Error("expired"));
@@ -84,14 +97,13 @@ it("treats visitors without a valid cookie or from another origin as anonymous",
   ];
   for (const visitor of visitors) {
     await ws.open(cast(visitor));
-    expect(getPeerSession(visitor.toString())).toBeUndefined();
-    expect(visitor.send).not.toHaveBeenCalled();
     expect(visitor.close).not.toHaveBeenCalled();
     // Lock requests from visitors are refused.
     ws.message(cast(visitor), {
       toString: () =>
         JSON.stringify({ type: "lockIssue", payload: { issueId: 1 } }),
     });
+    expect(visitor.send).not.toHaveBeenCalled();
   }
   expect(verify).toHaveBeenCalledTimes(1);
   visitors.forEach((visitor) => ws.close(cast(visitor)));
@@ -104,7 +116,6 @@ it("ignores a peer that closed while its token was being verified", async () => 
   ws.close(cast(p));
   resolve(testUser);
   await opening;
-  expect(getPeerSession("gone")).toBeUndefined();
   expect(p.send).not.toHaveBeenCalled();
   getEmitter().emit("issue:created", { id: 3 });
   expect(p.send).not.toHaveBeenCalled();
@@ -112,7 +123,7 @@ it("ignores a peer that closed while its token was being verified", async () => 
 it("accepts non-browser clients without an origin", async () => {
   const p = peer("cli", { origin: "" });
   await ws.open(cast(p));
-  expect(getPeerSession("cli")).toBeDefined();
+  expect(sent(p)).toContain("peer-connected");
   ws.close(cast(p));
 });
 it("broadcasts issue notifications to every peer and never to closed peers", async () => {
