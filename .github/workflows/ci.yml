@@ -2,12 +2,18 @@ name: CI Tests
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
 
 permissions:
   contents: read
+
+# Een nieuwe push naar een PR stopt de vorige run. Runs op main worden nooit
+# afgebroken, zodat een lopende deploy niet halverwege stopt.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -19,17 +25,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Lint
         run: pnpm lint
@@ -43,6 +40,20 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # De deploy-job gebruikt deze build, zodat precies de geteste versie
+      # naar productie gaat. node_modules wordt op de server geïnstalleerd.
+      - name: Upload build
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: |
+            .output/
+            !.output/server/node_modules/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   e2e:
     name: "Browser tests"
     runs-on: ubuntu-latest
@@ -52,20 +63,28 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup
+        uses: ./.github/actions/setup
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
+      - name: Determine Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+
+      # De browser komt uit de cache; de systeemlibraries niet.
+      - name: Install Chromium system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
 
       - name: Run browser tests
         run: pnpm test:e2e:ci
@@ -92,17 +111,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Install Node.js
-        uses: actions/setup-node@v4
+      - name: Download build
+        uses: actions/download-artifact@v4
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          name: build
+          path: .output
 
       - name: Configure deploy SSH key
         uses: webfactory/ssh-agent@v0.9.0
@@ -120,4 +133,5 @@ jobs:
       - name: Deploy
         env:
           DEPLOYMENT_TARGET: ${{ secrets.DEPLOYMENT_TARGET }}
+          SKIP_BUILD: "1"
         run: ./deploy.sh
