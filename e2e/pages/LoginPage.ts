@@ -26,6 +26,7 @@ export class LoginPage {
   async login(username = "user@example.test", secret = password) {
     await this.goto();
     await this.submit(username, secret);
-    await expect(new AppHeader(this.page).logoutButton).toBeVisible();
+    // Uitloggen staat op mobiel in het menu; deze link is altijd zichtbaar.
+    await expect(new AppHeader(this.page).addIssueLink).toBeVisible();
   }
 }

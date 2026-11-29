@@ -11,6 +11,13 @@ export class AppHeader {
       exact: true,
     });
   }
+  /** Only shown to logged-in users, on every screen width. */
+  get addIssueLink() {
+    return this.page.getByRole("link", {
+      name: "Nieuw onderwerp toevoegen",
+      exact: true,
+    });
+  }
   get heading() {
     return this.page.locator(".header-link");
   }
@@ -18,9 +25,7 @@ export class AppHeader {
     await this.logoutButton.click();
   }
   async addIssue() {
-    await this.page
-      .getByRole("link", { name: "Nieuw onderwerp toevoegen", exact: true })
-      .click();
+    await this.addIssueLink.click();
   }
   async openList() {
     await this.page
