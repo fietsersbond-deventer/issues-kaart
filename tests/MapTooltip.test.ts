@@ -1,4 +1,15 @@
 // @vitest-environment jsdom
+//
+// Tests voor de tooltip boven onderwerpen op de kaart (MapTooltips.vue, met de
+// echte MapTooltip en MapClusterTooltip erin). De onderwerpen zijn echte
+// OpenLayers-features.
+//
+// Nep zijn:
+// - de kaart: houdt de listeners bij, geeft bij `getFeaturesAtPixel` de
+//   features in `hits` terug en rekent pixels om met PIXEL_TO_MAP;
+// - ol-overlay: toont zijn inhoud en onthoudt zijn positie;
+// - Tag: toont de naam of het label van de tag;
+// - useTagsApi: kent alleen de tag "known", met de naam "Known tag".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import {
@@ -11,7 +22,64 @@ import {
   shallowRef,
   watch,
 } from "vue";
+import { Feature } from "ol";
+import type MapBrowserEvent from "ol/MapBrowserEvent";
 import MapTooltips from "../app/components/map/MapTooltips.vue";
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** De nepkaart rekent een pixel om naar kaartcoördinaten door × 10. */
+const PIXEL_TO_MAP = 10;
+const MOUSE_PIXEL = [30, 40];
+
+function issue(properties: Record<string, unknown> = {}) {
+  return new Feature({
+    title: "Route",
+    imageUrl: "/photo.jpg",
+    tags: ["known", "unknown"],
+    ...properties,
+  });
+}
+
+/** Een onderwerp in de categorie Fietsroutes, zoals in een cluster. */
+function clusterMember(title: string) {
+  return issue({
+    title,
+    imageUrl: "",
+    tags: [],
+    legend: { name: "Fietsroutes" },
+  });
+}
+
+/** Een cluster zoals OpenLayers dat maakt: de punten staan in `features`. */
+function cluster(...members: Feature[]) {
+  return new Feature({ features: members });
+}
+
+// ---------------------------------------------------------------------------
+// Nepkaart en stubs
+// ---------------------------------------------------------------------------
+
+type PointerListener = (event: Pick<MapBrowserEvent, "pixel">) => void;
+
+const listeners = new Map<string, PointerListener>();
+let hits: Feature[] | undefined = [];
+const target = { style: { cursor: "" } };
+const map = {
+  on: (name: string, listener: PointerListener) =>
+    listeners.set(name, listener),
+  un: (name: string, listener: PointerListener) => {
+    if (listeners.get(name) === listener) listeners.delete(name);
+  },
+  getFeaturesAtPixel: vi.fn(() => hits),
+  getCoordinateFromPixel: ([x, y]: number[]) => [
+    x! * PIXEL_TO_MAP,
+    y! * PIXEL_TO_MAP,
+  ],
+  getTargetElement: vi.fn<() => typeof target | undefined>(),
+};
 
 const Overlay = {
   props: ["position"],
@@ -22,21 +90,16 @@ const Tag = {
   template: '<span data-test="tag">{{ tag.name || tag.label }}</span>',
 };
 
-let wrapper: VueWrapper;
-type PointerListener = (event: { pixel: unknown[] }) => void;
-let listener: PointerListener | undefined;
-let editing: ReturnType<typeof ref<boolean>>;
-const target = { style: { cursor: "" } };
 const getTag = vi.fn();
-const map = {
-  on: vi.fn(),
-  un: vi.fn(),
-  getFeaturesAtPixel: vi.fn(),
-  getCoordinateFromPixel: vi.fn(),
-  getTargetElement: vi.fn<() => typeof target | undefined>(),
-};
+const editing = ref(false);
 
-function mountTooltip(isDrawing = false, withMap = true) {
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+let wrapper: VueWrapper;
+
+function mountTooltips({ isDrawing = false, withMap = true } = {}) {
   wrapper = mount(MapTooltips, {
     props: { isDrawing },
     global: {
@@ -44,39 +107,64 @@ function mountTooltip(isDrawing = false, withMap = true) {
       stubs: { "ol-overlay": Overlay, Tag },
     },
   });
-  listener = map.on.mock.calls[0]?.[1];
 }
 
-function movePointer(pixel: unknown[] = [30, 40]) {
-  if (!listener) {
-    throw new Error("MapTooltip heeft geen pointermove-listener geregistreerd");
-  }
-  listener({ pixel });
-}
-
-async function hover(
-  properties = {
-    title: "Route",
-    imageUrl: "/photo.jpg",
-    tags: ["known", "unknown"],
-  },
-  pixel: unknown[] = [30, 40],
+/** Beweeg de muis naar `pixel`, met `features` daaronder. */
+async function moveMouse(
+  features: Feature[] | undefined,
+  pixel: unknown[] = MOUSE_PIXEL,
 ) {
-  map.getFeaturesAtPixel.mockReturnValue([{ getProperties: () => properties }]);
-  movePointer(pixel);
+  hits = features;
+  listeners.get("pointermove")!({ pixel } as MapBrowserEvent);
   await nextTick();
 }
 
+/** Beweeg de muis naar een onderwerp. */
+async function hover(feature: Feature = issue(), pixel?: unknown[]) {
+  await moveMouse([feature], pixel);
+}
+
+function tooltipVisible() {
+  return wrapper.find('[data-test="overlay"]').exists();
+}
+
+function tooltipPosition() {
+  return wrapper.getComponent(Overlay).props("position");
+}
+
+function tagTexts() {
+  return wrapper.findAll('[data-test="tag"]').map((tag) => tag.text());
+}
+
+function clusterTitles() {
+  return wrapper.findAll("ul li").map((item) => item.text());
+}
+
+/** De opties waarmee de tooltip de laatste keer naar onderwerpen zocht. */
+function searchOptions() {
+  return (
+    map.getFeaturesAtPixel.mock.lastCall as unknown as [
+      unknown,
+      {
+        hitTolerance: number;
+        layerFilter: (layer: { getClassName(): string }) => boolean;
+      },
+    ]
+  )[1];
+}
+
 beforeEach(() => {
-  vi.resetAllMocks();
-  listener = undefined;
-  map.getTargetElement.mockReturnValue(target);
+  vi.clearAllMocks();
+  listeners.clear();
+  hits = [];
   target.style.cursor = "";
-  editing = ref(false);
+  map.getTargetElement.mockReturnValue(target);
+  editing.value = false;
   getTag.mockImplementation((slug: string) =>
     slug === "known" ? { name: "Known tag" } : undefined,
   );
-  map.getCoordinateFromPixel.mockReturnValue([6, 52]);
+
+  // Nuxt importeert deze functies automatisch; in tests geven we ze zelf mee.
   for (const [name, value] of Object.entries({
     ref,
     shallowRef,
@@ -85,9 +173,8 @@ beforeEach(() => {
     onUnmounted,
     computed,
     watch,
-  })) {
+  }))
     vi.stubGlobal(name, value);
-  }
   vi.stubGlobal("useTagsApi", () => ({ getTag }));
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
 });
@@ -97,208 +184,228 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("MapTooltip bestaand gedrag", () => {
-  it("toont bij een cluster het aantal en bij één punt het onderwerp", async () => {
-    mountTooltip();
-    const single = {
-      getProperties: () => ({
-        title: "Fietsroute",
-        imageUrl: "",
-        tags: [],
-        legend: { name: "Fietsroutes" },
-      }),
-      get: (name: string) =>
-        name === "legend"
-          ? { name: "Fietsroutes" }
-          : name === "title"
-            ? "Fietsroute"
-            : undefined,
-    };
-    const other = {
-      ...single,
-      get: (name: string) =>
-        name === "title" ? "Parkeerplaats" : single.get(name),
-    };
-    await hover({ features: [single, other] } as never);
-    expect(wrapper.text()).toContain("2 punten");
-    expect(wrapper.text()).toContain("Fietsroutes");
-    expect(wrapper.findAll("ul li").map((item) => item.text())).toEqual([
-      "Fietsroute",
-      "Parkeerplaats",
-    ]);
-    expect(wrapper.findAll('[data-test="tag"]')).toHaveLength(0);
-    await hover({ features: [single] } as never);
-    expect(wrapper.text()).toContain("Fietsroute");
-  });
-  it("toont inhoud zonder cursorwijziging wanneer het kaartdoel ontbreekt", async () => {
-    mountTooltip();
-    map.getTargetElement.mockReturnValue(undefined);
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("Kaarttooltip: één onderwerp", () => {
+  beforeEach(mountTooltips);
+
+  it("toont de titel van het onderwerp onder de muis", async () => {
     await hover();
     expect(wrapper.text()).toContain("Route");
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(true);
   });
 
-  it("toont maximaal drie tags, met een teller bij meer dan drie", async () => {
-    mountTooltip();
-    getTag.mockImplementation((slug: string) => ({ tag: slug, name: slug }));
-    await hover({ title: "Route", imageUrl: "", tags: ["a", "b", "c"] });
-    expect(
-      wrapper.findAll('[data-test="tag"]').map((tag) => tag.text()),
-    ).toEqual(["a", "b", "c"]);
-    await hover({ title: "Route", imageUrl: "", tags: ["a", "b", "c", "d"] });
-    expect(
-      wrapper.findAll('[data-test="tag"]').map((tag) => tag.text()),
-    ).toEqual(["a", "b", "+ 2"]);
+  it("toont 'Geen titel' bij een onderwerp zonder titel", async () => {
+    await hover(issue({ title: "" }));
+    expect(wrapper.text()).toContain("Geen titel");
   });
 
-  it("registreert en verwijdert dezelfde muisbewegingslistener", () => {
-    mountTooltip();
-    expect(map.on).toHaveBeenCalledWith("pointermove", expect.any(Function));
-    wrapper.unmount();
-    expect(map.un).toHaveBeenCalledWith("pointermove", listener);
-  });
-
-  it("registreert geen listener als de kaart ontbreekt", () => {
-    mountTooltip(false, false);
-    expect(map.on).not.toHaveBeenCalled();
-    wrapper.unmount();
-    expect(map.un).not.toHaveBeenCalled();
-  });
-
-  it("toont onderwerpinhoud en bekende tags boven de muisaanwijzer", async () => {
-    mountTooltip();
+  it("toont een verkleinde foto van het onderwerp", async () => {
     await hover();
-    expect(wrapper.text()).toContain("Route");
     expect(wrapper.get("img").attributes("src")).toBe(
       "/photo.jpg?width=300&height=300",
     );
-    expect(
-      wrapper.findAll('[data-test="tag"]').map((tag) => tag.text()),
-    ).toEqual(["Known tag"]);
-    expect(getTag.mock.calls).toEqual([["known"], ["unknown"]]);
-    expect(target.style.cursor).toBe("pointer");
-    expect(map.getCoordinateFromPixel).toHaveBeenCalledWith([30, 25]);
-    expect(wrapper.getComponent(Overlay).props("position")).toEqual([6, 52]);
-    const options = map.getFeaturesAtPixel.mock.calls[0][1];
-    expect(options.hitTolerance).toBe(3);
-    expect(options.layerFilter({ getClassName: () => "area-layer" })).toBe(
-      false,
-    );
-    expect(options.layerFilter({ getClassName: () => "issues" })).toBe(true);
   });
 
-  it("gebruikt standaardwaarden en wist oude tags en afbeeldingen bij een ander onderwerp", async () => {
-    mountTooltip();
+  it("toont alleen de tags die bekend zijn", async () => {
     await hover();
-    await hover({ title: "", imageUrl: "", tags: [] });
-    expect(wrapper.text()).toContain("Geen titel");
-    expect(wrapper.find("img").exists()).toBe(false);
-    expect(wrapper.findAll('[data-test="tag"]')).toHaveLength(0);
+    expect(tagTexts()).toEqual(["Known tag"]);
   });
+
+  // Drie tags passen; bij meer komen er twee, plus een teller voor de rest.
+  it.each([
+    { tags: ["a", "b", "c"], shown: ["a", "b", "c"] },
+    { tags: ["a", "b", "c", "d"], shown: ["a", "b", "+ 2"] },
+  ])("toont van de tags $tags: $shown", async ({ tags, shown }) => {
+    getTag.mockImplementation((slug: string) => ({ tag: slug, name: slug }));
+    await hover(issue({ tags }));
+    expect(tagTexts()).toEqual(shown);
+  });
+
+  it("laat geen foto en tags van het vorige onderwerp staan", async () => {
+    await hover();
+    await hover(issue({ imageUrl: "", tags: [] }));
+    expect(wrapper.find("img").exists()).toBe(false);
+    expect(tagTexts()).toEqual([]);
+  });
+});
+
+describe("Kaarttooltip: cluster", () => {
+  beforeEach(mountTooltips);
+
+  it("toont het aantal punten en hun categorie", async () => {
+    await hover(
+      cluster(clusterMember("Fietsroute"), clusterMember("Stalling")),
+    );
+    expect(wrapper.text()).toContain("2 punten - Fietsroutes");
+  });
+
+  it("noemt de titels van alle punten", async () => {
+    await hover(
+      cluster(clusterMember("Fietsroute"), clusterMember("Stalling")),
+    );
+    expect(clusterTitles()).toEqual(["Fietsroute", "Stalling"]);
+  });
+
+  it("toont geen tags", async () => {
+    await hover(
+      cluster(clusterMember("Fietsroute"), clusterMember("Stalling")),
+    );
+    expect(tagTexts()).toEqual([]);
+  });
+
+  it("toont een cluster van één punt als dat ene onderwerp", async () => {
+    await hover(cluster(clusterMember("Fietsroute")));
+    expect(wrapper.text()).toContain("Fietsroute");
+    expect(wrapper.text()).not.toContain("punten");
+  });
+});
+
+describe("Kaarttooltip: plaats en cursor", () => {
+  beforeEach(mountTooltips);
+
+  it("staat 15 pixels boven de muisaanwijzer", async () => {
+    await hover(issue(), [30, 40]);
+    expect(tooltipPosition()).toEqual([
+      30 * PIXEL_TO_MAP,
+      (40 - 15) * PIXEL_TO_MAP,
+    ]);
+  });
+
+  // Zonder geldige pixel blijft de tooltip waar hij was.
+  it.each([
+    { missing: "x", pixel: [undefined, 40] },
+    { missing: "y", pixel: [30, undefined] },
+  ])("blijft staan als $missing van de pixel ontbreekt", async ({ pixel }) => {
+    await hover(issue(), [30, 40]);
+    const previous = tooltipPosition();
+    await hover(issue(), pixel);
+    expect(tooltipPosition()).toEqual(previous);
+  });
+
+  it("toont een handje als cursor boven een onderwerp", async () => {
+    await hover();
+    expect(target.style.cursor).toBe("pointer");
+  });
+
+  it("toont de inhoud ook als de kaart geen doelelement heeft", async () => {
+    map.getTargetElement.mockReturnValue(undefined);
+    await hover();
+    expect(tooltipVisible()).toBe(true);
+  });
+
+  it("zoekt onderwerpen met 3 pixels speling", async () => {
+    await hover();
+    expect(searchOptions().hitTolerance).toBe(3);
+  });
+
+  it("negeert de laag met gebieden", async () => {
+    await hover();
+    const { layerFilter } = searchOptions();
+    expect(layerFilter({ getClassName: () => "area-layer" })).toBe(false);
+    expect(layerFilter({ getClassName: () => "issues" })).toBe(true);
+  });
+});
+
+describe("Kaarttooltip: verbergen", () => {
+  beforeEach(mountTooltips);
 
   it.each([
-    [undefined, 40],
-    [30, undefined],
+    { description: "lege lijst", features: [] },
+    { description: "geen lijst", features: undefined },
   ])(
-    "behoudt de vorige positie bij ongeldige pixelcoördinaat %j",
-    async (x, y) => {
-      mountTooltip();
-      await hover();
-      map.getCoordinateFromPixel.mockClear();
-      await hover(undefined, [x, y]);
-      expect(map.getCoordinateFromPixel).not.toHaveBeenCalled();
-      expect(wrapper.getComponent(Overlay).props("position")).toEqual([6, 52]);
-    },
-  );
-
-  it.each([{ features: [] }, { features: undefined }])(
-    "wist de tooltip en cursor als er geen onderwerp is gevonden ($features)",
+    "verdwijnt met het handje als er niets onder de muis is ($description)",
     async ({ features }) => {
-      mountTooltip();
       await hover();
-      map.getFeaturesAtPixel.mockReturnValue(features);
-      movePointer();
-      await nextTick();
-      expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
+      await moveMouse(features);
+      expect(tooltipVisible()).toBe(false);
       expect(target.style.cursor).toBe("");
     },
   );
 
-  it("verbergt tooltips en slaat onderwerpdetectie over tijdens tekenen", async () => {
-    mountTooltip();
-    await hover();
-    await wrapper.setProps({ isDrawing: true });
-    map.getFeaturesAtPixel.mockClear();
-    movePointer();
-    await nextTick();
-    expect(map.getFeaturesAtPixel).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
-    await wrapper.setProps({ isDrawing: false });
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
-  });
-});
-
-describe("MapTooltip regressies bij interactie", () => {
-  it.each(["bewerken", "tekenen"])(
-    "wist de tooltip zodra %s begint en toont deze pas na opnieuw aanwijzen",
-    async (mode) => {
-      mountTooltip();
+  // Tijdens tekenen en bewerken zit een tooltip in de weg.
+  describe.each([
+    {
+      mode: "tekenen",
+      start: () => wrapper.setProps({ isDrawing: true }),
+      stop: () => wrapper.setProps({ isDrawing: false }),
+    },
+    {
+      mode: "bewerken",
+      start: () => (editing.value = true),
+      stop: () => (editing.value = false),
+    },
+  ])("tijdens $mode", ({ start, stop }) => {
+    it("verdwijnt de tooltip met het handje", async () => {
       await hover();
-      map.getFeaturesAtPixel.mockClear();
-      if (mode === "bewerken") editing.value = true;
-      else await wrapper.setProps({ isDrawing: true });
+      await start();
       await nextTick();
-      expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
+      expect(tooltipVisible()).toBe(false);
       expect(target.style.cursor).toBe("");
-      movePointer();
+    });
+
+    it("wordt niet naar onderwerpen gezocht", async () => {
+      await start();
+      await nextTick();
+      await hover();
       expect(map.getFeaturesAtPixel).not.toHaveBeenCalled();
-      if (mode === "bewerken") editing.value = false;
-      else await wrapper.setProps({ isDrawing: false });
+    });
+
+    it("blijft de tooltip ook daarna weg tot de muis weer beweegt", async () => {
+      await hover();
+      await start();
+      await stop();
       await nextTick();
-      expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
-      await hover({ title: "Fresh hover", imageUrl: "", tags: [] });
-      expect(wrapper.text()).toContain("Fresh hover");
+      expect(tooltipVisible()).toBe(false);
+    });
+
+    it("verschijnt daarna bij een nieuwe muisbeweging het nieuwe onderwerp", async () => {
+      await hover();
+      await start();
+      await stop();
+      await hover(issue({ title: "Nieuw", imageUrl: "", tags: [] }));
+      expect(wrapper.text()).toContain("Nieuw");
       expect(wrapper.find("img").exists()).toBe(false);
-      expect(wrapper.findAll('[data-test="tag"]')).toHaveLength(0);
       expect(target.style.cursor).toBe("pointer");
-    },
-  );
-
-  it("verbergt tooltips bij starten in bewerkmodus en na tekenen binnen bewerkmodus", async () => {
-    editing.value = true;
-    mountTooltip(true);
-    await wrapper.setProps({ isDrawing: false });
-    await hover();
-    expect(map.getFeaturesAtPixel).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
+    });
   });
-});
 
-describe("MapTooltip wissen zonder kaartelement", () => {
-  it("wist de tooltip als het kaartelement wegvalt", async () => {
-    mountTooltip();
+  it("verdwijnt bij bewerken, ook als het kaartelement intussen weg is", async () => {
     await hover();
     map.getTargetElement.mockReturnValue(undefined);
-
     editing.value = true;
     await nextTick();
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
+    expect(tooltipVisible()).toBe(false);
+  });
+});
 
-    editing.value = false;
-    await nextTick();
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
-
-    map.getTargetElement.mockReturnValue(target);
+describe("Kaarttooltip: starten in de bewerkmodus", () => {
+  it("blijft verborgen nadat het tekenen binnen de bewerkmodus stopt", async () => {
+    editing.value = true;
+    mountTooltips({ isDrawing: true });
+    await wrapper.setProps({ isDrawing: false });
     await hover();
-    expect(wrapper.text()).toContain("Route");
+    expect(map.getFeaturesAtPixel).not.toHaveBeenCalled();
+    expect(tooltipVisible()).toBe(false);
+  });
+});
+
+describe("Kaarttooltip: luisteren naar de kaart", () => {
+  it("luistert naar muisbewegingen zolang de tooltip bestaat", () => {
+    mountTooltips();
+    expect([...listeners.keys()]).toEqual(["pointermove"]);
+    wrapper.unmount();
+    expect(listeners.size).toBe(0);
   });
 
-  it("kan bewerken starten en stoppen zonder geïnjecteerde kaart", async () => {
-    mountTooltip(false, false);
+  it("werkt zonder kaart en toont dan niets, ook niet bij bewerken", async () => {
+    mountTooltips({ withMap: false });
     editing.value = true;
     await nextTick();
     editing.value = false;
     await nextTick();
-    expect(wrapper.find('[data-test="overlay"]').exists()).toBe(false);
+    expect(listeners.size).toBe(0);
+    expect(tooltipVisible()).toBe(false);
   });
 });

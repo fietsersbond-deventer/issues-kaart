@@ -1,13 +1,43 @@
 // @vitest-environment jsdom
+//
+// Tests voor het zoekveld op de kaart (GazetteerSearch.vue). De component is
+// echt; de Vuetify-onderdelen zijn vervangen door eenvoudige stubs die alleen
+// hun slots tonen. Het menu met resultaten staat daardoor altijd open.
+//
+// Nep zijn:
+// - LocationIQSearchProvider.search: de locatiezoeker, geeft standaard niets;
+// - $fetch: de zoekvraag naar onderwerpen, geeft standaard niets;
+// - tryCoordinateProviders: herkent standaard geen coördinaten (null);
+// - useCurrentArea: het gebied van deze instantie, [6, 52, 7, 53].
+// De klok is nep, zodat de test zelf bepaalt wanneer de wachttijd voorbij is.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
 import Gazetteer from "../app/components/GazetteerSearch.vue";
 import { vueGlobals } from "./helpers/vue";
 import { Button, Field } from "./helpers/ui";
 
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** Zo lang wacht het zoekveld na de laatste toetsaanslag. */
+const SEARCH_DELAY_MS = 1000;
+
+/** Het gebied van deze instantie: [west, zuid, oost, noord]. */
+const AREA_BBOX = [6, 52, 7, 53];
+
+const park = { id: "a", label: "Park, Deventer", lat: 52, lon: 6 };
+const routeIssue = { id: 7, slug: "fietsroute", label: "Route" };
+
+// ---------------------------------------------------------------------------
+// Stubs en nep-diensten
+// ---------------------------------------------------------------------------
+
 const locationSearch = vi.fn();
-const fetch = vi.fn();
+const issueSearch = vi.fn();
+const navigateTo = vi.fn();
+
 const Menu = defineComponent({
   name: "VMenu",
   props: ["modelValue"],
@@ -31,8 +61,14 @@ const ListItem = defineComponent({
   },
 });
 
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+let wrapper: VueWrapper;
+
 function mountGazetteer() {
-  return mount(Gazetteer, {
+  wrapper = mount(Gazetteer, {
     global: {
       provide: { map: {} },
       stubs: {
@@ -52,176 +88,198 @@ function mountGazetteer() {
   });
 }
 
+/** Typ tekst in het zoekveld, zonder op de wachttijd te wachten. */
+async function type(text: string) {
+  await wrapper.get("input").setValue(text);
+  await flushPromises();
+}
+
+/** Laat de klok `ms` milliseconden doorlopen. */
+async function wait(ms: number) {
+  await vi.advanceTimersByTimeAsync(ms);
+  await flushPromises();
+}
+
+/** Typ tekst en wacht tot de zoekvraag klaar is. */
+async function searchFor(text: string) {
+  await type(text);
+  await wait(SEARCH_DELAY_MS);
+}
+
+async function clickSearchButton() {
+  await wrapper.get("button").trigger("click");
+}
+
+/** De keuzes die het zoekveld via v-model aan de ouder doorgaf. */
+function chosenLocations() {
+  return wrapper.emitted("update:modelValue")?.map(([value]) => value) ?? [];
+}
+
 beforeEach(() => {
   vueGlobals();
   vi.useFakeTimers();
   locationSearch.mockReset().mockResolvedValue([]);
-  fetch.mockReset().mockResolvedValue([]);
+  issueSearch.mockReset().mockResolvedValue([]);
+  navigateTo.mockReset();
   vi.stubGlobal("LocationIQSearchProvider", { search: locationSearch });
   vi.stubGlobal("tryCoordinateProviders", vi.fn().mockResolvedValue(null));
-  vi.stubGlobal("useCurrentArea", () => ({
-    bbox: [6, 52, 7, 53],
-  }));
-  vi.stubGlobal("$fetch", fetch);
+  vi.stubGlobal("useCurrentArea", () => ({ bbox: AREA_BBOX }));
+  vi.stubGlobal("$fetch", issueSearch);
+  vi.stubGlobal("navigateTo", navigateTo);
   vi.stubGlobal("useMatomoTracking", () => ({ trackSiteSearch: vi.fn() }));
+  mountGazetteer();
 });
 
 afterEach(() => {
+  wrapper.unmount();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("Gazetteer search debounce", () => {
-  it("searches once, one second after the latest input", async () => {
-    locationSearch.mockResolvedValueOnce([
-      {
-        id: "synagogue",
-        label: "Grote Synagoge, Prinsenplaats, Bergkwartier",
-        lat: 52.25,
-        lon: 6.16,
-      },
-    ]);
-    const wrapper = mountGazetteer();
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
 
-    await wrapper.get("input").setValue("par");
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(800);
-    await wrapper.get("input").setValue("park");
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(999);
+describe("Zoekveld: wanneer er gezocht wordt", () => {
+  it("zoekt niet zolang de gebruiker binnen een seconde doortypt", async () => {
+    await type("par");
+    await wait(800);
+    await type("park");
+    await wait(SEARCH_DELAY_MS - 1);
     expect(locationSearch).not.toHaveBeenCalled();
+  });
 
-    await vi.advanceTimersByTimeAsync(1);
-    await flushPromises();
-    expect(locationSearch).toHaveBeenCalledTimes(1);
+  it("zoekt één keer, een seconde na de laatste toetsaanslag, met de laatste tekst", async () => {
+    await type("par");
+    await wait(800);
+    await searchFor("park");
+    expect(locationSearch.mock.calls.map(([query]) => query)).toEqual(["park"]);
+  });
+
+  it("zoekt alleen in Nederland, binnen het gebied van deze instantie", async () => {
+    await searchFor("park");
     expect(locationSearch).toHaveBeenCalledWith(
       "park",
-      expect.objectContaining({ countrycodes: "nl" }),
+      expect.objectContaining({
+        countrycodes: "nl",
+        bbox: { west: 6, south: 52, east: 7, north: 53 },
+      }),
     );
-    expect(wrapper.text()).toContain(
-      "Grote Synagoge, Prinsenplaats, Bergkwartier",
-    );
-    expect(wrapper.html()).not.toContain("v-tooltip");
-
-    wrapper.unmount();
   });
 
-  it("aborts an in-flight provider request when the input changes", async () => {
-    let requestSignal: AbortSignal | undefined;
+  it("breekt een lopende zoekvraag af als de tekst verandert", async () => {
+    let signal: AbortSignal | undefined;
     locationSearch.mockImplementationOnce(
       (_query, params: GazetteerSearchParams) => {
-        requestSignal = params.signal;
-        return new Promise(() => {});
+        signal = params.signal;
+        return new Promise(() => {}); // blijft bezig
       },
     );
-    const wrapper = mountGazetteer();
+    await searchFor("par");
+    expect(signal?.aborted).toBe(false);
 
-    await wrapper.get("input").setValue("par");
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(1000);
-    await flushPromises();
-    expect(requestSignal?.aborted).toBe(false);
-
-    await wrapper.get("input").setValue("park");
-    await flushPromises();
-    expect(requestSignal?.aborted).toBe(true);
-
-    wrapper.unmount();
+    await type("park");
+    expect(signal?.aborted).toBe(true);
   });
 
-  it("shows a direct coordinate match without calling the providers", async () => {
+  it("vraagt de zoekdiensten niets bij een herkende coördinaat", async () => {
     vi.stubGlobal(
       "tryCoordinateProviders",
-      vi
-        .fn()
-        .mockResolvedValue([{ id: "coord", label: "52, 6", lat: 52, lon: 6 }]),
+      vi.fn().mockResolvedValue([{ id: "c", label: "52, 6", lat: 52, lon: 6 }]),
     );
-    const wrapper = mountGazetteer();
-
-    await wrapper.get("input").setValue("52, 6");
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(2000);
-
-    expect(wrapper.text()).toContain("52, 6");
+    await searchFor("52, 6");
     expect(locationSearch).not.toHaveBeenCalled();
-    wrapper.unmount();
+  });
+});
+
+describe("Zoekveld: resultaten tonen", () => {
+  it("toont de gevonden locaties", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    await searchFor("park");
+    expect(wrapper.text()).toContain("Park, Deventer");
   });
 
-  it("selects the first location with the search button", async () => {
-    const result = { id: "a", label: "Park, Deventer", lat: 52, lon: 6 };
-    locationSearch.mockResolvedValueOnce([result]);
-    const wrapper = mountGazetteer();
-
-    await wrapper.get("input").setValue("park");
-    await vi.advanceTimersByTimeAsync(1000);
-    await flushPromises();
-    await wrapper.get("button").trigger("click");
-
-    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual([result]);
-    wrapper.unmount();
-  });
-
-  it("navigates to an issue before locations and clears results on empty input", async () => {
-    const navigateTo = vi.fn();
-    vi.stubGlobal("navigateTo", navigateTo);
+  it("toont geen tooltip bij een lang label", async () => {
     locationSearch.mockResolvedValueOnce([
-      { id: "a", label: "Park", lat: 52, lon: 6 },
+      { ...park, label: "Grote Synagoge, Prinsenplaats, Bergkwartier" },
     ]);
-    fetch.mockResolvedValueOnce([
-      { id: 7, slug: "fietsroute", label: "Route" },
-    ]);
-    const wrapper = mountGazetteer();
-
-    await wrapper.get("input").setValue("park");
-    await vi.advanceTimersByTimeAsync(1000);
-    await flushPromises();
-    await wrapper.get("button").trigger("click");
-    expect(navigateTo).toHaveBeenCalledWith("/kaart/fietsroute");
-    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
-
-    await wrapper.get("input").setValue("");
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("Park");
-    wrapper.unmount();
+    await searchFor("synagoge");
+    expect(wrapper.html()).not.toContain("v-tooltip");
   });
 
-  it("selects a clicked location with html label and shows a hover preview", async () => {
-    const result = {
-      id: "a",
-      label: "Park",
-      labelHtml: "<b>Park</b>",
-      lat: 52,
-      lon: 6,
-    };
-    locationSearch.mockResolvedValueOnce([result]);
-    const wrapper = mountGazetteer();
-
-    await wrapper.get("input").setValue("park");
-    await vi.advanceTimersByTimeAsync(1000);
-    await flushPromises();
+  it("toont de opgemaakte HTML-versie van een label als die er is", async () => {
+    locationSearch.mockResolvedValueOnce([
+      { ...park, labelHtml: "<b>Park</b>" },
+    ]);
+    await searchFor("park");
     expect(wrapper.html()).toContain("<b>Park</b>");
-
-    const item = wrapper.findComponent(ListItem);
-    await item.trigger("mouseenter");
-    expect(wrapper.html()).toContain("search-result-preview-map-stub");
-    await item.trigger("click");
-    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual([result]);
-    wrapper.unmount();
   });
 
-  it("shows a message when nothing is found and clears the input when the selection is reset", async () => {
-    const wrapper = mountGazetteer();
-    await wrapper.get("input").setValue("niks");
-    await vi.advanceTimersByTimeAsync(1000);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Geen resultaten gevonden");
+  it("toont een herkende coördinaat direct als resultaat", async () => {
+    vi.stubGlobal(
+      "tryCoordinateProviders",
+      vi.fn().mockResolvedValue([{ id: "c", label: "52, 6", lat: 52, lon: 6 }]),
+    );
+    await type("52, 6");
+    expect(wrapper.text()).toContain("52, 6");
+  });
 
-    await wrapper.setProps({
-      modelValue: { id: "x", label: "X", lat: 1, lon: 1 },
-    });
+  it("meldt het als er niets gevonden is", async () => {
+    await searchFor("niks");
+    expect(wrapper.text()).toContain("Geen resultaten gevonden");
+  });
+
+  it("toont een kaartje van het resultaat waar de muis boven hangt", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    await searchFor("park");
+    await wrapper.getComponent(ListItem).trigger("mouseenter");
+    expect(wrapper.html()).toContain("search-result-preview-map-stub");
+  });
+
+  it("wist de resultaten als het zoekveld leeg wordt", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    await searchFor("park");
+    await type("");
+    expect(wrapper.text()).not.toContain("Park");
+  });
+});
+
+describe("Zoekveld: een resultaat kiezen", () => {
+  it("kiest met de zoekknop de eerste locatie", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    await searchFor("park");
+    await clickSearchButton();
+    expect(chosenLocations()).toEqual([park]);
+  });
+
+  it("kiest een aangeklikte locatie", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    await searchFor("park");
+    await wrapper.getComponent(ListItem).trigger("click");
+    expect(chosenLocations()).toEqual([park]);
+  });
+
+  it("opent met de zoekknop een gevonden onderwerp, via zijn slug", async () => {
+    issueSearch.mockResolvedValueOnce([routeIssue]);
+    await searchFor("route");
+    await clickSearchButton();
+    expect(navigateTo).toHaveBeenCalledWith("/kaart/fietsroute");
+  });
+
+  it("geeft een gevonden onderwerp voorrang boven gevonden locaties", async () => {
+    locationSearch.mockResolvedValueOnce([park]);
+    issueSearch.mockResolvedValueOnce([routeIssue]);
+    await searchFor("park");
+    await clickSearchButton();
+    expect(navigateTo).toHaveBeenCalledWith("/kaart/fietsroute");
+    expect(chosenLocations()).toEqual([]);
+  });
+
+  it("maakt het zoekveld leeg als de ouder de keuze wist", async () => {
+    await searchFor("park");
+    await wrapper.setProps({ modelValue: park });
     await wrapper.setProps({ modelValue: undefined });
     expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
-    wrapper.unmount();
   });
 });

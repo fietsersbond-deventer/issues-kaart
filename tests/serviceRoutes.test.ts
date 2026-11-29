@@ -1,8 +1,26 @@
+// Ondersteunende serverroutes: sitemap, robots.txt, afbeeldingen van
+// onderwerpen, Street View-voorvertoningen en de Matomo-proxy.
+//
+// Echt: de route-handlers, sharp en een gemigreerde in-memory database met
+// twee gebruikers en twee categorieën. Nep:
+// - de Nuxt/H3-laag (routeHarness uit helpers/server; de test vult params,
+//   query, body en headers zelf in en leest de responseheaders terug);
+// - streetView-hulpfuncties: elke stap geeft een vaste waarde terug;
+// - $fetch naar Matomo en useRuntimeConfig met een ingevulde Matomo-configuratie.
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { migratedDatabase, routeHarness, seed } from "./helpers/server";
-import sharp from "sharp";
 import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { migratedDatabase, routeHarness, seed } from "./helpers/server";
+
 const streetview = vi.hoisted(() => ({
   resolveShareLink: vi.fn(),
   parseStreetViewUrl: vi.fn(),
@@ -11,297 +29,607 @@ const streetview = vi.hoisted(() => ({
   buildEmbedPbUrl: vi.fn(),
 }));
 vi.mock("../server/utils/streetView", () => streetview);
+
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
-let h: ReturnType<typeof routeHarness>;
-const fetch = vi.fn();
-const config = {
-  matomo: {
-    url: "https://analytics.example.test/",
-    authToken: "test-only",
-    trackerUrl: "",
-    scriptUrl: "",
-  },
-};
-beforeEach(async () => {
-  h = routeHarness();
-  db = await migratedDatabase();
-  seed(db);
-  vi.stubGlobal("useRuntimeConfig", () => config);
-  vi.stubGlobal("$fetch", fetch);
-  fetch.mockReset();
-  config.matomo = {
-    url: "https://analytics.example.test/",
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const MATOMO_URL = "https://analytics.example.test/";
+
+function matomoConfig() {
+  return {
+    url: MATOMO_URL,
     authToken: "test-only",
     trackerUrl: "",
     scriptUrl: "",
   };
+}
+
+/** "hello" als base64: geldige base64, maar geen echte afbeelding. */
+const NOT_AN_IMAGE = "data:image/png;base64,aGVsbG8=";
+const ISSUE_ID = "1";
+
+function solidPng(width: number, height: number, background: string) {
+  return sharp({ create: { width, height, channels: 3, background } })
+    .png()
+    .toBuffer();
+}
+
+/** Een staande afbeelding van 800 × 1600 pixels. */
+let portrait: Buffer;
+/**
+ * Een liggende afbeelding van 2400 × 1260 met willekeurige pixels. Ruis
+ * comprimeert slecht, dus de route moet de JPEG-kwaliteit verlagen om onder
+ * de bytegrens te blijven.
+ */
+let noisyLandscape: Buffer;
+
+beforeAll(async () => {
+  portrait = await solidPng(800, 1600, "#00ff00");
+  noisyLandscape = await sharp(randomBytes(2400 * 1260 * 3), {
+    raw: { width: 2400, height: 1260, channels: 3 },
+  })
+    .png()
+    .toBuffer();
+});
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+let harness: ReturnType<typeof routeHarness>;
+const fetchMock = vi.fn();
+const config = { matomo: matomoConfig() };
+
+beforeEach(async () => {
+  harness = routeHarness();
+  db = await migratedDatabase();
+  seed(db);
+  vi.stubGlobal("useRuntimeConfig", () => config);
+  vi.stubGlobal("$fetch", fetchMock);
+  fetchMock.mockReset();
+  config.matomo = matomoConfig();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
 afterEach(() => {
   db.close();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-it("lists current public issue slugs for the sitemap without drafts or empty identifiers", async () => {
-  const handler = (await import("../server/api/sitemap/urls.get")).default;
-  expect(handler(h.event)).toEqual([]);
-  const insert = db.prepare(
+
+function insertIssue(title: string, slug: string) {
+  db.prepare(
     "INSERT INTO issues (title, slug, description, geometry, legend_id) VALUES (?, ?, '', '{}', 1)",
-  );
-  insert.run("First", "first");
-  insert.run("Special", "route & crossing");
-  insert.run("Draft", "new");
-  insert.run("Empty", "");
-  expect(handler(h.event)).toEqual([
-    { loc: "/kaart/first" },
-    { loc: "/kaart/route%20%26%20crossing" },
-  ]);
-  db.prepare("DELETE FROM issues WHERE slug = ?").run("first");
-  expect(handler(h.event)).toEqual([{ loc: "/kaart/route%20%26%20crossing" }]);
-});
-it("advertises the configured sitemap URL in robots.txt", async () => {
-  vi.stubGlobal("getSiteConfig", () => ({ url: "https://example.test/" }));
-  const handler = (await import("../server/routes/robots.txt.get")).default;
-  expect(handler(h.event)).toBe(
-    "User-agent: *\nAllow: /\nSitemap: https://example.test/sitemap.xml\n",
-  );
-  expect(h.responseHeaders.get("Content-Type")).toBe(
-    "text/plain; charset=utf-8",
-  );
-});
-it("scopes the image cache key to the site and the requested size", async () => {
-  const { imageCacheKey } = await import("../server/utils/imageCacheKey");
-  const headers: Record<string, string> = { host: "a.example.test" };
-  vi.stubGlobal(
-    "getRequestHost",
-    (_event: unknown, opts?: { xForwardedHost?: boolean }) =>
-      (opts?.xForwardedHost && headers["x-forwarded-host"]) || headers.host,
-  );
-  const key = (path: string) => imageCacheKey({ path } as never);
-  const siteA = key("/api/issues/2/image?v=1");
-  expect(siteA).toBe(key("/api/issues/2/image?v=1"));
-  expect(key("/api/issues/2/image?v=1&width=300")).not.toBe(siteA);
-  headers.host = "b.example.test";
-  expect(key("/api/issues/2/image?v=1")).not.toBe(siteA);
-  headers.host = "A.example.test";
-  expect(key("/api/issues/2/image?v=1")).toBe(siteA);
-  headers["x-forwarded-host"] = "c.example.test";
-  expect(key("/api/issues/2/image?v=1")).not.toBe(siteA);
-  expect(key("/api/issues/2/image?v=1")).toMatch(
-    /^image_c_example_test_[0-9a-f]{8}_[0-9a-f]{16}$/,
-  );
-});
-it("serves decoded data images with cache headers and reports missing or invalid images", async () => {
-  const image = (await import("../server/api/issues/[id]/image.get")).default;
-  await expect(image(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  h.input.params.id = "1";
-  await expect(image(h.event)).rejects.toMatchObject({ statusCode: 404 });
-  db.exec(
-    "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', 'no image', '{}', 1)",
-  );
-  await expect(image(h.event)).rejects.toMatchObject({ statusCode: 404 });
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    '<img src="data:image/png;bad">',
-  );
-  await expect(image(h.event)).rejects.toMatchObject({ statusCode: 500 });
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    '<img src="data:image/png;base64,aGVsbG8=">',
-  );
-  expect(await image(h.event)).toEqual(Buffer.from("hello"));
-  expect(h.responseHeaders.get("Content-Type")).toBe("image/png");
-  expect(h.responseHeaders.get("Cache-Control")).toBe("public, max-age=3600");
-});
-it("creates bounded JPEG social previews, preserves originals and revalidates changed images", async () => {
+  ).run(title, slug);
+}
+
+/** Maakt issue 1 aan, of werkt de beschrijving bij als het al bestaat. */
+function setIssueDescription(description: string) {
+  db.prepare(
+    "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', ?, '{}', 1) " +
+      "ON CONFLICT(id) DO UPDATE SET description = excluded.description",
+  ).run(description);
+}
+
+function imageTag(png: Buffer) {
+  return `<img src="data:image/png;base64,${png.toString("base64")}">`;
+}
+
+function setIssueImage(png: Buffer) {
+  setIssueDescription(imageTag(png));
+}
+
+/** Vraagt de afbeelding van issue 1 op met deze queryparameters. */
+async function requestImage(query: Record<string, string> = {}) {
   const handler = (await import("../server/api/issues/[id]/image.get")).default;
-  h.input.query = { width: "1200", height: "630", maxBytes: "1000000" };
-  const status = vi.fn();
-  vi.stubGlobal("setResponseStatus", status);
-  await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  h.input.params.id = "1";
-  await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 404 });
-  db.exec(
-    "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', 'no image', '{}', 1)",
-  );
-  await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 404 });
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    '<img src="data:image/png;bad">',
-  );
-  await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 500 });
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    '<img src="data:image/png;base64,aGVsbG8=">',
-  );
-  await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 500 });
-  expect(console.error).toHaveBeenCalled();
-  const source = await sharp(randomBytes(2400 * 1260 * 3), {
-    raw: { width: 2400, height: 1260, channels: 3 },
-  })
-    .png()
-    .toBuffer();
-  const description = `<p>Original</p><img src="data:image/png;base64,${source.toString("base64")}">`;
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(description);
-  const preview = await handler(h.event);
-  expect(Buffer.isBuffer(preview)).toBe(true);
-  expect(preview!.length).toBeLessThanOrEqual(1_000_000);
-  expect(await sharp(preview).metadata()).toMatchObject({
-    width: 1200,
-    height: 630,
-    format: "jpeg",
+  harness.input.params.id = ISSUE_ID;
+  harness.input.query = query;
+  return handler(harness.event);
+}
+
+/** Afmetingen en formaat van een afbeelding. */
+async function imageInfo(image: Buffer | undefined) {
+  const { width, height, format } = await sharp(image).metadata();
+  return { width, height, format };
+}
+
+function responseHeader(name: string) {
+  return harness.responseHeaders.get(name);
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("sitemap", () => {
+  async function sitemapUrls() {
+    const handler = (await import("../server/api/sitemap/urls.get")).default;
+    return handler(harness.event);
+  }
+
+  it("is leeg zonder onderwerpen", async () => {
+    expect(await sitemapUrls()).toEqual([]);
   });
-  expect(h.responseHeaders.get("Content-Type")).toBe("image/jpeg");
-  expect(h.responseHeaders.get("Content-Length")).toBe(preview!.length);
-  expect(h.responseHeaders.get("Cache-Control")).toContain("must-revalidate");
-  expect(
-    db.prepare("SELECT description FROM issues WHERE id = 1").get()!
-      .description,
-  ).toBe(description);
-  const etag = h.responseHeaders.get("ETag")!;
-  h.input.headers["if-none-match"] = `W/${etag}`;
-  expect(await handler(h.event)).toBeUndefined();
-  expect(status).toHaveBeenCalledWith(h.event, 304);
-  const replacement = await sharp({
-    create: { width: 200, height: 400, channels: 4, background: "#ff0000" },
-  })
-    .png()
-    .toBuffer();
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    `<img src="data:image/png;base64,${replacement.toString("base64")}">`,
-  );
-  const updated = await handler(h.event);
-  expect(h.responseHeaders.get("ETag")).not.toBe(etag);
-  expect(await sharp(updated).metadata()).toMatchObject({
-    width: 200,
-    height: 400,
-    format: "jpeg",
+
+  it("noemt de kaartpagina van elk onderwerp, met een gecodeerde slug", async () => {
+    insertIssue("First", "first");
+    insertIssue("Special", "route & crossing");
+
+    expect(await sitemapUrls()).toEqual([
+      { loc: "/kaart/first" },
+      { loc: "/kaart/route%20%26%20crossing" },
+    ]);
   });
-  const portrait = await sharp({
-    create: { width: 800, height: 1600, channels: 3, background: "#00ff00" },
-  })
-    .png()
-    .toBuffer();
-  db.prepare("UPDATE issues SET description = ? WHERE id = 1").run(
-    `<img src="data:image/png;base64,${portrait.toString("base64")}">`,
-  );
-  const resized = await handler(h.event);
-  expect(await sharp(resized).metadata()).toMatchObject({
-    width: 315,
-    height: 630,
-    format: "jpeg",
+
+  it("slaat concepten (slug 'new') en onderwerpen zonder slug over", async () => {
+    insertIssue("Draft", "new");
+    insertIssue("Empty", "");
+
+    expect(await sitemapUrls()).toEqual([]);
   });
-  expect(resized!.length).toBeLessThanOrEqual(1_000_000);
-  h.input.query = { width: "300", height: "300" };
-  const thumbnail = await handler(h.event);
-  expect(await sharp(thumbnail).metadata()).toMatchObject({
-    width: 150,
-    height: 300,
-    format: "jpeg",
-  });
-  const thumbnailEtag = h.responseHeaders.get("ETag");
-  expect(thumbnailEtag).toMatch(/^"[0-9a-f]{64}"$/);
-  h.input.query = { maxBytes: "5000" };
-  const small = await handler(h.event);
-  expect(h.responseHeaders.get("ETag")).not.toBe(thumbnailEtag);
-  expect(small!.length).toBeLessThanOrEqual(5000);
-  expect(await sharp(small).metadata()).toMatchObject({
-    width: 800,
-    height: 1600,
-  });
-  h.input.query = { width: "abc", height: "-5" };
-  h.input.headers = {};
-  const original = await handler(h.event);
-  expect(h.responseHeaders.get("Content-Type")).toBe("image/png");
-  expect(original).toEqual(portrait);
-});
-it("requires Street View authentication, returns a prepared preview and translates provider errors", async () => {
-  const parse = (await import("../server/api/streetview/parse.post")).default;
-  h.event.context.user = null;
-  await expect(parse(h.event)).rejects.toMatchObject({ statusCode: 401 });
-  h.event.context.user = { id: 1 };
-  await expect(parse(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  h.input.body = { url: "https://maps.app.goo.gl/test" };
-  streetview.resolveShareLink.mockResolvedValue("resolved");
-  streetview.parseStreetViewUrl.mockReturnValue({
-    lat: 52,
-    lng: 6,
-    heading: 0,
-    pitch: 0,
-    panoId: "pano",
-  });
-  streetview.buildStreetViewThumbnailUrl.mockReturnValue("thumbnail");
-  streetview.fetchThumbnailAsDataUrl.mockResolvedValue("data:preview");
-  streetview.buildEmbedPbUrl.mockReturnValue("https://embed");
-  expect(await parse(h.event)).toMatchObject({
-    lat: 52,
-    previewDataUrl: "data:preview",
-    embedSrc: "https://embed",
-  });
-  streetview.resolveShareLink.mockRejectedValueOnce(
-    new Error("Forbidden host"),
-  );
-  await expect(parse(h.event)).rejects.toMatchObject({
-    statusCode: 400,
-    message: "Forbidden host",
-  });
-  streetview.resolveShareLink.mockRejectedValueOnce("bad");
-  await expect(parse(h.event)).rejects.toMatchObject({
-    statusCode: 400,
-    message: "Kon de Street View link niet verwerken",
+
+  it("noemt een verwijderd onderwerp niet meer", async () => {
+    insertIssue("First", "first");
+    db.prepare("DELETE FROM issues WHERE slug = ?").run("first");
+
+    expect(await sitemapUrls()).toEqual([]);
   });
 });
-it("proxies Matomo scripts only when configured, sets cache headers and handles upstream failure", async () => {
-  const script = (await import("../server/api/profile/script.get")).default;
-  config.matomo.url = "";
-  await expect(script(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  config.matomo.url = "https://analytics.example.test/";
-  config.matomo.authToken = "";
-  await expect(script(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  config.matomo.authToken = "test-only";
-  fetch.mockResolvedValueOnce("script body");
-  expect(await script(h.event)).toBe("script body");
-  expect(fetch).toHaveBeenCalledWith(
-    "https://analytics.example.test/matomo.js",
-    { method: "GET", timeout: 10000 },
-  );
-  expect(h.responseHeaders.get("Content-Type")).toBe("application/javascript");
-  fetch.mockRejectedValueOnce(new Error("offline"));
-  await expect(script(h.event)).rejects.toMatchObject({ statusCode: 500 });
+
+describe("robots.txt", () => {
+  it("staat alles toe en verwijst naar de sitemap van de geconfigureerde site", async () => {
+    vi.stubGlobal("getSiteConfig", () => ({ url: "https://example.test/" }));
+    const handler = (await import("../server/routes/robots.txt.get")).default;
+
+    expect(handler(harness.event)).toBe(
+      "User-agent: *\nAllow: /\nSitemap: https://example.test/sitemap.xml\n",
+    );
+    expect(responseHeader("Content-Type")).toBe("text/plain; charset=utf-8");
+  });
 });
-it("forwards analytics with configured credentials and proxy-aware IP, and reports configuration/upstream errors", async () => {
-  const proxy = (await import("../server/api/profile.post")).default;
-  config.matomo.url = "";
-  await expect(proxy(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  config.matomo.url = "https://analytics.example.test/";
-  config.matomo.authToken = "";
-  await expect(proxy(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  config.matomo.authToken = "test-only";
-  h.event.node = {
-    req: {
-      headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
-      socket: { remoteAddress: "9.9.9.9" },
+
+describe("cachesleutel voor afbeeldingen", () => {
+  const IMAGE_PATH = "/api/issues/2/image?v=1";
+  let headers: Record<string, string>;
+
+  beforeEach(() => {
+    headers = { host: "a.example.test" };
+    // Nep voor h3: X-Forwarded-Host gaat voor Host als de route daarom vraagt.
+    vi.stubGlobal(
+      "getRequestHost",
+      (_event: unknown, opts?: { xForwardedHost?: boolean }) =>
+        (opts?.xForwardedHost && headers["x-forwarded-host"]) || headers.host,
+    );
+  });
+
+  async function cacheKey(path: string) {
+    const { imageCacheKey } = await import("../server/utils/imageCacheKey");
+    return imageCacheKey({ path } as never);
+  }
+
+  it("is gelijk voor hetzelfde pad op dezelfde site", async () => {
+    expect(await cacheKey(IMAGE_PATH)).toBe(await cacheKey(IMAGE_PATH));
+  });
+
+  it("verschilt per gevraagde afmeting", async () => {
+    expect(await cacheKey(`${IMAGE_PATH}&width=300`)).not.toBe(
+      await cacheKey(IMAGE_PATH),
+    );
+  });
+
+  it("verschilt per site", async () => {
+    const siteA = await cacheKey(IMAGE_PATH);
+    headers.host = "b.example.test";
+
+    expect(await cacheKey(IMAGE_PATH)).not.toBe(siteA);
+  });
+
+  it("negeert hoofdletters in de hostnaam", async () => {
+    const siteA = await cacheKey(IMAGE_PATH);
+    headers.host = "A.example.test";
+
+    expect(await cacheKey(IMAGE_PATH)).toBe(siteA);
+  });
+
+  it("gebruikt achter een proxy de doorgegeven host, leesbaar in de sleutel", async () => {
+    headers["x-forwarded-host"] = "c.example.test";
+
+    // image_<host met _>_<8 tekens hash van host>_<16 tekens hash van pad>
+    expect(await cacheKey(IMAGE_PATH)).toMatch(
+      /^image_c_example_test_[0-9a-f]{8}_[0-9a-f]{16}$/,
+    );
+  });
+});
+
+describe("afbeelding van een onderwerp: fouten", () => {
+  it("weigert een verzoek zonder issue-id met 400", async () => {
+    const handler = (await import("../server/api/issues/[id]/image.get"))
+      .default;
+
+    await expect(handler(harness.event)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("geeft 404 voor een onbekend onderwerp", async () => {
+    await expect(requestImage()).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("geeft 404 voor een onderwerp zonder afbeelding", async () => {
+    setIssueDescription("no image");
+
+    await expect(requestImage()).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("geeft 500 voor een data-URL die geen base64 bevat", async () => {
+    setIssueDescription('<img src="data:image/png;bad">');
+
+    await expect(requestImage()).rejects.toMatchObject({ statusCode: 500 });
+  });
+
+  it("geeft 500 als een verkleinde versie gevraagd wordt van iets dat geen afbeelding is", async () => {
+    setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
+
+    await expect(requestImage({ width: "300" })).rejects.toMatchObject({
+      statusCode: 500,
+    });
+    expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("afbeelding van een onderwerp: origineel", () => {
+  it("geeft zonder afmetingen de gedecodeerde afbeelding met cacheheaders", async () => {
+    setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
+
+    expect(await requestImage()).toEqual(Buffer.from("hello"));
+    expect(responseHeader("Content-Type")).toBe("image/png");
+    expect(responseHeader("Cache-Control")).toBe("public, max-age=3600");
+  });
+
+  it("negeert ongeldige afmetingen en geeft dan het origineel", async () => {
+    setIssueImage(portrait);
+
+    expect(await requestImage({ width: "abc", height: "-5" })).toEqual(
+      portrait,
+    );
+    expect(responseHeader("Content-Type")).toBe("image/png");
+  });
+});
+
+describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
+  /** Formaat voor een voorvertoning op sociale media (og-image). */
+  const SOCIAL_PREVIEW = { width: "1200", height: "630", maxBytes: "1000000" };
+
+  it("past een grote afbeelding precies in het voorvertoningsformaat, onder de bytegrens", async () => {
+    setIssueImage(noisyLandscape);
+
+    const preview = await requestImage(SOCIAL_PREVIEW);
+
+    // 2400 × 1260 heeft dezelfde verhouding als 1200 × 630.
+    expect(await imageInfo(preview)).toEqual({
+      width: 1200,
+      height: 630,
+      format: "jpeg",
+    });
+    expect(preview!.length).toBeLessThanOrEqual(1_000_000);
+  });
+
+  it("stuurt type, lengte en hervalidatie mee in de headers", async () => {
+    setIssueImage(noisyLandscape);
+
+    const preview = await requestImage(SOCIAL_PREVIEW);
+
+    expect(responseHeader("Content-Type")).toBe("image/jpeg");
+    expect(responseHeader("Content-Length")).toBe(preview!.length);
+    expect(responseHeader("Cache-Control")).toContain("must-revalidate");
+  });
+
+  it("laat het origineel in de database ongemoeid", async () => {
+    setIssueImage(noisyLandscape);
+
+    await requestImage(SOCIAL_PREVIEW);
+
+    expect(
+      db.prepare("SELECT description FROM issues WHERE id = 1").get()!
+        .description,
+    ).toBe(imageTag(noisyLandscape));
+  });
+
+  it("behoudt de verhouding van een staande afbeelding", async () => {
+    setIssueImage(portrait);
+
+    // 800 × 1600 binnen 1200 × 630: de hoogte bepaalt, 630 / 2 = 315 breed.
+    expect(await imageInfo(await requestImage(SOCIAL_PREVIEW))).toEqual({
+      width: 315,
+      height: 630,
+      format: "jpeg",
+    });
+  });
+
+  it("vergroot een kleine afbeelding niet", async () => {
+    setIssueImage(await solidPng(200, 400, "#ff0000"));
+
+    expect(await imageInfo(await requestImage(SOCIAL_PREVIEW))).toEqual({
+      width: 200,
+      height: 400,
+      format: "jpeg",
+    });
+  });
+
+  it("maakt een thumbnail binnen een vierkant van 300 pixels", async () => {
+    setIssueImage(portrait);
+
+    expect(
+      await imageInfo(await requestImage({ width: "300", height: "300" })),
+    ).toEqual({ width: 150, height: 300, format: "jpeg" });
+  });
+
+  it("verlaagt met alleen een bytegrens de kwaliteit, niet de afmetingen", async () => {
+    setIssueImage(portrait);
+
+    const small = await requestImage({ maxBytes: "5000" });
+
+    expect(small!.length).toBeLessThanOrEqual(5000);
+    expect(await imageInfo(small)).toMatchObject({ width: 800, height: 1600 });
+  });
+});
+
+describe("afbeelding van een onderwerp: ETag", () => {
+  const THUMBNAIL = { width: "300", height: "300" };
+
+  it("is een SHA-256-hash tussen aanhalingstekens", async () => {
+    setIssueImage(portrait);
+
+    await requestImage(THUMBNAIL);
+
+    expect(responseHeader("ETag")).toMatch(/^"[0-9a-f]{64}"$/);
+  });
+
+  it("antwoordt 304 zonder inhoud als de client de huidige versie heeft", async () => {
+    const setResponseStatus = vi.fn();
+    vi.stubGlobal("setResponseStatus", setResponseStatus);
+    setIssueImage(portrait);
+    await requestImage(THUMBNAIL);
+    harness.input.headers["if-none-match"] = `W/${responseHeader("ETag")}`;
+
+    expect(await requestImage(THUMBNAIL)).toBeUndefined();
+    expect(setResponseStatus).toHaveBeenCalledWith(harness.event, 304);
+  });
+
+  it("stuurt de nieuwe afbeelding als de client een oude versie heeft", async () => {
+    const setResponseStatus = vi.fn();
+    vi.stubGlobal("setResponseStatus", setResponseStatus);
+    setIssueImage(portrait);
+    harness.input.headers["if-none-match"] = '"oude-versie"';
+
+    expect(await imageInfo(await requestImage(THUMBNAIL))).toMatchObject({
+      format: "jpeg",
+    });
+    expect(setResponseStatus).not.toHaveBeenCalled();
+  });
+
+  it("verandert als de afbeelding verandert", async () => {
+    setIssueImage(portrait);
+    await requestImage(THUMBNAIL);
+    const before = responseHeader("ETag");
+
+    setIssueImage(await solidPng(200, 400, "#ff0000"));
+    await requestImage(THUMBNAIL);
+
+    expect(responseHeader("ETag")).not.toBe(before);
+  });
+
+  it("verandert als andere afmetingen of een andere bytegrens gevraagd worden", async () => {
+    setIssueImage(portrait);
+    await requestImage(THUMBNAIL);
+    const before = responseHeader("ETag");
+
+    await requestImage({ maxBytes: "5000" });
+
+    expect(responseHeader("ETag")).not.toBe(before);
+  });
+});
+
+describe("Street View-voorvertoning", () => {
+  const SHARE_LINK = "https://maps.app.goo.gl/test";
+
+  /** Elke stap van de echte verwerking geeft hier een vaste waarde terug. */
+  function stubStreetViewSteps() {
+    streetview.resolveShareLink.mockResolvedValue("resolved");
+    streetview.parseStreetViewUrl.mockReturnValue({
+      lat: 52,
+      lng: 6,
+      heading: 0,
+      pitch: 0,
+      panoId: "pano",
+    });
+    streetview.buildStreetViewThumbnailUrl.mockReturnValue("thumbnail");
+    streetview.fetchThumbnailAsDataUrl.mockResolvedValue("data:preview");
+    streetview.buildEmbedPbUrl.mockReturnValue("https://embed");
+  }
+
+  async function parseLink(url?: string) {
+    const parse = (await import("../server/api/streetview/parse.post")).default;
+    harness.input.body = url ? { url } : {};
+    return parse(harness.event);
+  }
+
+  beforeEach(() => {
+    harness.event.context.user = { id: 1 } as never;
+  });
+
+  it("weigert een bezoeker die niet is ingelogd met 401", async () => {
+    harness.event.context.user = null;
+
+    await expect(parseLink(SHARE_LINK)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
+  it("weigert een verzoek zonder link met 400", async () => {
+    await expect(parseLink()).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("geeft de positie, een voorvertoning en de embed-URL terug", async () => {
+    stubStreetViewSteps();
+
+    expect(await parseLink(SHARE_LINK)).toMatchObject({
+      lat: 52,
+      previewDataUrl: "data:preview",
+      embedSrc: "https://embed",
+    });
+  });
+
+  it("geeft de foutmelding van een mislukte stap door met 400", async () => {
+    stubStreetViewSteps();
+    streetview.resolveShareLink.mockRejectedValueOnce(
+      new Error("Forbidden host"),
+    );
+
+    await expect(parseLink(SHARE_LINK)).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Forbidden host",
+    });
+  });
+
+  it("geeft een algemene melding als de fout geen Error is", async () => {
+    stubStreetViewSteps();
+    streetview.resolveShareLink.mockRejectedValueOnce("bad");
+
+    await expect(parseLink(SHARE_LINK)).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Kon de Street View link niet verwerken",
+    });
+  });
+});
+
+// Beide Matomo-routes weigeren met 400 als de URL of het token ontbreekt.
+const missingMatomoSettings = [
+  { setting: "url" as const },
+  { setting: "authToken" as const },
+];
+
+describe("Matomo-script", () => {
+  async function fetchScript() {
+    const script = (await import("../server/api/profile/script.get")).default;
+    return script(harness.event);
+  }
+
+  it.each(missingMatomoSettings)(
+    "weigert met 400 als $setting niet is ingesteld",
+    async ({ setting }) => {
+      config.matomo[setting] = "";
+
+      await expect(fetchScript()).rejects.toMatchObject({ statusCode: 400 });
     },
-  } as typeof h.event.node;
-  h.input.body = { action_name: "Map" };
-  fetch.mockResolvedValue("ok");
-  expect(await proxy(h.event)).toBe("ok");
-  expect(fetch).toHaveBeenLastCalledWith(
-    "https://analytics.example.test/matomo.php",
-    expect.objectContaining({ body: expect.stringContaining("cip=1.2.3.4") }),
   );
-  delete h.event.node.req.headers["x-forwarded-for"];
-  h.event.node.req.headers["x-real-ip"] = "2.2.2.2";
-  config.matomo.trackerUrl = "https://tracker.example.test/collect";
-  await proxy(h.event);
-  expect(fetch).toHaveBeenLastCalledWith(
-    config.matomo.trackerUrl,
-    expect.objectContaining({ body: expect.stringContaining("cip=2.2.2.2") }),
+
+  it("haalt matomo.js op bij de geconfigureerde server", async () => {
+    fetchMock.mockResolvedValueOnce("script body");
+
+    expect(await fetchScript()).toBe("script body");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://analytics.example.test/matomo.js",
+      { method: "GET", timeout: 10000 },
+    );
+  });
+
+  it("serveert het script als JavaScript", async () => {
+    fetchMock.mockResolvedValueOnce("script body");
+
+    await fetchScript();
+
+    expect(responseHeader("Content-Type")).toBe("application/javascript");
+  });
+
+  it("geeft 500 als de Matomo-server niet bereikbaar is", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(fetchScript()).rejects.toMatchObject({ statusCode: 500 });
+  });
+});
+
+describe("Matomo-tracking", () => {
+  /** Request-headers en het directe verbindingsadres 9.9.9.9. */
+  function setRequest(headers: Record<string, string>) {
+    harness.event.node = {
+      req: { headers, socket: { remoteAddress: "9.9.9.9" } },
+    } as unknown as typeof harness.event.node;
+  }
+
+  async function track() {
+    const proxy = (await import("../server/api/profile.post")).default;
+    harness.input.body = { action_name: "Map" };
+    return proxy(harness.event);
+  }
+
+  /** Het IP-adres (cip) in het laatste doorgestuurde verzoek. */
+  function forwardedClientIp() {
+    const body = fetchMock.mock.lastCall![1].body as string;
+    return new URLSearchParams(body).get("cip");
+  }
+
+  function forwardedUrl() {
+    return fetchMock.mock.lastCall![0];
+  }
+
+  beforeEach(() => {
+    setRequest({});
+    fetchMock.mockResolvedValue("ok");
+  });
+
+  it.each(missingMatomoSettings)(
+    "weigert met 400 als $setting niet is ingesteld",
+    async ({ setting }) => {
+      config.matomo[setting] = "";
+
+      await expect(track()).rejects.toMatchObject({ statusCode: 400 });
+    },
   );
-  delete h.event.node.req.headers["x-real-ip"];
-  await proxy(h.event);
-  expect(fetch).toHaveBeenLastCalledWith(
-    config.matomo.trackerUrl,
-    expect.objectContaining({ body: expect.stringContaining("cip=9.9.9.9") }),
-  );
-  fetch.mockRejectedValueOnce(new Error("offline"));
-  await expect(proxy(h.event)).resolves.toBeUndefined();
-  expect(console.error).toHaveBeenCalled();
+
+  it("stuurt het verzoek door naar matomo.php en geeft het antwoord terug", async () => {
+    expect(await track()).toBe("ok");
+
+    expect(forwardedUrl()).toBe("https://analytics.example.test/matomo.php");
+  });
+
+  it("stuurt door naar een geconfigureerde tracker-URL", async () => {
+    config.matomo.trackerUrl = "https://tracker.example.test/collect";
+
+    await track();
+
+    expect(forwardedUrl()).toBe("https://tracker.example.test/collect");
+  });
+
+  // Het IP-adres van de bezoeker komt uit de eerste bron die aanwezig is.
+  it.each([
+    {
+      source: "het eerste adres in X-Forwarded-For",
+      headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
+      ip: "1.2.3.4",
+    },
+    {
+      source: "X-Real-IP",
+      headers: { "x-real-ip": "2.2.2.2" },
+      ip: "2.2.2.2",
+    },
+    { source: "het verbindingsadres", headers: {}, ip: "9.9.9.9" },
+  ])("geeft als IP-adres $source door", async ({ headers, ip }) => {
+    setRequest(headers);
+
+    await track();
+
+    expect(forwardedClientIp()).toBe(ip);
+  });
+
+  it("geeft geen fout aan de bezoeker als de Matomo-server niet bereikbaar is", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+
+    await expect(track()).resolves.toBeUndefined();
+    expect(console.error).toHaveBeenCalled();
+  });
 });

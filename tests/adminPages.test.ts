@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
+//
+// Beheerpagina's: tags, categorieën, gebruikers, teksten en de importwizard.
+//
+// Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
+// readImportFile en useImportImages. Nep: Vuetify (eenvoudige stubs), de
+// stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
+// useImportApi; create/update/remove zijn gedeelde mocks) en de
+// onderdelen van een pagina die elders getest worden (UserForm, de
+// categorietabel en -vensters, TextEditorDialog en TagEditor). Die nep-
+// onderdelen tonen niets behalve, voor de categorietabel, het aantal
+// categorieën dat ze krijgen; de test stuurt hun events zelf.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref, shallowRef } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
-import Tags from "../app/pages/admin/tags/index.vue";
-import Categories from "../app/pages/admin/legends/index.vue";
-import Users from "../app/pages/admin/users/index.vue";
-import Texts from "../app/pages/admin/texts/index.vue";
+import TagsPage from "../app/pages/admin/tags/index.vue";
+import CategoriesPage from "../app/pages/admin/legends/index.vue";
+import UsersPage from "../app/pages/admin/users/index.vue";
+import TextsPage from "../app/pages/admin/texts/index.vue";
 import ImportPage from "../app/pages/admin/import/index.vue";
 import ImportSourceStep from "../app/components/admin/import/ImportSourceStep.vue";
 import ImportSettingsStep from "../app/components/admin/import/ImportSettingsStep.vue";
@@ -15,7 +26,13 @@ import ImportCategoryStep from "../app/components/admin/import/ImportCategorySte
 import ImportConfirmStep from "../app/components/admin/import/ImportConfirmStep.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
-const Table = defineComponent({
+
+// ---------------------------------------------------------------------------
+// Nep-onderdelen
+// ---------------------------------------------------------------------------
+
+/** VDataTable: één <section> per rij, met daarin alle `item.*`-slots. */
+const DataTable = defineComponent({
   props: ["items"],
   setup(props, { slots }) {
     return () =>
@@ -32,21 +49,31 @@ const Table = defineComponent({
       );
   },
 });
-const Child = defineComponent({
-  name: "BoundaryChild",
-  props: [
-    "modelValue",
-    "entry",
-    "legend",
-    "legends",
-    "error",
-    "usage",
-    "user",
-    "loading",
-  ],
-  emits: ["save", "saved", "submit", "cancel", "confirm", "edit", "delete"],
-  template: "<div>{{ legends?.length }}</div>",
-});
+
+/** Een onderdeel van de pagina dat elders getest wordt; toont alleen het aantal categorieën. */
+function childStub(name: string) {
+  return defineComponent({
+    name,
+    props: [
+      "modelValue",
+      "entry",
+      "legend",
+      "legends",
+      "error",
+      "usage",
+      "user",
+      "loading",
+    ],
+    emits: ["save", "saved", "submit", "cancel", "confirm", "edit", "delete"],
+    template: "<div>{{ legends?.length }}</div>",
+  });
+}
+const UserFormStub = childStub("UserForm");
+const LegendTableStub = childStub("AdminLegendTable");
+const LegendDialogStub = childStub("AdminLegendDialog");
+const LegendDeleteDialogStub = childStub("AdminLegendDeleteConfirmDialog");
+const TextEditorStub = childStub("TextEditorDialog");
+
 const TagEditorStub = defineComponent({
   name: "TagEditor",
   props: ["open", "modelValue"],
@@ -57,39 +84,47 @@ const TagEditorStub = defineComponent({
   },
   expose: ["openCreateDialog", "openEditDialog"],
 });
+
 const stubs = {
   ...uiStubs,
-  VDataTable: Table,
+  VDataTable: DataTable,
   VTable: Slot,
   VTextarea: Field,
   VChip: Slot,
   IconSelector: Field,
   AppIcon: true,
-  UserForm: Child,
-  AdminLegendTable: Child,
-  AdminLegendDialog: Child,
-  AdminLegendDeleteConfirmDialog: Child,
-  TextEditorDialog: Child,
+  UserForm: UserFormStub,
+  AdminLegendTable: LegendTableStub,
+  AdminLegendDialog: LegendDialogStub,
+  AdminLegendDeleteConfirmDialog: LegendDeleteDialogStub,
+  TextEditorDialog: TextEditorStub,
   TagEditor: TagEditorStub,
 };
-const create = vi.fn(),
-  update = vi.fn(),
-  remove = vi.fn(),
-  showError = vi.fn(),
-  showSuccess = vi.fn();
-const rows = ref<Record<string, unknown>[]>([]),
-  categories = shallowRef<Record<string, unknown>[]>([]),
-  users = ref<Record<string, unknown>[]>([]);
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+const create = vi.fn();
+const update = vi.fn();
+const remove = vi.fn();
+const tags = ref<Record<string, unknown>[]>([]);
+const categories = shallowRef<Record<string, unknown>[]>([]);
+const users = ref<Record<string, unknown>[]>([]);
+
+let wrapper: VueWrapper;
+
+function button(text: string) {
+  return wrapper.findAll("button").find((b) => b.text().trim() === text)!;
+}
+
 beforeEach(() => {
   vueGlobals();
   vi.clearAllMocks();
   create.mockReset();
   update.mockReset();
   remove.mockReset();
-  rows.value = [];
+  tags.value = [];
   categories.value = [];
   users.value = [];
   vi.stubGlobal("useTitle", vi.fn());
@@ -98,7 +133,7 @@ beforeEach(() => {
   vi.stubGlobal("requiredRule", (x: string) => !!x);
   vi.stubGlobal("storeToRefs", (x: unknown) => x);
   vi.stubGlobal("useTagsApi", () => ({
-    tags: rows,
+    tags,
     create,
     update,
     remove,
@@ -115,152 +150,347 @@ beforeEach(() => {
   vi.stubGlobal("useRuntimeConfig", () => ({
     public: { appUrl: "https://example.test" },
   }));
-  vi.stubGlobal("useSnackbar", () => ({ showError, showSuccess }));
+  vi.stubGlobal("useSnackbar", () => ({
+    showError: vi.fn(),
+    showSuccess: vi.fn(),
+  }));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
 afterEach(() => {
-  wrappers.splice(0).forEach((w) => w.unmount());
+  wrapper.unmount();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-const button = (wrapper: ReturnType<typeof mount>, text: string) =>
-  wrapper.findAll("button").find((b) => b.text().trim() === text)!;
-it("renders tags page with table and editor", async () => {
-  const wrapper = mount(Tags, {
-    global: { stubs, mocks: { requiredRule: () => true } },
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("tagbeheer", () => {
+  beforeEach(() => {
+    tags.value = [{ id: 1, tag: "bike", description: null, icon: null }];
+    wrapper = mount(TagsPage, {
+      global: { stubs, mocks: { requiredRule: () => true } },
+    });
   });
-  wrappers.push(wrapper);
-  expect(wrapper.text()).toContain("Tags");
-  expect(wrapper.text()).toContain("Nieuwe tag");
-  // TagEditor is stubbed, so we just verify the page renders
-  expect(wrapper.findComponent(TagEditorStub).exists()).toBe(true);
-});
-it("creates/edits categories and displays protected-delete errors without dropping the item", async () => {
-  categories.value = [{ id: 1, name: "Routes" }];
-  const wrapper = mount(Categories, { global: { stubs } });
-  wrappers.push(wrapper);
-  await flushPromises();
-  const table = wrapper.findAllComponents(Child)[0]!;
-  const dialog = wrapper.findAllComponents(Child)[1]!;
-  const deletion = wrapper.findAllComponents(Child)[2]!;
-  // The store refreshes its list after creation.
-  create.mockImplementationOnce(async () => {
-    categories.value = [...categories.value, { id: 2, name: "New" }];
-    return { id: 2, name: "New" };
+
+  it("toont de tags uit de store in de tabel", () => {
+    expect(wrapper.get("section").text()).toContain("bike");
   });
-  dialog.vm.$emit("save", { name: "New", color: "#fff", description: "" });
-  await flushPromises();
-  expect(categories.value).toHaveLength(2);
-  expect(table.text()).toBe("2");
-  table.vm.$emit("edit", categories.value[0]);
-  await flushPromises();
-  dialog.vm.$emit("save", { name: "Changed", color: "#fff", description: "" });
-  await flushPromises();
-  expect(update).toHaveBeenCalledWith(
-    1,
-    expect.objectContaining({ name: "Changed" }),
-  );
-  table.vm.$emit("delete", categories.value[0]);
-  await flushPromises();
-  remove.mockRejectedValueOnce({ data: { message: "In use" } });
-  deletion.vm.$emit("confirm");
-  await flushPromises();
-  expect(deletion.props("error")).toBe("In use");
-  expect(categories.value).toHaveLength(2);
-  remove.mockResolvedValueOnce({ success: true });
-  deletion.vm.$emit("confirm");
-  await flushPromises();
-  expect(categories.value).toEqual([{ id: 2, name: "New" }]);
-});
-it("creates, edits and deletes users and copies their reset links", async () => {
-  users.value = [
-    {
-      id: 1,
-      username: "user@example.test",
-      name: "User",
-      role: "user",
-      reset_token: "token",
-      reset_token_expires_at: "2099-01-01T00:00:00Z",
-    },
-  ];
-  const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: clipboard,
+
+  it("opent de editor voor een nieuwe tag", async () => {
+    await button("Nieuwe tag").trigger("click");
+
+    expect(
+      wrapper.getComponent(TagEditorStub).vm.openCreateDialog,
+    ).toHaveBeenCalled();
   });
-  const wrapper = mount(Users, { global: { stubs } });
-  wrappers.push(wrapper);
-  await button(wrapper, "Nieuwe gebruiker").trigger("click");
-  const newForm = wrapper
-    .findAllComponents(Child)
-    .find((c) => c.props("user") === undefined)!;
-  newForm.vm.$emit("submit", { username: "new", name: null, role: "user" });
-  await flushPromises();
-  expect(create).not.toHaveBeenCalled();
-  newForm.vm.$emit("submit", {
-    username: "new",
-    name: null,
-    role: "user",
-    password: "pw",
-  });
-  await flushPromises();
-  expect(create).toHaveBeenCalledWith(
-    expect.objectContaining({ username: "new", password: "pw" }),
-  );
-  await wrapper.get('button[icon="mdi-pencil"]').trigger("click");
-  const edit = wrapper
-    .findAllComponents(Child)
-    .find((c) => c.props("user")?.id === 1)!;
-  edit.vm.$emit("submit", { username: "updated", name: "User", role: "admin" });
-  await flushPromises();
-  expect(update).toHaveBeenCalledWith(
-    1,
-    expect.objectContaining({ username: "updated" }),
-  );
-  const copy = wrapper
-    .findAll("button")
-    .find((b) => b.text().includes("Kopieer reset link"))!;
-  await copy.trigger("click");
-  await flushPromises();
-  expect(clipboard.writeText).toHaveBeenCalledWith(
-    "https://example.test/reset-password/token",
-  );
-  await wrapper.get('button[icon="mdi-delete"]').trigger("click");
-  await button(wrapper, "Verwijderen").trigger("click");
-  await flushPromises();
-  expect(remove).toHaveBeenCalledWith(1);
-});
-it("renders text previews/types and opens the selected text editor", async () => {
-  const refresh = vi.fn();
-  vi.stubGlobal("useAdminTexts", () => ({
-    data: ref(
-      ["plain", "rich", "url"].map((type, i) => ({
-        key: String(i),
-        text: `<p>${"x".repeat(i ? 150 : 5)}</p>`,
-        text_type: type,
-        updated_at: "2026-01-01",
-        updated_by_name: null,
-      })),
-    ),
-    refresh,
-  }));
-  const wrapper = mount(Texts, {
-    global: { stubs, directives: { tooltip: () => {} } },
-  });
-  wrappers.push(wrapper);
-  expect(wrapper.text()).toContain("Rijke tekst");
-  expect(wrapper.text()).toContain("Platte tekst");
-  expect(wrapper.text()).toContain("URL");
-  expect(wrapper.text()).toContain("...");
-  await wrapper.findAll("button")[0]!.trigger("click");
-  const editor = wrapper.getComponent(Child);
-  expect(editor.props("entry").key).toBe("0");
-  expect(editor.props("modelValue")).toBe(true);
-  editor.vm.$emit("saved");
-  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
-describe("import wizard", () => {
+describe("categoriebeheer", () => {
+  const routes = { id: 1, name: "Routes" };
+  const newCategory = { id: 2, name: "New" };
+
+  beforeEach(async () => {
+    categories.value = [routes, newCategory];
+    wrapper = mount(CategoriesPage, { global: { stubs } });
+    await flushPromises();
+  });
+
+  async function emitFrom(
+    stub: ReturnType<typeof childStub>,
+    event: string,
+    ...args: unknown[]
+  ) {
+    wrapper.getComponent(stub).vm.$emit(event, ...args);
+    await flushPromises();
+  }
+
+  it("maakt een nieuwe categorie aan met de gegevens uit het venster", async () => {
+    const data = { name: "Other", color: "#fff", description: "" };
+
+    await emitFrom(LegendDialogStub, "save", data);
+
+    expect(create).toHaveBeenCalledWith(data);
+  });
+
+  it("geeft de bijgewerkte lijst uit de store door aan de tabel", async () => {
+    // De store ververst zijn lijst na het aanmaken.
+    create.mockImplementationOnce(async () => {
+      categories.value = [...categories.value, { id: 3, name: "Other" }];
+    });
+
+    await emitFrom(LegendDialogStub, "save", { name: "Other" });
+
+    expect(wrapper.getComponent(LegendTableStub).text()).toBe("3");
+  });
+
+  it("slaat een bewerkte categorie op onder haar id", async () => {
+    await emitFrom(LegendTableStub, "edit", routes);
+
+    await emitFrom(LegendDialogStub, "save", { name: "Changed" });
+
+    expect(update).toHaveBeenCalledWith(routes.id, { name: "Changed" });
+  });
+
+  describe("verwijderen", () => {
+    beforeEach(() => emitFrom(LegendTableStub, "delete", routes));
+
+    it("toont de foutmelding van de server als verwijderen geweigerd wordt", async () => {
+      remove.mockRejectedValueOnce({ data: { message: "In use" } });
+
+      await emitFrom(LegendDeleteDialogStub, "confirm");
+
+      expect(wrapper.getComponent(LegendDeleteDialogStub).props("error")).toBe(
+        "In use",
+      );
+    });
+
+    it("houdt een geweigerde categorie in de lijst", async () => {
+      remove.mockRejectedValueOnce({ data: { message: "In use" } });
+
+      await emitFrom(LegendDeleteDialogStub, "confirm");
+
+      expect(categories.value).toEqual([routes, newCategory]);
+    });
+
+    it("haalt een verwijderde categorie uit de lijst", async () => {
+      remove.mockResolvedValueOnce({ success: true });
+
+      await emitFrom(LegendDeleteDialogStub, "confirm");
+
+      expect(categories.value).toEqual([newCategory]);
+    });
+  });
+});
+
+describe("gebruikersbeheer", () => {
+  const user = {
+    id: 1,
+    username: "user@example.test",
+    name: "User",
+    role: "user",
+    reset_token: "token",
+    reset_token_expires_at: "2099-01-01T00:00:00Z",
+  };
+  const clipboard = { writeText: vi.fn() };
+
+  beforeEach(() => {
+    users.value = [user];
+    clipboard.writeText.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: clipboard,
+    });
+    wrapper = mount(UsersPage, { global: { stubs } });
+  });
+
+  /** Het formulier in het venster voor een nieuwe gebruiker (zonder `user`). */
+  function newUserForm() {
+    return wrapper
+      .findAllComponents(UserFormStub)
+      .find((form) => form.props("user") === undefined)!;
+  }
+
+  it("maakt geen nieuwe gebruiker aan zonder wachtwoord", async () => {
+    await button("Nieuwe gebruiker").trigger("click");
+
+    newUserForm().vm.$emit("submit", {
+      username: "new",
+      name: null,
+      role: "user",
+    });
+    await flushPromises();
+
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("maakt een nieuwe gebruiker aan met wachtwoord", async () => {
+    await button("Nieuwe gebruiker").trigger("click");
+
+    newUserForm().vm.$emit("submit", {
+      username: "new",
+      name: null,
+      role: "user",
+      password: "pw",
+    });
+    await flushPromises();
+
+    expect(create).toHaveBeenCalledWith({
+      username: "new",
+      name: null,
+      role: "user",
+      password: "pw",
+    });
+  });
+
+  it("slaat een bewerkte gebruiker op onder zijn id", async () => {
+    await wrapper.get('button[icon="mdi-pencil"]').trigger("click");
+    const editForm = wrapper
+      .findAllComponents(UserFormStub)
+      .find((form) => form.props("user")?.id === user.id)!;
+
+    const changes = { username: "updated", name: "User", role: "admin" };
+    editForm.vm.$emit("submit", changes);
+    await flushPromises();
+
+    expect(update).toHaveBeenCalledWith(user.id, changes);
+  });
+
+  it("kopieert de resetlink van een gebruiker naar het klembord", async () => {
+    const copyButton = wrapper
+      .findAll("button")
+      .find((b) => b.text().includes("Kopieer reset link"))!;
+
+    await copyButton.trigger("click");
+    await flushPromises();
+
+    // appUrl uit de runtimeconfig + /reset-password/ + reset_token
+    expect(clipboard.writeText).toHaveBeenCalledWith(
+      "https://example.test/reset-password/token",
+    );
+  });
+
+  it("verwijdert een gebruiker na bevestiging", async () => {
+    await wrapper.get('button[icon="mdi-delete"]').trigger("click");
+
+    await button("Verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(remove).toHaveBeenCalledWith(user.id);
+  });
+});
+
+describe("tekstbeheer", () => {
+  const refresh = vi.fn();
+  /** Een voorbeeld wordt na zoveel tekens afgebroken. */
+  const PREVIEW_LENGTH = 100;
+  const shortText = "x".repeat(5);
+  const longText = "x".repeat(150);
+
+  const texts = [
+    { key: "0", text: `<p>${shortText}</p>`, text_type: "plain" },
+    { key: "1", text: `<p>${longText}</p>`, text_type: "rich" },
+    { key: "2", text: `<p>${longText}</p>`, text_type: "url" },
+  ].map((entry) => ({
+    ...entry,
+    updated_at: "2026-01-01",
+    updated_by_name: null,
+  }));
+
+  beforeEach(() => {
+    refresh.mockReset();
+    vi.stubGlobal("useAdminTexts", () => ({ data: ref(texts), refresh }));
+    wrapper = mount(TextsPage, {
+      global: { stubs, directives: { tooltip: () => {} } },
+    });
+  });
+
+  /** De rij van de tekst met deze sleutel. */
+  function row(key: string) {
+    return wrapper
+      .findAll("tbody tr")
+      .find((tr) => tr.find("td").text() === key)!;
+  }
+
+  // Elk teksttype heeft een Nederlandse naam in de kolom Type.
+  it.each([
+    { key: "0", label: "Platte tekst" },
+    { key: "1", label: "Rijke tekst" },
+    { key: "2", label: "URL" },
+  ])("toont het type van tekst $key als '$label'", ({ key, label }) => {
+    expect(row(key).text()).toContain(label);
+  });
+
+  it("toont een korte tekst zonder HTML als voorbeeld", () => {
+    expect(row("0").text()).toContain(shortText);
+  });
+
+  it("kort een lange tekst in het voorbeeld af met ...", () => {
+    expect(row("1").text()).toContain(
+      `${longText.slice(0, PREVIEW_LENGTH)}...`,
+    );
+  });
+
+  it("opent de editor met de gekozen tekst", async () => {
+    await row("0").get("button").trigger("click");
+
+    const editor = wrapper.getComponent(TextEditorStub);
+    expect(editor.props("modelValue")).toBe(true);
+    expect(editor.props("entry").key).toBe("0");
+  });
+
+  it("ververst de lijst nadat de editor heeft opgeslagen", () => {
+    wrapper.getComponent(TextEditorStub).vm.$emit("saved");
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("importwizard", () => {
+  // -------------------------------------------------------------------------
+  // Testdata
+  // -------------------------------------------------------------------------
+
+  const FILE_NAME = "knelpunten.geojson";
+  const IMAGE_URL = "https://img.test/a.png";
+  /** Wat de nep-downloadImage teruggeeft voor een gelukte afbeelding. */
+  const IMAGE_REFERENCE = "import-image:abc";
+  const IMPORT_TAG = "import-20261128-1530";
+  /** Paletkleur die het dichtst bij #ff0000 (de kleur in het bestand) ligt. */
+  const PALETTE_RED = "#E31E1E";
+  const PALETTE_PURPLE = "#9D4EDD";
+
+  /**
+   * Twee objecten zoals uit een KML-export: name, description en folder.
+   * "Brug" heeft een afbeelding in de beschrijving en een kleur in het bestand.
+   */
+  const geojson = {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {
+          name: "Brug",
+          description: `Tekst<img src="${IMAGE_URL}">`,
+          folder: "Knelpunten",
+          // Kleur uit de stijl van het bestand; wordt niet als veld aangeboden.
+          "icon-color": "#ff0000",
+          urgentie: "Hoog",
+        },
+        geometry: { type: "Point", coordinates: [6, 52] },
+      },
+      {
+        type: "Feature",
+        properties: { name: "Weg", folder: "Routes", urgentie: "" },
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [6, 52],
+            [6.1, 52.1],
+          ],
+        },
+      },
+    ],
+  };
+
+  /** Wat de nep-server na een geslaagde import teruggeeft. */
+  const importResult = {
+    issues: 2,
+    legends: 1,
+    tag: IMPORT_TAG,
+    issuesWithImage: 1,
+    images: 1,
+    removedImages: 0,
+    newTags: 1,
+  };
+
+  // -------------------------------------------------------------------------
+  // Nep-onderdelen en hulpfuncties
+  // -------------------------------------------------------------------------
+
+  /** VStepper: toont alleen de slot van de huidige stap. */
   const Stepper = defineComponent({
     name: "VStepper",
     props: ["modelValue"],
@@ -268,6 +498,7 @@ describe("import wizard", () => {
       return () => h("div", slots[`item.${props.modelValue}`]?.());
     },
   });
+  /** Een invoerveld dat alleen zijn label en foutmelding toont. */
   const Input = (name: string) =>
     defineComponent({
       name,
@@ -312,38 +543,15 @@ describe("import wizard", () => {
     AdminImportCategoryStep: ImportCategoryStep,
     AdminImportConfirmStep: ImportConfirmStep,
   };
-  const navigate = vi.fn(),
-    downloadImage = vi.fn(),
-    importIssues = vi.fn(),
-    refreshCategories = vi.fn();
-  const geojson = {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        properties: {
-          name: "Brug",
-          description: 'Tekst<img src="https://img.test/a.png">',
-          folder: "Knelpunten",
-          // Style color from the file; not offered as a field.
-          "icon-color": "#ff0000",
-          urgentie: "Hoog",
-        },
-        geometry: { type: "Point", coordinates: [6, 52] },
-      },
-      {
-        type: "Feature",
-        properties: { name: "Weg", folder: "Routes", urgentie: "" },
-        geometry: {
-          type: "LineString",
-          coordinates: [
-            [6, 52],
-            [6.1, 52.1],
-          ],
-        },
-      },
-    ],
-  };
+  const navigate = vi.fn();
+  const downloadImage = vi.fn();
+  const importIssues = vi.fn();
+  const refreshCategories = vi.fn();
+
+  const TITLE_FIELD = "Gegevensveld voor titel (optioneel)";
+  const CATEGORY_FIELD = "Gegevensveld voor categorie (optioneel)";
+  const TAG_FIELD = "Gegevensveld voor tags (optioneel)";
+
   beforeEach(() => {
     vi.stubGlobal("readImportFile", readImportFile);
     vi.stubGlobal("useImportApi", () => ({ downloadImage, importIssues }));
@@ -354,262 +562,462 @@ describe("import wizard", () => {
       refresh: refreshCategories,
     }));
     categories.value = [{ id: 1, name: "Routes" }];
-    downloadImage.mockReset().mockResolvedValue("import-image:abc");
-    importIssues.mockReset().mockResolvedValue({
-      issues: 2,
-      legends: 1,
-      tag: "import-20261128-1530",
-      issuesWithImage: 1,
-      images: 1,
-      removedImages: 0,
-      newTags: 1,
+    navigate.mockReset();
+    refreshCategories.mockReset();
+    downloadImage.mockReset().mockResolvedValue(IMAGE_REFERENCE);
+    importIssues.mockReset().mockResolvedValue(importResult);
+    wrapper = mount(ImportPage, {
+      global: { stubs: importStubs, components },
     });
   });
 
-  async function mountWizard() {
-    const wrapper = mount(ImportPage, {
-      global: { stubs: importStubs, components },
-    });
-    wrappers.push(wrapper);
-    const file = new File([JSON.stringify(geojson)], "knelpunten.geojson");
+  /** Kiest een bestand en wacht tot het is ingelezen of een fout geeft. */
+  function chooseFile(content: File | File[] | []) {
     wrapper
       .findComponent({ name: "VFileInput" })
-      .vm.$emit("update:modelValue", file);
-    await vi.waitFor(() => expect(wrapper.text()).toContain("2 objecten"));
-    await button(wrapper, "Volgende").trigger("click");
-    return wrapper;
+      .vm.$emit("update:modelValue", content);
   }
-  const select = (wrapper: ReturnType<typeof mount>, label: string) =>
-    wrapper
+
+  async function loadFile(collection: object, fileName = FILE_NAME) {
+    chooseFile(new File([JSON.stringify(collection)], fileName));
+    await vi.waitFor(() => expect(wrapper.text()).toContain("objecten"));
+  }
+
+  async function next() {
+    await button("Volgende").trigger("click");
+    await flushPromises();
+  }
+
+  /** Een keuzelijst, gevonden op label of aria-label. */
+  function select(label: string) {
+    return wrapper
       .findAllComponents({ name: "VSelect" })
       .find((c) => (c.props("label") ?? c.props("ariaLabel")) === label)!;
+  }
 
-  it("guides an admin from file to import with KML defaults, category choices and downloaded images", async () => {
-    const wrapper = await mountWizard();
-    // KML field names are preselected; the remaining fields go in the description.
-    expect(
-      select(wrapper, "Gegevensveld voor titel (optioneel)").props(
-        "modelValue",
-      ),
-    ).toBe("name");
-    expect(
-      select(wrapper, "Gegevensveld voor categorie (optioneel)").props(
-        "modelValue",
-      ),
-    ).toBe("folder");
-    expect(wrapper.text()).toContain("urgentie — Hoog");
-    expect(wrapper.text()).not.toContain("name — Brug");
-    select(wrapper, "Gegevensveld voor titel (optioneel)").vm.$emit(
-      "update:modelValue",
-      "urgentie",
-    );
+  async function choose(label: string, value: unknown) {
+    select(label).vm.$emit("update:modelValue", value);
     await flushPromises();
-    expect(wrapper.text()).not.toContain("urgentie —");
-    select(wrapper, "Gegevensveld voor titel (optioneel)").vm.$emit(
-      "update:modelValue",
-      "name",
-    );
-    // Tags come from another field than the category.
-    select(wrapper, "Gegevensveld voor tags (optioneel)").vm.$emit(
-      "update:modelValue",
-      "urgentie",
-    );
-    await button(wrapper, "Volgende").trigger("click");
-    const tagSelects = wrapper.findAllComponents({ name: "TagSelect" });
-    expect(tagSelects.map((tags) => tags.props("label")).sort()).toEqual([
-      "Tags voor (leeg)",
-      "Tags voor Hoog",
-    ]);
-    tagSelects
+  }
+
+  /** Het naamveld van de nieuwe categorie (begint met de waarde uit het bestand). */
+  function newCategoryNameInput() {
+    return wrapper
+      .findAll("input")
+      .find((i) => i.element.value === "Knelpunten")!;
+  }
+
+  async function toSettingsStep(collection: object = geojson) {
+    await loadFile(collection);
+    await next();
+  }
+
+  /** Naar de categoriestap, met urgentie als veld voor tags. */
+  async function toCategoryStep() {
+    await toSettingsStep();
+    await choose(TAG_FIELD, "urgentie");
+    await next();
+  }
+
+  /** Knelpunten wordt een nieuwe categorie, Routes de bestaande categorie 1. */
+  async function chooseCategories() {
+    await choose("Categorie voor Knelpunten", "new");
+    await choose("Categorie voor Routes", 1);
+  }
+
+  /**
+   * Naar de bevestigstap: urgentie "Hoog" krijgt tags, Knelpunten wordt een
+   * nieuwe paarse categorie en Routes categorie 1.
+   */
+  async function toConfirmStep() {
+    await toCategoryStep();
+    wrapper
+      .findAllComponents({ name: "TagSelect" })
       .find((tags) => tags.props("label") === "Tags voor Hoog")!
       .vm.$emit("update:modelValue", ["gevaarlijk", "Nieuw"]);
+    await chooseCategories();
+    wrapper
+      .findComponent({ name: "VColorPicker" })
+      .vm.$emit("update:modelValue", PALETTE_PURPLE);
+    await next();
+  }
 
-    // Nothing is chosen automatically.
-    expect(wrapper.text()).toContain('Kies een categorie voor "Knelpunten".');
-    expect(button(wrapper, "Volgende").attributes("disabled")).toBeDefined();
-    select(wrapper, "Categorie voor Knelpunten").vm.$emit(
-      "update:modelValue",
-      "new",
-    );
-    select(wrapper, "Categorie voor Routes").vm.$emit("update:modelValue", 1);
-    await flushPromises();
-    const name = wrapper
-      .findAll("input")
-      .find((i) => (i.element as HTMLInputElement).value === "Knelpunten")!;
-    await name.setValue("Routes");
-    expect(wrapper.text()).toContain('Categorie "Routes" bestaat al');
-    await name.setValue(" ");
-    expect(wrapper.text()).toContain("een naam");
-    await name.setValue("Knelpunten");
-    // The new category starts with the palette color closest to the file color.
-    expect(wrapper.get(".source-color").attributes("title")).toBe(
-      "Kleur in het bestand: #ff0000",
-    );
-    const picker = wrapper.findComponent({ name: "VColorPicker" });
-    expect(picker.props("modelValue")).toBe("#E31E1E");
-    picker.vm.$emit("update:modelValue", "#9D4EDD");
-    await button(wrapper, "Volgende").trigger("click");
+  /** Zonder categorieveld: alle objecten gaan naar categorie 1. */
+  async function toConfirmStepWithOneCategory() {
+    await toSettingsStep();
+    await choose(CATEGORY_FIELD, null);
+    await next();
+    await choose("Categorie voor Alle objecten", 1);
+    await next();
+  }
 
+  async function runImport() {
+    await button("Importeren").trigger("click");
     await flushPromises();
-    expect(downloadImage).toHaveBeenCalledWith("https://img.test/a.png");
-    expect(wrapper.text()).toContain("2 onderwerpen");
-    expect(wrapper.text()).toContain("1 nieuwe categorieën");
-    expect(wrapper.text()).toContain("1 van 1 verwerkt");
-    await button(wrapper, "Importeren").trigger("click");
-    await flushPromises();
+  }
 
-    const request = importIssues.mock.calls[0]![0];
-    expect(request.geojson.features[0].properties.description).toBe(
-      'Tekst<img src="import-image:abc">',
-    );
-    expect(request.settings).toMatchObject({
-      title: "knelpunten",
-      titleField: "name",
-      categoryField: "folder",
-      htmlField: "description",
-      tagField: "urgentie",
-      fields: ["name", "description", "folder", "urgentie"],
+  /** Wat de wizard naar de server stuurde. */
+  function importRequest() {
+    return importIssues.mock.calls[0]![0];
+  }
+
+  // -------------------------------------------------------------------------
+  // Tests
+  // -------------------------------------------------------------------------
+
+  describe("bestand kiezen", () => {
+    it("toont het aantal objecten met een geometrie", async () => {
+      await loadFile(geojson);
+
+      expect(wrapper.text()).toContain("2 objecten");
     });
-    expect(request.tagMappings).toEqual({ Hoog: ["gevaarlijk", "Nieuw"] });
-    expect(request.mappings).toEqual({
-      Knelpunten: { name: "Knelpunten", color: "#9D4EDD" },
-      Routes: { legend_id: 1 },
+
+    it("weigert een bestand met een onbekende extensie", async () => {
+      chooseFile(new File(["x"], "kaart.csv"));
+
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain("Kies een .geojson-"),
+      );
     });
-    expect(request.fileName).toBe("knelpunten.geojson");
-    expect(refreshCategories).toHaveBeenCalled();
-    expect(wrapper.text()).toContain("2 onderwerpen geïmporteerd");
-    expect(wrapper.text()).toContain("1 nieuwe categorieën");
-    expect(wrapper.text()).toContain("1 nieuwe tags");
-    expect(wrapper.text()).toContain("1 onderwerpen met afbeelding, 1 zonder");
-    expect(wrapper.text()).not.toContain("overgeslagen");
-    expect(wrapper.text()).toContain("de tag import-20261128-1530");
-    await button(wrapper, "Bekijk op de kaart").trigger("click");
-    expect(navigate).toHaveBeenCalledWith({
-      path: "/",
-      query: { tag: "import-20261128-1530" },
+
+    it("wist de foutmelding als het bestand wordt weggehaald", async () => {
+      chooseFile(new File(["x"], "kaart.csv"));
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain("Kies een .geojson-"),
+      );
+
+      chooseFile([]);
+      await flushPromises();
+
+      expect(wrapper.text()).not.toContain("Kies een .geojson-");
     });
-    await button(wrapper, "Nieuwe import").trigger("click");
-    expect(wrapper.text()).toContain("Kies een GeoJSON-");
   });
 
-  it("requires a decision on failed images and shows import errors", async () => {
-    downloadImage.mockRejectedValue(new Error("HTTP 404"));
-    importIssues.mockRejectedValueOnce({ data: { message: "Server weigert" } });
-    const wrapper = await mountWizard();
-    select(wrapper, "Gegevensveld voor categorie (optioneel)").vm.$emit(
-      "update:modelValue",
-      null,
-    );
-    await button(wrapper, "Volgende").trigger("click");
-    expect(wrapper.text()).toContain("Kies de categorie voor alle objecten.");
-    wrapper
-      .findComponent({ name: "VCheckboxBtn" })
-      .vm.$emit("update:modelValue", false);
-    await flushPromises();
-    expect(wrapper.text()).toContain("Selecteer minstens één waarde.");
-    wrapper
-      .findComponent({ name: "VCheckboxBtn" })
-      .vm.$emit("update:modelValue", true);
-    select(wrapper, "Categorie voor Alle objecten").vm.$emit(
-      "update:modelValue",
-      1,
-    );
-    await flushPromises();
-    await button(wrapper, "Volgende").trigger("click");
-    await flushPromises();
+  describe("instellingen", () => {
+    it("kiest het KML-veld name als titel", async () => {
+      await toSettingsStep();
 
-    expect(wrapper.text()).toContain("1 mislukt");
-    expect(wrapper.text()).toContain("https://img.test/a.png HTTP 404");
-    expect(button(wrapper, "Importeren").attributes("disabled")).toBeDefined();
-    await button(wrapper, "Opnieuw proberen").trigger("click");
-    await flushPromises();
-    expect(downloadImage).toHaveBeenCalledTimes(2);
-    wrapper
-      .findAllComponents({ name: "VCheckbox" })
-      .find(
-        (c) =>
-          c.props("label") === "Importeren zonder de mislukte afbeeldingen",
-      )!
-      .vm.$emit("update:modelValue", true);
-    await flushPromises();
-    await button(wrapper, "Importeren").trigger("click");
-    await flushPromises();
-    expect(
-      importIssues.mock.calls[0]![0].geojson.features[0].properties.description,
-    ).toBe("Tekst");
-    expect(wrapper.text()).toContain("Server weigert");
-    await button(wrapper, "Vorige").trigger("click");
-    expect(wrapper.text()).toContain("Kies de categorie");
+      expect(select(TITLE_FIELD).props("modelValue")).toBe("name");
+    });
+
+    it("kiest het KML-veld folder als categorie", async () => {
+      await toSettingsStep();
+
+      expect(select(CATEGORY_FIELD).props("modelValue")).toBe("folder");
+    });
+
+    it("biedt de overige velden aan voor de beschrijving, met een voorbeeldwaarde", async () => {
+      await toSettingsStep();
+
+      expect(wrapper.text()).toContain("urgentie — Hoog");
+    });
+
+    it("biedt het titelveld niet aan voor de beschrijving", async () => {
+      await toSettingsStep();
+
+      expect(wrapper.text()).not.toContain("name — Brug");
+    });
+
+    it("haalt een veld uit de beschrijving zodra het de titel wordt", async () => {
+      await toSettingsStep();
+
+      await choose(TITLE_FIELD, "urgentie");
+
+      expect(wrapper.text()).not.toContain("urgentie —");
+    });
+
+    describe("Google My Maps zonder mappen", () => {
+      const point = (name: string, icoon: string, icon: string) => ({
+        type: "Feature",
+        properties: { name, icoon, icon },
+        geometry: { type: "Point", coordinates: [6, 52] },
+      });
+      const myMaps = {
+        type: "FeatureCollection",
+        features: [
+          point("A", "icon-1899-FF5252", "https://img.test/rood.png"),
+          point("B", "icon-ci-2", "https://img.test/eigen.png"),
+        ],
+      };
+
+      it("kiest het icoon als categorie", async () => {
+        await toSettingsStep(myMaps);
+
+        expect(select(CATEGORY_FIELD).props("modelValue")).toBe("icoon");
+      });
+
+      it("toont bij elke categoriewaarde het icoon", async () => {
+        await toSettingsStep(myMaps);
+        await next();
+
+        expect(
+          wrapper.findAll(".source-icon").map((img) => img.attributes("src")),
+        ).toEqual(["https://img.test/rood.png", "https://img.test/eigen.png"]);
+      });
+    });
   });
 
-  it("categorizes by icon when there are no folders, showing each icon", async () => {
-    const point = (name: string, icoon: string, icon: string) => ({
-      type: "Feature",
-      properties: { name, icoon, icon },
-      geometry: { type: "Point", coordinates: [6, 52] },
+  describe("categorieën en tags", () => {
+    it("biedt per waarde van het tagveld een tagkeuze aan", async () => {
+      await toCategoryStep();
+
+      const labels = wrapper
+        .findAllComponents({ name: "TagSelect" })
+        .map((tags) => tags.props("label"));
+      expect(labels.sort()).toEqual(["Tags voor (leeg)", "Tags voor Hoog"]);
     });
-    const wrapper = mount(ImportPage, {
-      global: { stubs: importStubs, components },
+
+    it("kiest geen categorie vanzelf en vraagt erom", async () => {
+      await toCategoryStep();
+
+      expect(wrapper.text()).toContain('Kies een categorie voor "Knelpunten".');
     });
-    wrappers.push(wrapper);
-    const file = new File(
-      [
-        JSON.stringify({
-          type: "FeatureCollection",
-          features: [
-            point("A", "icon-1899-FF5252", "https://img.test/rood.png"),
-            point("B", "icon-ci-2", "https://img.test/eigen.png"),
-          ],
-        }),
-      ],
-      "mymaps.geojson",
-    );
-    wrapper
-      .findComponent({ name: "VFileInput" })
-      .vm.$emit("update:modelValue", file);
-    await vi.waitFor(() => expect(wrapper.text()).toContain("2 objecten"));
-    await button(wrapper, "Volgende").trigger("click");
-    expect(
-      select(wrapper, "Gegevensveld voor categorie (optioneel)").props(
-        "modelValue",
-      ),
-    ).toBe("icoon");
-    await button(wrapper, "Volgende").trigger("click");
-    expect(
-      wrapper.findAll(".source-icon").map((img) => img.attributes("src")),
-    ).toEqual(["https://img.test/rood.png", "https://img.test/eigen.png"]);
+
+    it("gaat niet verder zolang niet elke waarde een categorie heeft", async () => {
+      await toCategoryStep();
+
+      expect(button("Volgende").attributes("disabled")).toBeDefined();
+    });
+
+    it("weigert een nieuwe categorie met de naam van een bestaande", async () => {
+      await toCategoryStep();
+      await chooseCategories();
+
+      await newCategoryNameInput().setValue("Routes");
+
+      expect(wrapper.text()).toContain('Categorie "Routes" bestaat al');
+    });
+
+    it("weigert een nieuwe categorie zonder naam", async () => {
+      await toCategoryStep();
+      await chooseCategories();
+
+      await newCategoryNameInput().setValue(" ");
+
+      expect(wrapper.text()).toContain("een naam");
+    });
+
+    it("toont de kleur uit het bestand", async () => {
+      await toCategoryStep();
+      await chooseCategories();
+
+      expect(wrapper.get(".source-color").attributes("title")).toBe(
+        "Kleur in het bestand: #ff0000",
+      );
+    });
+
+    it("geeft een nieuwe categorie de paletkleur die het dichtst bij de kleur uit het bestand ligt", async () => {
+      await toCategoryStep();
+      await chooseCategories();
+
+      expect(
+        wrapper.findComponent({ name: "VColorPicker" }).props("modelValue"),
+      ).toBe(PALETTE_RED);
+    });
+
+    describe("zonder categorieveld", () => {
+      beforeEach(async () => {
+        await toSettingsStep();
+        await choose(CATEGORY_FIELD, null);
+        await next();
+      });
+
+      it("vraagt één categorie voor alle objecten", () => {
+        expect(wrapper.text()).toContain(
+          "Kies de categorie voor alle objecten.",
+        );
+      });
+
+      it("vraagt om minstens één waarde als alles is uitgevinkt", async () => {
+        wrapper
+          .findComponent({ name: "VCheckboxBtn" })
+          .vm.$emit("update:modelValue", false);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain("Selecteer minstens één waarde.");
+      });
+    });
   });
 
-  it("shows file errors and invalid geometry before importing", async () => {
-    const wrapper = mount(ImportPage, {
-      global: { stubs: importStubs, components },
-    });
-    wrappers.push(wrapper);
-    const input = wrapper.findComponent({ name: "VFileInput" });
-    input.vm.$emit("update:modelValue", new File(["x"], "kaart.csv"));
-    await vi.waitFor(() =>
-      expect(wrapper.text()).toContain("Kies een .geojson-"),
-    );
-    input.vm.$emit("update:modelValue", []);
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("Kies een .geojson-");
+  describe("bevestigen", () => {
+    it("downloadt de afbeeldingen uit de beschrijvingen", async () => {
+      await toConfirmStep();
 
-    const invalid = structuredClone(geojson);
-    invalid.features[0]!.geometry = { type: "Point", coordinates: [999, 0] };
-    input.vm.$emit("update:modelValue", [
-      new File([JSON.stringify(invalid)], "x.json"),
-    ]);
-    await vi.waitFor(() => expect(wrapper.text()).toContain("2 objecten"));
-    await button(wrapper, "Volgende").trigger("click");
-    await button(wrapper, "Volgende").trigger("click");
-    select(wrapper, "Categorie voor Knelpunten").vm.$emit(
-      "update:modelValue",
-      1,
-    );
-    select(wrapper, "Categorie voor Routes").vm.$emit("update:modelValue", 1);
-    await flushPromises();
-    await button(wrapper, "Volgende").trigger("click");
-    expect(wrapper.text()).toContain("Object 1: coördinaten zijn geen WGS84");
-    expect(button(wrapper, "Importeren").attributes("disabled")).toBeDefined();
+      expect(downloadImage).toHaveBeenCalledWith(IMAGE_URL);
+    });
+
+    // Samenvatting: 2 objecten, Knelpunten wordt nieuw, 1 afbeelding.
+    it.each([
+      { summary: "2 onderwerpen" },
+      { summary: "1 nieuwe categorieën" },
+      { summary: "1 van 1 verwerkt" },
+    ])("vat samen: $summary", async ({ summary }) => {
+      await toConfirmStep();
+
+      expect(wrapper.text()).toContain(summary);
+    });
+
+    describe("met een ongeldige geometrie", () => {
+      beforeEach(async () => {
+        const invalid = structuredClone(geojson);
+        invalid.features[0]!.geometry = {
+          type: "Point",
+          coordinates: [999, 0],
+        };
+        await toSettingsStep(invalid);
+        await next();
+        await choose("Categorie voor Knelpunten", 1);
+        await choose("Categorie voor Routes", 1);
+        await next();
+      });
+
+      it("meldt welk object ongeldig is", () => {
+        expect(wrapper.text()).toContain(
+          "Object 1: coördinaten zijn geen WGS84",
+        );
+      });
+
+      it("importeert niet", () => {
+        expect(button("Importeren").attributes("disabled")).toBeDefined();
+      });
+    });
+
+    describe("als een afbeelding niet te downloaden is", () => {
+      beforeEach(async () => {
+        downloadImage.mockRejectedValue(new Error("HTTP 404"));
+        await toConfirmStepWithOneCategory();
+      });
+
+      it("meldt hoeveel afbeeldingen mislukt zijn", () => {
+        expect(wrapper.text()).toContain("1 mislukt");
+      });
+
+      it("toont de mislukte afbeelding met de fout", () => {
+        expect(wrapper.text()).toContain(`${IMAGE_URL} HTTP 404`);
+      });
+
+      it("importeert niet zonder een besluit over de mislukte afbeelding", () => {
+        expect(button("Importeren").attributes("disabled")).toBeDefined();
+      });
+
+      it("probeert de afbeelding opnieuw", async () => {
+        await button("Opnieuw proberen").trigger("click");
+        await flushPromises();
+
+        expect(downloadImage).toHaveBeenCalledTimes(2);
+      });
+
+      it("importeert desgewenst zonder de mislukte afbeelding", async () => {
+        wrapper
+          .findAllComponents({ name: "VCheckbox" })
+          .find(
+            (c) =>
+              c.props("label") === "Importeren zonder de mislukte afbeeldingen",
+          )!
+          .vm.$emit("update:modelValue", true);
+        await flushPromises();
+
+        await runImport();
+
+        expect(importRequest().geojson.features[0].properties.description).toBe(
+          "Tekst",
+        );
+      });
+    });
+  });
+
+  describe("importeren", () => {
+    beforeEach(async () => {
+      await toConfirmStep();
+      await runImport();
+    });
+
+    it("vervangt afbeeldingen in de beschrijving door de opgeslagen versie", () => {
+      expect(importRequest().geojson.features[0].properties.description).toBe(
+        `Tekst<img src="${IMAGE_REFERENCE}">`,
+      );
+    });
+
+    it("stuurt de gekozen instellingen mee", () => {
+      expect(importRequest().settings).toMatchObject({
+        title: "knelpunten",
+        titleField: "name",
+        categoryField: "folder",
+        htmlField: "description",
+        tagField: "urgentie",
+        fields: ["name", "description", "folder", "urgentie"],
+      });
+    });
+
+    it("stuurt de gekozen tags per waarde mee", () => {
+      expect(importRequest().tagMappings).toEqual({
+        Hoog: ["gevaarlijk", "Nieuw"],
+      });
+    });
+
+    it("stuurt de gekozen categorie per waarde mee", () => {
+      expect(importRequest().mappings).toEqual({
+        Knelpunten: { name: "Knelpunten", color: PALETTE_PURPLE },
+        Routes: { legend_id: 1 },
+      });
+    });
+
+    it("stuurt de bestandsnaam mee", () => {
+      expect(importRequest().fileName).toBe(FILE_NAME);
+    });
+
+    it("ververst daarna de categorieën", () => {
+      expect(refreshCategories).toHaveBeenCalled();
+    });
+
+    // Het verslag volgt uit importResult van de nep-server.
+    it.each([
+      { line: "2 onderwerpen geïmporteerd" },
+      { line: "1 nieuwe categorieën" },
+      { line: "1 nieuwe tags" },
+      { line: "1 onderwerpen met afbeelding, 1 zonder" },
+      { line: `de tag ${IMPORT_TAG}` },
+    ])("toont in het verslag: $line", ({ line }) => {
+      expect(wrapper.text()).toContain(line);
+    });
+
+    it("meldt geen overgeslagen afbeeldingen als alles gelukt is", () => {
+      expect(wrapper.text()).not.toContain("overgeslagen");
+    });
+
+    it("toont de geïmporteerde onderwerpen op de kaart via de importtag", async () => {
+      await button("Bekijk op de kaart").trigger("click");
+
+      expect(navigate).toHaveBeenCalledWith({
+        path: "/",
+        query: { tag: IMPORT_TAG },
+      });
+    });
+
+    it("begint een nieuwe import bij de bestandskeuze", async () => {
+      await button("Nieuwe import").trigger("click");
+
+      expect(wrapper.text()).toContain("Kies een GeoJSON-");
+    });
+  });
+
+  describe("als de server de import weigert", () => {
+    beforeEach(async () => {
+      importIssues.mockRejectedValueOnce({
+        data: { message: "Server weigert" },
+      });
+      await toConfirmStepWithOneCategory();
+      await runImport();
+    });
+
+    it("toont de foutmelding van de server", () => {
+      expect(wrapper.text()).toContain("Server weigert");
+    });
+
+    it("kan terug naar de categoriestap", async () => {
+      await button("Vorige").trigger("click");
+
+      expect(wrapper.text()).toContain("Kies de categorie");
+    });
   });
 });

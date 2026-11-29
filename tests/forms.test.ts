@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
+//
+// Formulieren voor inloggen, wachtwoorden en gebruikers: LoginForm,
+// PasswordInput, NewPassword en UserForm.
+//
+// Echt: de componenten. Nep: Vuetify (eenvoudige stubs uit helpers/ui; een
+// tekstveld is een <input>), useAuth().signIn, $fetch (de servercontrole van
+// de wachtwoordsterkte) en navigateTo. In UserForm zijn VSelect en
+// NewPassword ook gewone tekstvelden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import LoginForm from "../app/components/LoginForm.vue";
 import PasswordInput from "../app/components/PasswordInput.vue";
@@ -8,129 +16,282 @@ import NewPassword from "../app/components/NewPassword.vue";
 import UserForm from "../app/components/UserForm.vue";
 import { Field, Form, uiStubs } from "./helpers/ui";
 import { vueGlobals } from "./helpers/vue";
-const signIn = vi.fn(),
-  fetch = vi.fn();
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const USERNAME = "user@example.test";
+const PASSWORD = "pw";
+const LOGIN_ERROR = "Ongeldige gebruikersnaam of wachtwoord.";
+
+/** Antwoord van de sterktecontrole voor een zwak wachtwoord. */
+const weakPasswordCheck = {
+  score: 1,
+  isStrong: false,
+  feedback: { warning: "Too simple", suggestions: ["Use more words"] },
+};
+
+const existingUser = {
+  id: 1,
+  username: "existing",
+  name: "Name",
+  role: "admin",
+};
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+const signIn = vi.fn();
+const fetch = vi.fn();
+const navigate = vi.fn();
+
+let wrapper: VueWrapper;
+
+async function submit() {
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+}
+
+/** Het (eerste) tekstveld, met de props die de component eraan geeft. */
+function field() {
+  return wrapper.getComponent(Field);
+}
+
+/** Klikt op het oog-icoon in het wachtwoordveld. */
+async function clickEye() {
+  field().vm.$emit("click:append-inner");
+  await flushPromises();
+}
+
+/** De laatst gemelde wachtwoordsterkte. */
+function reportedStrength() {
+  return wrapper.emitted("strength-change")?.at(-1)?.[0];
+}
+
 beforeEach(() => {
   vueGlobals();
   vi.stubGlobal("useAuth", () => ({ signIn, data: ref({ role: "admin" }) }));
   vi.stubGlobal("$fetch", fetch);
-  vi.stubGlobal("navigateTo", vi.fn());
+  vi.stubGlobal("navigateTo", navigate);
   vi.spyOn(console, "error").mockImplementation(() => {});
   signIn.mockReset();
   fetch.mockReset();
+  navigate.mockReset();
 });
+
 afterEach(() => {
-  wrappers.splice(0).forEach((w) => w.unmount());
+  wrapper.unmount();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-describe("authentication and user forms", () => {
-  it("passes credentials to sign-in and shows an actionable error while releasing loading state", async () => {
-    const wrapper = mount(LoginForm, {
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("inlogformulier", () => {
+  beforeEach(async () => {
+    wrapper = mount(LoginForm, {
       global: {
-        mocks: {
-          navigateTo: (...args: unknown[]) =>
-            vi.mocked(globalThis.navigateTo)(...(args as [string])),
-        },
+        mocks: { navigateTo: navigate },
         stubs: { ...uiStubs, PasswordInput: Field },
       },
     });
-    wrappers.push(wrapper);
-    await wrapper.findAll("input")[0]!.setValue("user@example.test");
-    await wrapper.findAll("input")[1]!.setValue("pw");
-    signIn.mockRejectedValueOnce(new Error("denied"));
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
+    const [usernameInput, passwordInput] = wrapper.findAll("input");
+    await usernameInput!.setValue(USERNAME);
+    await passwordInput!.setValue(PASSWORD);
+  });
+
+  it("logt in met gebruikersnaam en wachtwoord en gaat daarna naar de startpagina", async () => {
+    await submit();
+
     expect(signIn).toHaveBeenCalledWith(
-      { username: "user@example.test", password: "pw" },
+      { username: USERNAME, password: PASSWORD },
       { callbackUrl: "/" },
     );
-    expect(wrapper.text()).toContain("Ongeldige gebruikersnaam of wachtwoord.");
-    expect(wrapper.getComponent(Field).props("disabled")).toBe(false);
-    signIn.mockResolvedValueOnce(undefined);
-    await wrapper.get("form").trigger("submit");
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("Ongeldige gebruikersnaam");
-    await wrapper.findAll("button").at(-1)!.trigger("click");
-    expect(globalThis.navigateTo).toHaveBeenCalledWith("/reset-password");
   });
-  it("toggles password visibility while preserving the model", async () => {
-    const wrapper = mount(PasswordInput, {
+
+  it("toont een foutmelding als inloggen mislukt", async () => {
+    signIn.mockRejectedValueOnce(new Error("denied"));
+
+    await submit();
+
+    expect(wrapper.text()).toContain(LOGIN_ERROR);
+  });
+
+  it("maakt de velden weer bruikbaar na een mislukte poging", async () => {
+    signIn.mockRejectedValueOnce(new Error("denied"));
+
+    await submit();
+
+    expect(field().props("disabled")).toBe(false);
+  });
+
+  it("wist de foutmelding bij een nieuwe poging", async () => {
+    signIn.mockRejectedValueOnce(new Error("denied"));
+    await submit();
+
+    await submit();
+
+    expect(wrapper.text()).not.toContain(LOGIN_ERROR);
+  });
+
+  it("gaat met 'Wachtwoord vergeten?' naar de herstelpagina", async () => {
+    await wrapper.findAll("button").at(-1)!.trigger("click");
+
+    expect(navigate).toHaveBeenCalledWith("/reset-password");
+  });
+});
+
+describe("wachtwoordveld", () => {
+  beforeEach(() => {
+    wrapper = mount(PasswordInput, {
       props: { modelValue: "secret" },
       global: { stubs: uiStubs },
     });
-    wrappers.push(wrapper);
-    const field = wrapper.getComponent(Field);
-    expect(field.props("type")).toBe("password");
-    field.vm.$emit("click:append-inner");
-    await flushPromises();
-    expect(field.props("type")).toBe("text");
+  });
+
+  it("verbergt het wachtwoord standaard", () => {
+    expect(field().props("type")).toBe("password");
+  });
+
+  it("toont het wachtwoord na een klik op het oog", async () => {
+    await clickEye();
+
+    expect(field().props("type")).toBe("text");
+  });
+
+  it("geeft een gewijzigd wachtwoord door aan het model", async () => {
     await wrapper.get("input").setValue("updated");
+
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["updated"]);
   });
-  it("checks strength, emits safe defaults for empty/failed checks and displays server feedback", async () => {
-    const wrapper = mount(NewPassword, {
+});
+
+describe("nieuw wachtwoord met sterktecontrole", () => {
+  beforeEach(() => {
+    wrapper = mount(NewPassword, {
       props: { modelValue: "" },
       global: { stubs: { ...uiStubs, VProgressLinear: true } },
     });
-    wrappers.push(wrapper);
-    const field = wrapper.getComponent(Field);
-    expect(field.props("rules")[0]("")).toBe("Wachtwoord is verplicht");
-    fetch.mockResolvedValueOnce({
-      score: 1,
-      isStrong: false,
-      feedback: { warning: "Too simple", suggestions: ["Use more words"] },
-    });
+  });
+
+  it("eist een wachtwoord", () => {
+    const [required] = field().props("rules");
+
+    expect(required("")).toBe("Wachtwoord is verplicht");
+  });
+
+  it("toont de waarschuwing van de server", async () => {
+    fetch.mockResolvedValueOnce(weakPasswordCheck);
+
     await wrapper.get("input").setValue("weak");
     await flushPromises();
+
     expect(wrapper.text()).toContain("Too simple");
-    expect(wrapper.text()).toContain("Use more words");
-    expect(wrapper.emitted("strength-change")?.at(-1)).toEqual([
-      { score: 1, isStrong: false },
-    ]);
-    field.vm.$emit("click:append-inner");
+  });
+
+  it("toont de suggesties van de server", async () => {
+    fetch.mockResolvedValueOnce(weakPasswordCheck);
+
+    await wrapper.get("input").setValue("weak");
     await flushPromises();
-    expect(field.props("type")).toBe("text");
+
+    expect(wrapper.text()).toContain("Use more words");
+  });
+
+  it("meldt de sterkte die de server teruggeeft", async () => {
+    fetch.mockResolvedValueOnce(weakPasswordCheck);
+
+    await wrapper.get("input").setValue("weak");
+    await flushPromises();
+
+    expect(reportedStrength()).toEqual({ score: 1, isStrong: false });
+  });
+
+  it("toont het wachtwoord na een klik op het oog", async () => {
+    await clickEye();
+
+    expect(field().props("type")).toBe("text");
+  });
+
+  it("toont een foutmelding als de controle mislukt", async () => {
     fetch.mockRejectedValueOnce(new Error("offline"));
+
     await wrapper.get("input").setValue("longer");
     await flushPromises();
+
     expect(wrapper.text()).toContain("Kan wachtwoordsterkte niet controleren");
+  });
+
+  it("meldt een zwak wachtwoord als de controle mislukt", async () => {
+    fetch.mockRejectedValueOnce(new Error("offline"));
+
+    await wrapper.get("input").setValue("longer");
+    await flushPromises();
+
+    expect(reportedStrength()).toEqual({ score: 0, isStrong: false });
+  });
+
+  it("meldt een zwak wachtwoord als het veld leeg wordt gemaakt", async () => {
+    fetch.mockResolvedValueOnce(weakPasswordCheck);
+    await wrapper.get("input").setValue("weak");
+    await flushPromises();
+
     await wrapper.get("input").setValue("");
     await flushPromises();
-    expect(wrapper.emitted("strength-change")?.at(-1)).toEqual([
-      { score: 0, isStrong: false },
-    ]);
+
+    expect(reportedStrength()).toEqual({ score: 0, isStrong: false });
   });
-  it("creates users with a password, omits it for edits and blocks invalid form submissions", async () => {
-    const wrapper = mount(UserForm, {
-      global: { stubs: { ...uiStubs, VSelect: Field, NewPassword: Field } },
+});
+
+describe("gebruikersformulier", () => {
+  const stubs = { ...uiStubs, VSelect: Field, NewPassword: Field };
+
+  describe("nieuwe gebruiker", () => {
+    beforeEach(async () => {
+      wrapper = mount(UserForm, { global: { stubs } });
+      // Velden: gebruikersnaam, naam, rol, wachtwoord.
+      const [username, , , password] = wrapper.findAll("input");
+      await username!.setValue("new");
+      await password!.setValue("secret");
     });
-    wrappers.push(wrapper);
-    const inputs = wrapper.findAll("input");
-    await inputs[0]!.setValue("new");
-    await inputs[3]!.setValue("secret");
-    await wrapper.get("form").trigger("submit");
-    expect(wrapper.emitted("submit")?.at(-1)).toEqual([
-      { username: "new", name: null, role: "user", password: "secret" },
-    ]);
-    wrapper.getComponent(Form).vm.$emit("update:modelValue", false);
-    await flushPromises();
-    await wrapper.get("form").trigger("submit");
-    expect(wrapper.emitted("submit")).toHaveLength(1);
-    await wrapper.findAll("button").at(-1)!.trigger("click");
-    expect(wrapper.emitted("cancel")).toHaveLength(1);
-    const edit = mount(UserForm, {
-      props: {
-        user: { id: 1, username: "existing", name: "Name", role: "admin" },
-      },
-      global: { stubs: { ...uiStubs, VSelect: Field, NewPassword: Field } },
+
+    it("verstuurt de gebruiker met wachtwoord en rol 'user'", async () => {
+      await submit();
+
+      expect(wrapper.emitted("submit")?.at(-1)).toEqual([
+        { username: "new", name: null, role: "user", password: "secret" },
+      ]);
     });
-    wrappers.push(edit);
-    await edit.get("form").trigger("submit");
-    expect(edit.emitted("submit")?.[0]).toEqual([
+
+    it("verstuurt niets zolang het formulier ongeldig is", async () => {
+      wrapper.getComponent(Form).vm.$emit("update:modelValue", false);
+      await flushPromises();
+
+      await submit();
+
+      expect(wrapper.emitted("submit")).toBeUndefined();
+    });
+
+    it("meldt annuleren", async () => {
+      await wrapper.findAll("button").at(-1)!.trigger("click");
+
+      expect(wrapper.emitted("cancel")).toHaveLength(1);
+    });
+  });
+
+  it("verstuurt bij bewerken de gegevens zonder wachtwoord", async () => {
+    wrapper = mount(UserForm, {
+      props: { user: existingUser },
+      global: { stubs },
+    });
+
+    await submit();
+
+    expect(wrapper.emitted("submit")?.[0]).toEqual([
       { username: "existing", name: "Name", role: "admin" },
     ]);
   });

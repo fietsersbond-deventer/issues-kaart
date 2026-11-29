@@ -1,66 +1,74 @@
+// Tests voor getContrastColor: de tekstkleur (wit of zwart) op een
+// achtergrondkleur. Wit heeft de voorkeur zolang het contrast met wit minstens
+// 3:1 is (WCAG-minimum voor grote tekst en grafische elementen).
 import { describe, it, expect } from "vitest";
 import { getContrastColor } from "../app/utils/getContrastColor";
 
-// Helper function to calculate WCAG relative luminance
-function getLuminance(hexColor: string): number {
-  const hex = hexColor.replace("#", "");
-  const r = parseInt(hex.substr(0, 2), 16);
-  const g = parseInt(hex.substr(2, 2), 16);
-  const b = parseInt(hex.substr(4, 2), 16);
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
 
+const WHITE = "#ffffff";
+const BLACK = "#000000";
+const WCAG_MIN_CONTRAST = 3;
+
+/** Relatieve luminantie volgens WCAG 2.x, voor een kleur als "#rrggbb". */
+function luminance(hexColor: string): number {
+  const hex = hexColor.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map((start) =>
+    parseInt(hex.slice(start, start + 2), 16),
+  );
   const toLinear = (channel: number) => {
     const sRGB = channel / 255;
     return sRGB <= 0.03928
       ? sRGB / 12.92
       : Math.pow((sRGB + 0.055) / 1.055, 2.4);
   };
-
-  const rLinear = toLinear(r);
-  const gLinear = toLinear(g);
-  const bLinear = toLinear(b);
-
-  return 0.2126 * rLinear + 0.7152 * gLinear + 0.0722 * bLinear;
+  return 0.2126 * toLinear(r!) + 0.7152 * toLinear(g!) + 0.0722 * toLinear(b!);
 }
 
-// Helper function to calculate contrast ratio between two colors
-function getContrastRatio(color1: string, color2: string): number {
-  const lum1 = getLuminance(color1);
-  const lum2 = getLuminance(color2);
-  const lighter = Math.max(lum1, lum2);
-  const darker = Math.min(lum1, lum2);
-  return (lighter + 0.05) / (darker + 0.05);
+/** Contrastverhouding tussen twee kleuren volgens WCAG (1 tot 21). */
+function contrastRatio(color1: string, color2: string): number {
+  const [lighter, darker] = [luminance(color1), luminance(color2)].sort(
+    (a, b) => b - a,
+  );
+  return (lighter! + 0.05) / (darker! + 0.05);
 }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
 
 describe("getContrastColor", () => {
-  it("should return white for dark colors", () => {
-    expect(getContrastColor("#000000")).toBe("#ffffff");
-    expect(getContrastColor("#1a1a1a")).toBe("#ffffff");
-    expect(getContrastColor("#333333")).toBe("#ffffff");
+  // Donkere kleuren en middentonen met minstens 3:1 contrast met wit.
+  it.each([
+    { color: "#000000" },
+    { color: "#1a1a1a" },
+    { color: "#333333" },
+    { color: "#1F921F" },
+    { color: "#2196F3" },
+    { color: "#808080" },
+  ])("kiest wit op $color", ({ color }) => {
+    expect(contrastRatio(color, WHITE)).toBeGreaterThanOrEqual(
+      WCAG_MIN_CONTRAST,
+    );
+    expect(getContrastColor(color)).toBe(WHITE);
   });
 
-  it("should return black for light colors", () => {
-    expect(getContrastColor("#ffffff")).toBe("#000000");
-    expect(getContrastColor("#f0f0f0")).toBe("#000000");
-    expect(getContrastColor("#dddddd")).toBe("#000000");
+  // Lichte kleuren en middentonen met minder dan 3:1 contrast met wit.
+  it.each([
+    { color: "#ffffff" },
+    { color: "#f0f0f0" },
+    { color: "#dddddd" },
+    { color: "#32CD32" },
+    { color: "#4CAF50" },
+    { color: "#FFC107" },
+  ])("kiest zwart op $color", ({ color }) => {
+    expect(contrastRatio(color, WHITE)).toBeLessThan(WCAG_MIN_CONTRAST);
+    expect(getContrastColor(color)).toBe(BLACK);
   });
 
-  it("should return white for mid-tones that meet 3:1 with white", () => {
-    expect(getContrastColor("#1F921F")).toBe("#ffffff");
-    expect(getContrastColor("#2196F3")).toBe("#ffffff");
-    expect(getContrastColor("#808080")).toBe("#ffffff");
-    expect(getContrastRatio("#1F921F", "#ffffff")).toBeGreaterThanOrEqual(3);
-  });
-
-  it("should return black when white contrast is below 3:1", () => {
-    expect(getContrastColor("#32CD32")).toBe("#000000");
-    expect(getContrastColor("#4CAF50")).toBe("#000000");
-    expect(getContrastColor("#FFC107")).toBe("#000000");
-    expect(getContrastRatio("#32CD32", "#ffffff")).toBeLessThan(3);
-  });
-
-  it("should handle colors with # prefix", () => {
-    expect(getContrastColor("#ffffff")).toBe("#000000");
-    // Color library requires # prefix
+  it("gooit een fout bij een kleur zonder #", () => {
     expect(() => getContrastColor("ffffff")).toThrow();
   });
 });

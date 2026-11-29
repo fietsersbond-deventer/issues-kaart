@@ -1,180 +1,432 @@
+// Inloggen, sessies, refresh tokens en wachtwoordherstel.
+//
+// Echt: de route-handlers, tokenUtils, verifyToken, bcrypt en een gemigreerde
+// in-memory database met een beheerder (wachtwoord STRONG_PASSWORD) en een
+// gewone gebruiker. Nep: de Nuxt/H3-laag (routeHarness uit helpers/server: de
+// test vult body en headers zelf in) en de mailer, die alleen de verzonden
+// mails opvangt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
 import type { DatabaseSync } from "node:sqlite";
-import { admin, migratedDatabase, routeHarness, seed } from "./helpers/server";
+import type { H3Event } from "h3";
+import {
+  admin,
+  member,
+  migratedDatabase,
+  routeHarness,
+  seed,
+} from "./helpers/server";
+
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
-let h: ReturnType<typeof routeHarness>;
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** Sterk genoeg voor de wachtwoordcontrole (zxcvbn-score van minstens 3). */
+const STRONG_PASSWORD = "sunrise!Giraffe!718!Harbour";
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+let harness: ReturnType<typeof routeHarness>;
 const sendMail = vi.fn().mockResolvedValue(undefined);
-const strong = "sunrise!Giraffe!718!Harbour";
+
 beforeEach(async () => {
   vi.stubEnv("NUXT_JWT_SECRET", "unit-test-secret-not-for-production");
   vi.spyOn(console, "error").mockImplementation(() => {});
-  h = routeHarness();
+  harness = routeHarness();
   db = await migratedDatabase();
   seed(db);
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = 1").run(
-    bcrypt.hashSync(strong, 4),
+  // Kostfactor 4: snel genoeg voor tests.
+  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+    bcrypt.hashSync(STRONG_PASSWORD, 4),
+    admin.id,
   );
   vi.stubGlobal("useNodeMailer", () => ({ sendMail }));
   sendMail.mockClear();
 });
+
 afterEach(() => {
   db.close();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
-async function login() {
-  const handler = (await import("../server/api/auth/login.post")).default;
-  h.input.body = { username: admin.username, password: strong };
-  return handler(h.event);
+
+/** De auth-routes, per pad onder server/api/auth. */
+const routes = {
+  "login.post": () => import("../server/api/auth/login.post"),
+  "refresh.post": () => import("../server/api/auth/refresh.post"),
+  "session.get": () => import("../server/api/auth/session.get"),
+  "check-password.post": () => import("../server/api/auth/check-password.post"),
+  "reset-password/request.post": () =>
+    import("../server/api/auth/reset-password/request.post"),
+  "reset-password/confirm.post": () =>
+    import("../server/api/auth/reset-password/confirm.post"),
+};
+type RoutePath = keyof typeof routes;
+type RouteHandler<P extends RoutePath> = Awaited<
+  ReturnType<(typeof routes)[P]>
+>["default"];
+
+async function handler<P extends RoutePath>(path: P) {
+  const route = (await routes[path]()).default;
+  return route as unknown as (
+    event: H3Event,
+  ) => Promise<Awaited<ReturnType<RouteHandler<P>>>>;
 }
-describe("authentication and password lifecycle", () => {
-  it("issues verifiable access/refresh tokens without returning the password hash", async () => {
+
+/** Roept een route aan met deze body. */
+async function post<P extends RoutePath>(
+  path: P,
+  body: Record<string, unknown>,
+) {
+  harness.input.body = body;
+  return (await handler(path))(harness.event);
+}
+
+async function login() {
+  return post("login.post", {
+    username: admin.username,
+    password: STRONG_PASSWORD,
+  });
+}
+
+/** Zet de echte verifyToken klaar voor routes die hem als Nuxt-auto-import gebruiken. */
+async function useRealVerifyToken() {
+  const { verifyToken } = await import("../server/utils/verifyToken");
+  vi.stubGlobal("verifyToken", verifyToken);
+  return verifyToken;
+}
+
+function setBearer(token: string) {
+  harness.input.headers.authorization = `Bearer ${token}`;
+}
+
+function storedRefreshTokens() {
+  return db.prepare("SELECT * FROM refresh_tokens").all();
+}
+
+function storedResetTokens() {
+  return db
+    .prepare("SELECT token FROM password_reset_tokens")
+    .all()
+    .map((row) => String(row.token));
+}
+
+function insertResetToken(token: string, expiresAt: string) {
+  db.prepare(
+    "INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (?, ?, ?)",
+  ).run(admin.id, token, expiresAt);
+}
+
+function adminPasswordMatches(password: string) {
+  const row = db
+    .prepare("SELECT password_hash FROM users WHERE id = ?")
+    .get(admin.id)!;
+  return bcrypt.compareSync(password, String(row.password_hash));
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("inloggen", () => {
+  it("geeft de gebruiker terug zonder wachtwoordhash", async () => {
     const result = await login();
-    const { verifyToken } = await import("../server/utils/verifyToken");
+
     expect(result.user).toEqual(admin);
     expect(result).not.toHaveProperty("password_hash");
+  });
+
+  it("geeft een geldig toegangstoken uit", async () => {
+    const result = await login();
+
+    const verifyToken = await useRealVerifyToken();
     expect(await verifyToken(result.token)).toMatchObject(admin);
-    const session = (await import("../server/api/auth/session.get")).default;
-    vi.stubGlobal("verifyToken", verifyToken);
-    h.input.headers.authorization = `Bearer ${result.token}`;
-    expect(await session(h.event)).toEqual(admin);
   });
-  it.each([
-    {},
-    { username: "absent", password: strong },
-    { username: admin.username, password: "wrong" },
-  ])("rejects missing or invalid credentials %j", async (body) => {
-    h.input.body = body;
-    const handler = (await import("../server/api/auth/login.post")).default;
-    await expect(handler(h.event)).rejects.toMatchObject({
-      statusCode: Object.keys(body).length ? 401 : 400,
+
+  it("weigert een verzoek zonder gebruikersnaam en wachtwoord met 400", async () => {
+    await expect(post("login.post", {})).rejects.toMatchObject({
+      statusCode: 400,
     });
-    expect(db.prepare("SELECT * FROM refresh_tokens").all()).toEqual([]);
   });
-  it("refreshes once and rejects replay and missing tokens", async () => {
-    const original = await login();
-    const refresh = (await import("../server/api/auth/refresh.post")).default;
-    h.input.body = {};
-    await expect(refresh(h.event)).rejects.toMatchObject({ statusCode: 400 });
-    h.input.body = { refreshToken: original.refreshToken };
-    const next = await refresh(h.event);
-    expect(next.user).toEqual(admin);
-    expect(next.refreshToken).not.toBe(original.refreshToken);
-    await expect(refresh(h.event)).rejects.toMatchObject({ statusCode: 401 });
-    h.input.body = { refreshToken: next.refreshToken };
-    const latest = await refresh(h.event);
-    expect(latest.user).toEqual(admin);
-    expect(latest.refreshToken).not.toBe(next.refreshToken);
-    await expect(refresh(h.event)).rejects.toMatchObject({ statusCode: 401 });
+
+  it.each([
+    {
+      credentials: "een onbekende gebruiker",
+      username: "absent",
+      password: STRONG_PASSWORD,
+    },
+    {
+      credentials: "een fout wachtwoord",
+      username: admin.username,
+      password: "wrong",
+    },
+  ])(
+    "weigert $credentials met 401 en geeft geen refresh token uit",
+    async ({ username, password }) => {
+      await expect(
+        post("login.post", { username, password }),
+      ).rejects.toMatchObject({ statusCode: 401 });
+
+      expect(storedRefreshTokens()).toEqual([]);
+    },
+  );
+});
+
+describe("sessie", () => {
+  it("geeft de gebruiker van een geldig toegangstoken terug", async () => {
+    const { token } = await login();
+    const session = await handler("session.get");
+    await useRealVerifyToken();
+
+    setBearer(token);
+
+    expect(await session(harness.event)).toEqual(admin);
   });
-  it("rejects missing/invalid sessions and distinguishes expired access tokens", async () => {
-    const session = (await import("../server/api/auth/session.get")).default;
-    const { verifyToken } = await import("../server/utils/verifyToken");
-    vi.stubGlobal("verifyToken", verifyToken);
-    await expect(session(h.event)).rejects.toMatchObject({ statusCode: 401 });
-    h.input.headers.authorization = "Bearer broken";
-    await expect(session(h.event)).rejects.toMatchObject({ statusCode: 401 });
+
+  it("weigert een verzoek zonder token met 401", async () => {
+    const session = await handler("session.get");
+    await useRealVerifyToken();
+
+    await expect(session(harness.event)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
+  it("weigert een ongeldig token met 401", async () => {
+    const session = await handler("session.get");
+    await useRealVerifyToken();
+
+    setBearer("broken");
+
+    await expect(session(harness.event)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
+  it("herkent een verlopen toegangstoken als TokenExpiredError", async () => {
+    const verifyToken = await useRealVerifyToken();
+    // Verlopen op 1 seconde na 1 januari 1970.
     const expired = await new SignJWT(admin)
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime(1)
       .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
+
     await expect(verifyToken(expired)).rejects.toMatchObject({
       name: "TokenExpiredError",
     });
   });
-  it("sets a user only for a verified bearer token in middleware", async () => {
-    const { verifyToken } = await import("../server/utils/verifyToken");
-    vi.stubGlobal("verifyToken", verifyToken);
+});
+
+describe("gebruiker in de request-context", () => {
+  async function runMiddleware() {
+    await useRealVerifyToken();
     const middleware = (await import("../server/middleware/user")).default;
-    await middleware(h.event);
-    expect(h.event.context.user).toBeNull();
-    h.input.headers.authorization = "Bearer bad";
-    await middleware(h.event);
-    expect(h.event.context.user).toBeNull();
-    const result = await login();
-    h.input.headers.authorization = `Bearer ${result.token}`;
-    await middleware(h.event);
-    expect(h.event.context.user).toMatchObject(admin);
+    await middleware(harness.event);
+    return harness.event.context.user;
+  }
+
+  it("is leeg zonder token", async () => {
+    expect(await runMiddleware()).toBeNull();
   });
-  it("checks password strength and rejects absent passwords", async () => {
-    const handler = (await import("../server/api/auth/check-password.post"))
-      .default;
-    await expect(handler(h.event)).rejects.toMatchObject({ statusCode: 400 });
-    h.input.body = { password: "password" };
-    expect(await handler(h.event)).toMatchObject({
-      isStrong: false,
-      minimumScore: 3,
+
+  it("is leeg bij een ongeldig token", async () => {
+    setBearer("bad");
+
+    expect(await runMiddleware()).toBeNull();
+  });
+
+  it("is de gebruiker van een geldig token", async () => {
+    const { token } = await login();
+    setBearer(token);
+
+    expect(await runMiddleware()).toMatchObject(admin);
+  });
+});
+
+describe("refresh token vernieuwen", () => {
+  it("weigert een verzoek zonder refresh token met 400", async () => {
+    await expect(post("refresh.post", {})).rejects.toMatchObject({
+      statusCode: 400,
     });
-    h.input.body = { password: strong };
-    expect(await handler(h.event)).toMatchObject({ isStrong: true });
   });
-  it("returns the same reset response for unknown accounts and replaces old tokens for known users", async () => {
-    const request = (
-      await import("../server/api/auth/reset-password/request.post")
-    ).default;
-    await expect(request(h.event)).rejects.toMatchObject({ statusCode: 400 });
-    h.input.body = { email: "unknown@example.test" };
-    expect(await request(h.event)).toEqual({ success: true });
+
+  it("geeft de gebruiker en een nieuw refresh token terug", async () => {
+    const { refreshToken } = await login();
+
+    const next = await post("refresh.post", { refreshToken });
+
+    expect(next.user).toEqual(admin);
+    expect(next.refreshToken).not.toBe(refreshToken);
+  });
+
+  it("weigert een refresh token dat al gebruikt is met 401", async () => {
+    const { refreshToken } = await login();
+    await post("refresh.post", { refreshToken });
+
+    await expect(post("refresh.post", { refreshToken })).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
+  it("kan het nieuwe refresh token weer gebruiken", async () => {
+    const { refreshToken } = await login();
+    const next = await post("refresh.post", { refreshToken });
+
+    const latest = await post("refresh.post", {
+      refreshToken: next.refreshToken,
+    });
+
+    expect(latest.user).toEqual(admin);
+    expect(latest.refreshToken).not.toBe(next.refreshToken);
+  });
+});
+
+describe("refresh tokens intrekken", () => {
+  it("trekt één token in en laat de andere van dezelfde gebruiker geldig", async () => {
+    const tokens = await import("../server/utils/tokenUtils");
+    const revoked = tokens.generateRefreshToken(admin.id);
+    const kept = tokens.generateRefreshToken(admin.id);
+
+    tokens.revokeRefreshToken(revoked);
+
+    expect(() => tokens.verifyRefreshToken(revoked)).toThrow();
+    expect(tokens.verifyRefreshToken(kept).id).toBe(admin.id);
+  });
+
+  it("trekt alle tokens van een gebruiker in, maar niet die van een ander", async () => {
+    const tokens = await import("../server/utils/tokenUtils");
+    const own = tokens.generateRefreshToken(admin.id);
+    const other = tokens.generateRefreshToken(member.id);
+
+    tokens.revokeAllUserRefreshTokens(admin.id);
+
+    expect(() => tokens.verifyRefreshToken(own)).toThrow();
+    expect(tokens.verifyRefreshToken(other).id).toBe(member.id);
+  });
+});
+
+describe("wachtwoordsterkte", () => {
+  it("weigert een verzoek zonder wachtwoord met 400", async () => {
+    await expect(post("check-password.post", {})).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("keurt een zwak wachtwoord af en noemt de minimale score", async () => {
+    expect(
+      await post("check-password.post", { password: "password" }),
+    ).toMatchObject({ isStrong: false, minimumScore: 3 });
+  });
+
+  it("keurt een sterk wachtwoord goed", async () => {
+    expect(
+      await post("check-password.post", { password: STRONG_PASSWORD }),
+    ).toMatchObject({ isStrong: true });
+  });
+});
+
+describe("wachtwoordherstel aanvragen", () => {
+  const REQUEST = "reset-password/request.post";
+
+  it("weigert een verzoek zonder e-mailadres met 400", async () => {
+    await expect(post(REQUEST, {})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("geeft voor een onbekend adres hetzelfde antwoord, maar verstuurt geen mail", async () => {
+    expect(await post(REQUEST, { email: "unknown@example.test" })).toEqual({
+      success: true,
+    });
+
     expect(sendMail).not.toHaveBeenCalled();
-    h.input.body = { email: admin.username };
-    expect(await request(h.event)).toEqual({ success: true });
-    const first = db.prepare("SELECT token FROM password_reset_tokens").get()!
-      .token;
-    await request(h.event);
-    const tokens = db.prepare("SELECT token FROM password_reset_tokens").all();
-    expect(tokens).toHaveLength(1);
-    expect(tokens[0]!.token).not.toBe(first);
+  });
+
+  it("mailt een bekende gebruiker een link met het hersteltoken", async () => {
+    expect(await post(REQUEST, { email: admin.username })).toEqual({
+      success: true,
+    });
+
+    const [token] = storedResetTokens();
     expect(sendMail).toHaveBeenLastCalledWith(
       expect.objectContaining({
         to: admin.username,
-        text: expect.stringContaining(String(tokens[0]!.token)),
+        text: expect.stringContaining(`/reset-password/${token}`),
       }),
     );
   });
-  it("changes a password once, removes its reset token and rejects weak/invalid input", async () => {
-    const confirm = (
-      await import("../server/api/auth/reset-password/confirm.post")
-    ).default;
-    await expect(confirm(h.event)).rejects.toMatchObject({ statusCode: 400 });
-    h.input.body = { token: "valid", password: "123" };
-    await expect(confirm(h.event)).rejects.toMatchObject({ statusCode: 400 });
-    db.prepare(
-      "INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (1, 'valid', ?)",
-    ).run(new Date(Date.now() + 86400000).toISOString());
-    h.input.body = { token: "valid", password: strong + "NEW" };
-    expect(await confirm(h.event)).toEqual({ success: true });
-    const row = db
-      .prepare("SELECT password_hash FROM users WHERE id = 1")
-      .get()!;
-    expect(bcrypt.compareSync(strong + "NEW", String(row.password_hash))).toBe(
-      true,
-    );
-    await expect(confirm(h.event)).rejects.toMatchObject({ statusCode: 400 });
+
+  it("vervangt een eerder hersteltoken door een nieuw", async () => {
+    await post(REQUEST, { email: admin.username });
+    const [first] = storedResetTokens();
+
+    await post(REQUEST, { email: admin.username });
+
+    const tokens = storedResetTokens();
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).not.toBe(first);
   });
-  it("rejects an ISO reset token that expired earlier today", async () => {
-    const confirm = (
-      await import("../server/api/auth/reset-password/confirm.post")
-    ).default;
+});
+
+describe("wachtwoordherstel bevestigen", () => {
+  const CONFIRM = "reset-password/confirm.post";
+  const NEW_PASSWORD = `${STRONG_PASSWORD}NEW`;
+  const tomorrow = () => new Date(Date.now() + ONE_DAY_MS).toISOString();
+
+  it("weigert een verzoek zonder token en wachtwoord met 400", async () => {
+    await expect(post(CONFIRM, {})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("weigert een zwak wachtwoord met 400", async () => {
+    insertResetToken("valid", tomorrow());
+
+    await expect(
+      post(CONFIRM, { token: "valid", password: "123" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(adminPasswordMatches(STRONG_PASSWORD)).toBe(true);
+  });
+
+  it("weigert een onbekend token met 400", async () => {
+    await expect(
+      post(CONFIRM, { token: "unknown", password: NEW_PASSWORD }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("stelt met een geldig token het nieuwe wachtwoord in", async () => {
+    insertResetToken("valid", tomorrow());
+
+    expect(
+      await post(CONFIRM, { token: "valid", password: NEW_PASSWORD }),
+    ).toEqual({ success: true });
+
+    expect(adminPasswordMatches(NEW_PASSWORD)).toBe(true);
+  });
+
+  it("verwijdert het token na gebruik, zodat het geen tweede keer werkt", async () => {
+    insertResetToken("valid", tomorrow());
+    await post(CONFIRM, { token: "valid", password: NEW_PASSWORD });
+
+    expect(storedResetTokens()).toEqual([]);
+    await expect(
+      post(CONFIRM, { token: "valid", password: NEW_PASSWORD }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("weigert een token dat vandaag om middernacht (UTC) verliep", async () => {
+    // ISO-datum zoals de server die opslaat; vergeleken via julianday().
     db.exec(
       "INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (1, 'expired', strftime('%Y-%m-%dT00:00:00.000Z', 'now'))",
     );
-    h.input.body = { token: "expired", password: strong };
-    await expect(confirm(h.event)).rejects.toMatchObject({ statusCode: 400 });
-  });
-  it("revokes one or all user refresh tokens without affecting another user's session", async () => {
-    const tokens = await import("../server/utils/tokenUtils");
-    const first = tokens.generateRefreshToken(1);
-    const second = tokens.generateRefreshToken(1);
-    const other = tokens.generateRefreshToken(2);
-    tokens.revokeRefreshToken(first);
-    expect(() => tokens.verifyRefreshToken(first)).toThrow();
-    expect(tokens.verifyRefreshToken(second).id).toBe(1);
-    tokens.revokeAllUserRefreshTokens(1);
-    expect(() => tokens.verifyRefreshToken(second)).toThrow();
-    expect(tokens.verifyRefreshToken(other).id).toBe(2);
+
+    await expect(
+      post(CONFIRM, { token: "expired", password: STRONG_PASSWORD }),
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 });

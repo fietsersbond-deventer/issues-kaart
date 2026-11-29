@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseSearchTerms } from "../app/utils/parseSearchTerms";
 
-describe("parseSearchTerms", () => {
-  it("keeps whitespace inside double quotes in a single term", () => {
+describe("parseSearchTerms: zoektekst opdelen in termen", () => {
+  it("houdt woorden tussen dubbele aanhalingstekens bij elkaar als één term", () => {
     expect(parseSearchTerms('fiets "zonder fietspad" route')).toEqual([
       "fiets",
       "zonder fietspad",
@@ -10,11 +10,11 @@ describe("parseSearchTerms", () => {
     ]);
   });
 
-  it("splits unquoted whitespace and ignores empty terms", () => {
+  it("splitst op spaties en negeert extra witruimte", () => {
     expect(parseSearchTerms("  fiets   route  ")).toEqual(["fiets", "route"]);
   });
 
-  it("treats an unmatched quote as a phrase through the end", () => {
+  it("neemt bij een niet-gesloten aanhalingsteken de rest van de tekst als één term", () => {
     expect(parseSearchTerms('fiets "zonder fietspad')).toEqual([
       "fiets",
       "zonder fietspad",

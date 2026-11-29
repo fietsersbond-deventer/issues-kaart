@@ -1,6 +1,24 @@
 // @vitest-environment jsdom
+//
+// Weergavecomponenten: iconen en chips (AppIcon, CategoryChip, Tag,
+// LegendIndicator), online gebruikers (UserAvatar, OnlineUsers),
+// MobileCollapsible, Intro, IssueDetails, ShareButton, ImageViewer,
+// TextEditorDialog, IssueComments, CommentEditor en StreetViewDialog.
+//
+// Echt: de componenten, getContrastColor, parseDbTimestamp en
+// useStreetViewEmbeds. Nep: Vuetify (eenvoudige stubs; VIcon toont zijn icoon
+// als `data-icon`, een Iconify-icoon als `data-iconify`, een tooltip zet zijn
+// tekst in `data-tooltip`), Quill, de snackbar (showError, showSuccess,
+// showPersistent zijn mocks), de filters, de API's en de browser-API's voor
+// delen en klembord. Standaard is de gebruiker ingelogd en het scherm geen
+// mobiel.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import {
+  enableAutoUnmount,
+  mount,
+  flushPromises,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { computed, defineComponent, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
@@ -23,6 +41,7 @@ import { getContrastColor } from "../app/utils/getContrastColor";
 import { parseDbTimestamp } from "../app/utils/parseDbTimestamp";
 import { useStreetViewEmbeds } from "../app/composables/useStreetViewEmbeds";
 import type { Issue } from "../shared/types/Issue";
+import type { Comment } from "../shared/types/Comment";
 
 vi.mock("@vueup/vue-quill", () => ({
   QuillEditor: { name: "QuillEditor", template: "<div />" },
@@ -32,33 +51,37 @@ vi.mock("quill-image-compress", () => ({
   imageCompressor: {},
 }));
 
+// ---------------------------------------------------------------------------
+// Nep-onderdelen
+// ---------------------------------------------------------------------------
+
 const Tooltip = defineComponent({
   props: ["text"],
   template:
     '<span :data-tooltip="text"><slot name="activator" :props="{}" /><slot /></span>',
 });
-const Icon = defineComponent({
-  props: ["name", "icon", "color", "size"],
-  template: '<i :data-icon="name || icon"><slot /></i>',
+const VIconStub = defineComponent({
+  props: ["icon", "color", "size"],
+  template: '<i :data-icon="icon"><slot /></i>',
+});
+const IconifyStub = defineComponent({
+  props: ["name", "color", "size"],
+  template: '<i :data-iconify="name" />',
 });
 const stubs = {
   ...uiStubs,
   VChip: Slot,
   VTooltip: Tooltip,
-  VIcon: Icon,
-  Icon,
+  VIcon: VIconStub,
+  Icon: IconifyStub,
   AppIcon,
   VAvatar: Slot,
 };
-const showError = vi.fn(),
-  showSuccess = vi.fn(),
-  showPersistent = vi.fn();
-const browserNavigator = window.navigator;
-const mobile = ref(false),
-  auth = ref("authenticated");
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
+
+// ---------------------------------------------------------------------------
+// Testdata en toestand
+// ---------------------------------------------------------------------------
+
 const legend = {
   id: 1,
   name: "Routes",
@@ -66,6 +89,20 @@ const legend = {
   color: "#123456",
   created_at: "2026-01-01",
 };
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+const showError = vi.fn();
+const showSuccess = vi.fn();
+const showPersistent = vi.fn();
+const browserNavigator = window.navigator;
+const mobile = ref(false);
+const auth = ref("authenticated");
+
+let wrapper: VueWrapper;
+enableAutoUnmount(afterEach);
 
 beforeEach(() => {
   showError.mockClear();
@@ -94,155 +131,400 @@ beforeEach(() => {
     showPersistent,
   }));
 });
+
 afterEach(() => {
   Reflect.deleteProperty(browserNavigator, "share");
   Reflect.deleteProperty(browserNavigator, "canShare");
-  wrappers.splice(0).forEach((w) => w.unmount());
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-function keep<
-  T extends {
-    unmount(): void;
-  },
->(wrapper: T): T {
-  wrappers.push(wrapper);
-  return wrapper;
-}
-it("renders legacy and Iconify icons and category/tag labels with their fallback icons", async () => {
-  const icon = keep(
-    mount(AppIcon, { props: { icon: "mdi-bike" }, global: { stubs } }),
-  );
-  expect(icon.get("i").attributes("data-icon")).toBe("mdi-bike");
-  await icon.setProps({ icon: "tabler:bike", color: "red" });
-  expect(icon.get("i").attributes("data-icon")).toBe("tabler:bike");
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
 
-  // Chips show and toggle their own filter state, without triggering a
-  // surrounding link or row.
-  const showingAll = ref(true);
+function button(text: string) {
+  return wrapper.findAll("button").find((b) => b.text().trim() === text)!;
+}
+
+function exists(selector: string) {
+  return wrapper.find(selector).exists();
+}
+
+/** Alle meldingen die via de snackbar getoond zijn, van welke soort ook. */
+function snackbarMessages() {
+  return [showError, showSuccess, showPersistent].flatMap((show) =>
+    show.mock.calls.map(([message]) => message),
+  );
+}
+
+/** De foutmeldingen die via de snackbar getoond zijn. */
+function errorMessages() {
+  return [showError, showPersistent].flatMap((show) =>
+    show.mock.calls.map(([message]) => message),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("AppIcon", () => {
+  it("toont een naam als mdi-bike als lettertype-icoon", () => {
+    wrapper = mount(AppIcon, {
+      props: { icon: "mdi-bike" },
+      global: { stubs },
+    });
+
+    expect(exists('i[data-icon="mdi-bike"]')).toBe(true);
+  });
+
+  it("toont een naam met voorvoegsel als Iconify-icoon", () => {
+    wrapper = mount(AppIcon, {
+      props: { icon: "tabler:bike", color: "red" },
+      global: { stubs },
+    });
+
+    expect(exists('i[data-iconify="tabler:bike"]')).toBe(true);
+  });
+});
+
+describe("categorie- en tagchips", () => {
+  // De chips staan in een link, zoals in de lijst met onderwerpen. De filters
+  // zijn nep: categorie 1 is zichtbaar, en een tag is gekozen als hij in
+  // selectedTags staat.
+  const showingAllCategories = ref(true);
   const selectedTags = ref<string[]>([]);
   const toggleCategoryVisibility = vi.fn();
   const toggleTag = vi.fn();
-  vi.stubGlobal("useCategoryFilters", () => ({
-    isShowingAllCategories: showingAll,
-    isCategoryVisible: (id: number) => id === 1,
-    toggleCategoryVisibility,
-  }));
-  vi.stubGlobal("useTagFilters", () => ({
-    hasTag: (tag: string) => selectedTags.value.includes(tag),
-    toggleTag,
-  }));
   const parentClick = vi.fn();
-  const Chips = defineComponent({
+  const bikeTag = {
+    tag: "bike",
+    label: null,
+    description: "Cycling",
+    icon: null,
+  };
+
+  const ChipsInLink = defineComponent({
     components: { CategoryChip, Tag },
     props: ["legend", "tag", "filterable"],
     setup: () => ({ parentClick }),
     template:
       '<a @click="parentClick"><CategoryChip :legend="legend" /><Tag :tag="tag" :filterable="filterable" /></a>',
   });
-  const chips = keep(
-    mount(Chips, {
-      props: {
-        legend,
-        tag: { tag: "bike", label: null, description: "Cycling", icon: null },
-      },
-      global: { stubs, mocks: { getContrastColor } },
-    }),
-  );
-  const chip = chips.findComponent(CategoryChip);
-  const tag = chips.findComponent(Tag);
-  expect(chip.text()).toContain("Routes");
-  expect(chip.text()).toContain("Safe routes");
-  expect(tag.text()).toContain("bike");
-  expect(tag.findComponent(AppIcon).props("icon")).toBe("mdi-tag-outline");
-  // no filter: nothing is active
-  expect(chips.find('[data-icon="mdi-check"]').exists()).toBe(false);
-  showingAll.value = false;
-  selectedTags.value = ["bike"];
-  await flushPromises();
-  expect(chip.find('[data-icon="mdi-check"]').exists()).toBe(true);
-  expect(chip.attributes("aria-pressed")).toBe("true");
-  expect(tag.find('[data-icon="mdi-check"]').exists()).toBe(true);
-  await chip.trigger("click");
-  await tag.trigger("click");
-  expect(toggleCategoryVisibility).toHaveBeenCalledWith(1);
-  expect(toggleTag).toHaveBeenCalledWith("bike");
-  expect(parentClick).not.toHaveBeenCalled();
-  // in a form a tag click means something else
-  await chips.setProps({ filterable: false });
-  await tag.trigger("click");
-  expect(toggleTag).toHaveBeenCalledTimes(1);
-  expect(tag.attributes("aria-pressed")).toBeUndefined();
-  expect(tag.find('[data-icon="mdi-check"]').exists()).toBe(false);
-  await chips.setProps({
-    tag: { tag: "bike", label: "Bicycle", description: null, icon: "mdi-bike" },
+
+  beforeEach(() => {
+    showingAllCategories.value = true;
+    selectedTags.value = [];
+    toggleCategoryVisibility.mockClear();
+    toggleTag.mockClear();
+    parentClick.mockClear();
+    vi.stubGlobal("useCategoryFilters", () => ({
+      isShowingAllCategories: showingAllCategories,
+      isCategoryVisible: (id: number) => id === 1,
+      toggleCategoryVisibility,
+    }));
+    vi.stubGlobal("useTagFilters", () => ({
+      hasTag: (tag: string) => selectedTags.value.includes(tag),
+      toggleTag,
+    }));
   });
-  expect(tag.text()).toBe("Bicycle");
-  expect(tag.findComponent(AppIcon).props("icon")).toBe("mdi-bike");
-  const indicator = keep(
-    mount(LegendIndicator, {
-      props: { legend, size: 20 },
+
+  function mountChips(props: { tag?: object; filterable?: boolean } = {}) {
+    wrapper = mount(ChipsInLink, {
+      props: { legend, tag: bikeTag, ...props },
       global: { stubs, mocks: { getContrastColor } },
-    }),
-  );
-  expect(indicator.find(".color-rectangle").exists()).toBe(true);
-  await indicator.setProps({ legend: { ...legend, icon: "mdi-bike" } });
-  expect(indicator.findComponent(AppIcon).exists()).toBe(true);
+    });
+  }
+
+  function categoryChip() {
+    return wrapper.findComponent(CategoryChip);
+  }
+  function tagChip() {
+    return wrapper.findComponent(Tag);
+  }
+
+  /** Filtert op categorie 1 en tag "bike". */
+  async function selectBoth() {
+    showingAllCategories.value = false;
+    selectedTags.value = ["bike"];
+    await flushPromises();
+  }
+
+  describe("categoriechip", () => {
+    it("toont de naam van de categorie", () => {
+      mountChips();
+
+      expect(categoryChip().text()).toContain("Routes");
+    });
+
+    it("toont de beschrijving als tooltip", () => {
+      mountChips();
+
+      expect(categoryChip().text()).toContain("Safe routes");
+    });
+
+    it("toont geen vinkje zolang alle categorieën zichtbaar zijn", () => {
+      mountChips();
+
+      expect(categoryChip().find('[data-icon="mdi-check"]').exists()).toBe(
+        false,
+      );
+    });
+
+    it("toont een vinkje als de categorie gekozen is", async () => {
+      mountChips();
+      await selectBoth();
+
+      expect(categoryChip().find('[data-icon="mdi-check"]').exists()).toBe(
+        true,
+      );
+    });
+
+    it("meldt aan hulpsoftware dat de categorie gekozen is", async () => {
+      mountChips();
+      await selectBoth();
+
+      expect(categoryChip().attributes("aria-pressed")).toBe("true");
+    });
+
+    it("zet de categorie aan of uit in het filter", async () => {
+      mountChips();
+
+      await categoryChip().trigger("click");
+
+      expect(toggleCategoryVisibility).toHaveBeenCalledWith(legend.id);
+    });
+
+    it("geeft de klik niet door aan de omringende link", async () => {
+      mountChips();
+
+      await categoryChip().trigger("click");
+
+      expect(parentClick).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("tagchip", () => {
+    it("toont de tag zelf als er geen label is", () => {
+      mountChips();
+
+      expect(tagChip().text()).toContain("bike");
+    });
+
+    it("toont het standaardicoon als de tag geen eigen icoon heeft", () => {
+      mountChips();
+
+      expect(tagChip().findComponent(AppIcon).props("icon")).toBe(
+        "mdi-tag-outline",
+      );
+    });
+
+    it("toont het label in plaats van de tag", () => {
+      mountChips({
+        tag: { ...bikeTag, label: "Bicycle", description: null },
+      });
+
+      expect(tagChip().text()).toBe("Bicycle");
+    });
+
+    it("toont het eigen icoon van de tag", () => {
+      mountChips({ tag: { ...bikeTag, icon: "mdi-bike" } });
+
+      expect(tagChip().findComponent(AppIcon).props("icon")).toBe("mdi-bike");
+    });
+
+    it("toont een vinkje als de tag gekozen is", async () => {
+      mountChips();
+      await selectBoth();
+
+      expect(tagChip().find('[data-icon="mdi-check"]').exists()).toBe(true);
+    });
+
+    it("zet de tag aan of uit in het filter", async () => {
+      mountChips();
+
+      await tagChip().trigger("click");
+
+      expect(toggleTag).toHaveBeenCalledWith("bike");
+    });
+
+    it("geeft de klik niet door aan de omringende link", async () => {
+      mountChips();
+
+      await tagChip().trigger("click");
+
+      expect(parentClick).not.toHaveBeenCalled();
+    });
+
+    // In een formulier betekent een klik op een tag iets anders.
+    describe("zonder filterfunctie", () => {
+      beforeEach(async () => {
+        mountChips({ filterable: false });
+        await selectBoth();
+      });
+
+      it("verandert het filter niet bij een klik", async () => {
+        await tagChip().trigger("click");
+
+        expect(toggleTag).not.toHaveBeenCalled();
+      });
+
+      it("doet zich niet voor als knop", () => {
+        expect(tagChip().attributes("aria-pressed")).toBeUndefined();
+      });
+
+      it("toont geen vinkje, ook niet als de tag gekozen is", () => {
+        expect(tagChip().find('[data-icon="mdi-check"]').exists()).toBe(false);
+      });
+    });
+  });
 });
 
-it("displays avatar initials, online duration and overflow names", async () => {
+describe("LegendIndicator", () => {
+  function mountIndicator(icon?: string) {
+    wrapper = mount(LegendIndicator, {
+      props: { legend: { ...legend, icon }, size: 20 },
+      global: { stubs, mocks: { getContrastColor } },
+    });
+  }
+
+  it("toont een gekleurde rechthoek voor een categorie zonder icoon", () => {
+    mountIndicator();
+
+    expect(exists(".color-rectangle")).toBe(true);
+  });
+
+  it("toont het icoon van een categorie met icoon", () => {
+    mountIndicator("mdi-bike");
+
+    expect(wrapper.findComponent(AppIcon).props("icon")).toBe("mdi-bike");
+  });
+});
+
+describe("online gebruikers", () => {
+  // Nep-store met zeven gebruikers die een dag geleden verbonden. De
+  // initialen zijn altijd "PP"; de naam is "Person <nummer>".
   const users = ref(
     Array.from({ length: 7 }, (_, i) => ({
       peerId: String(i),
       userId: i,
       username: `user${i}`,
       name: `Person ${i}`,
-      connectedAt: Date.now() - 86400000,
+      connectedAt: 0,
     })),
   );
-  const store = {
-    displayedOnlineUsers: users,
-    displayedUserCount: computed(() => users.value.length),
-    getUserDisplayName: (user: { name: string }) => user.name,
-    getUserInitials: () => "PP",
-    getUserAvatarColor: () => "#424242",
-  };
-  vi.stubGlobal("useOnlineUsers", () => store);
-  const avatar = keep(
-    mount(UserAvatar, { props: { user: users.value[0]! }, global: { stubs } }),
-  );
-  expect(avatar.text()).toBe("PP");
-  expect(avatar.findComponent(Tooltip).props("text")).toContain("1d geleden");
-  for (const [elapsed, label] of [
-    [3600000, "1u"],
-    [60000, "1m"],
-    [0, "zojuist"],
-  ] as const) {
-    await avatar.setProps({
-      user: { ...users.value[0]!, connectedAt: Date.now() - elapsed },
-      size: "20",
+
+  beforeEach(() => {
+    users.value = users.value.map((user) => ({
+      ...user,
+      connectedAt: Date.now() - DAY,
+    }));
+    vi.stubGlobal("useOnlineUsers", () => ({
+      displayedOnlineUsers: users,
+      displayedUserCount: computed(() => users.value.length),
+      getUserDisplayName: (user: { name: string }) => user.name,
+      getUserInitials: () => "PP",
+      getUserAvatarColor: () => "#424242",
+    }));
+  });
+
+  describe("avatar", () => {
+    function mountAvatar(props: Record<string, unknown> = {}) {
+      wrapper = mount(UserAvatar, {
+        props: { user: users.value[0]!, ...props },
+        global: { stubs },
+      });
+    }
+
+    function tooltip() {
+      return wrapper.findComponent(Tooltip).props("text");
+    }
+
+    it("toont de initialen", () => {
+      mountAvatar();
+
+      expect(wrapper.text()).toBe("PP");
     });
-    expect(avatar.findComponent(Tooltip).props("text")).toContain(label);
-  }
-  await avatar.setProps({ showTooltip: false });
-  expect(avatar.findComponent(Tooltip).props("text")).toBe("");
-  const online = keep(
-    mount(OnlineUsers, { global: { stubs: { ...stubs, UserAvatar: true } } }),
-  );
-  expect(online.text()).toContain("+3");
-  expect(online.findComponent(Tooltip).props("text")).toContain("Person 4");
-  await online.setProps({ maxAvatars: 2 });
-  expect(online.findComponent(Tooltip).props("text")).toContain("anderen");
-  users.value = users.value.slice(0, 1);
-  await flushPromises();
-  expect(online.findAllComponents({ name: "UserAvatar" })).toHaveLength(1);
+
+    // De tooltip noemt hoe lang de gebruiker al online is, in de grootste eenheid.
+    it.each([
+      { online: DAY, label: "1d geleden" },
+      { online: HOUR, label: "1u geleden" },
+      { online: MINUTE, label: "1m geleden" },
+      { online: 0, label: "zojuist" },
+    ])("zegt '$label' na $online ms online", ({ online, label }) => {
+      mountAvatar({
+        user: { ...users.value[0]!, connectedAt: Date.now() - online },
+      });
+
+      expect(tooltip()).toContain(label);
+    });
+
+    it("toont geen tooltip als dat is uitgezet", () => {
+      mountAvatar({ showTooltip: false });
+
+      expect(tooltip()).toBe("");
+    });
+
+    it("schaalt de tekst mee met een grootte die als tekst is opgegeven", () => {
+      mountAvatar({ size: "40" });
+
+      // 40% van de grootte, maar minstens 8px
+      expect(wrapper.get(".avatar-text").attributes("style")).toContain(
+        "font-size: 16px",
+      );
+    });
+  });
+
+  describe("lijst", () => {
+    function mountList(props: Record<string, unknown> = {}) {
+      wrapper = mount(OnlineUsers, {
+        props,
+        global: { stubs: { ...stubs, UserAvatar: true } },
+      });
+    }
+
+    function overflowTooltip() {
+      return wrapper.findComponent(Tooltip).props("text");
+    }
+
+    // Standaard hoogstens 5 plekken: 4 avatars en een teller voor de rest.
+    it("telt de gebruikers die niet passen", () => {
+      mountList();
+
+      expect(wrapper.text()).toContain("+3");
+    });
+
+    it("noemt de verborgen gebruikers in de tooltip", () => {
+      mountList();
+
+      expect(overflowTooltip()).toBe("Person 4, Person 5, Person 6");
+    });
+
+    it("noemt na drie verborgen gebruikers alleen het aantal anderen", () => {
+      mountList({ maxAvatars: 2 });
+
+      expect(overflowTooltip()).toBe(
+        "Person 1, Person 2, Person 3 en 3 anderen",
+      );
+    });
+
+    it("toont een avatar per gebruiker als ze allemaal passen", async () => {
+      mountList();
+
+      users.value = users.value.slice(0, 1);
+      await flushPromises();
+
+      expect(wrapper.findAllComponents({ name: "UserAvatar" })).toHaveLength(1);
+    });
+  });
 });
 
-it("switches mobile content to desktop and closes the mobile panel", async () => {
-  mobile.value = true;
-  const wrapper = keep(
-    mount(MobileCollapsible, {
+describe("MobileCollapsible", () => {
+  beforeEach(() => {
+    mobile.value = true;
+    wrapper = mount(MobileCollapsible, {
       props: { title: "Legend", modelValue: true },
       slots: { default: "Content" },
       global: {
@@ -253,518 +535,709 @@ it("switches mobile content to desktop and closes the mobile panel", async () =>
           VExpansionPanelText: Slot,
         },
       },
-    }),
-  );
-  expect(wrapper.text()).toContain("Legend");
-  mobile.value = false;
-  await flushPromises();
-  expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
-  expect(wrapper.text()).toBe("Content");
+    });
+  });
+
+  async function switchToDesktop() {
+    mobile.value = false;
+    await flushPromises();
+  }
+
+  it("toont op mobiel de titel van het paneel", () => {
+    expect(wrapper.text()).toContain("Legend");
+  });
+
+  it("klapt het paneel dicht bij overschakelen naar desktop", async () => {
+    await switchToDesktop();
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+  });
+
+  it("toont op desktop alleen de inhoud", async () => {
+    await switchToDesktop();
+
+    expect(wrapper.text()).toBe("Content");
+  });
 });
 
-it("opens the intro editor only for authenticated users and renders configured rich text", async () => {
-  vi.stubGlobal("useTitle", vi.fn());
-  vi.stubGlobal("useTexts", () => ({
-    getText: () => ({
-      key: "intro.content",
-      text: "<h1>Welcome</h1>",
-      text_type: "rich",
-    }),
-  }));
-  const wrapper = keep(
-    mount(Intro, {
+describe("Intro", () => {
+  const EDIT_BUTTON = 'button[aria-label="Introductie bewerken"]';
+
+  beforeEach(() => {
+    vi.stubGlobal("useTitle", vi.fn());
+    vi.stubGlobal("useTexts", () => ({
+      getText: () => ({
+        key: "intro.content",
+        text: "<h1>Welcome</h1>",
+        text_type: "rich",
+      }),
+    }));
+    wrapper = mount(Intro, {
       global: {
         stubs: { ...stubs, TextEditorDialog: Field },
         directives: { tooltip: () => {} },
       },
-    }),
-  );
-  expect(wrapper.get("h1").text()).toBe("Welcome");
-  await wrapper.get("button").trigger("click");
-  expect(wrapper.getComponent(Field).props("modelValue")).toBe(true);
-  auth.value = "unauthenticated";
-  await flushPromises();
-  expect(
-    wrapper.find('button[aria-label="Introductie bewerken"]').exists(),
-  ).toBe(false);
-  expect(wrapper.get("h1").text()).toBe("Welcome");
-});
-
-it("routes relative description links locally and preserves external/hash links", async () => {
-  const navigate = vi.fn();
-  vi.stubGlobal("navigateTo", navigate);
-  vi.stubGlobal("useTagsApi", () => ({
-    getTag: (tag: string) => ({ tag, label: tag }),
-  }));
-  vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
-  const issue = {
-    ...legend,
-    title: "Crossing",
-    description:
-      '<a href="/kaart/2?cat=1#detail"><span>Local</span></a><a href="https://example.test">External</a><a href="#same">Hash</a>',
-    tags: ["bike"],
-    legend,
-  } as unknown as Issue;
-  const wrapper = keep(
-    mount(IssueDetails, {
-      props: { issue },
-      global: {
-        stubs: {
-          ...stubs,
-          ImageViewer: Slot,
-          CategoryChip: true,
-          Tag: defineComponent({
-            template: '<button class="tag">Tag</button>',
-          }),
-        },
-      },
-    }),
-  );
-  await wrapper.get("a span").trigger("click");
-  expect(navigate).toHaveBeenCalledWith("/kaart/2?cat=1#detail");
-  wrapper
-    .findAll("a")[1]!
-    .element.addEventListener("click", (event) => event.preventDefault(), {
-      once: true,
     });
-  await wrapper.findAll("a")[1]!.trigger("click");
-  await wrapper.findAll("a")[2]!.trigger("click");
-  expect(navigate).toHaveBeenCalledTimes(1);
-  expect(wrapper.find("button.tag").exists()).toBe(true);
-  await wrapper.setProps({
-    issue: { ...issue, description: "<p>Updated</p>" },
   });
-  expect(wrapper.text()).toContain("Updated");
+
+  it("toont de introductietekst als opgemaakte tekst", () => {
+    expect(wrapper.get("h1").text()).toBe("Welcome");
+  });
+
+  it("opent de editor met de bewerkknop", async () => {
+    await wrapper.get(EDIT_BUTTON).trigger("click");
+
+    expect(wrapper.getComponent(Field).props("modelValue")).toBe(true);
+  });
+
+  it("toont bezoekers geen bewerkknop", async () => {
+    auth.value = "unauthenticated";
+    await flushPromises();
+
+    expect(exists(EDIT_BUTTON)).toBe(false);
+  });
 });
 
-it("renders issue details while the category is unavailable and shows it when loaded", async () => {
-  vi.stubGlobal("useTagFilters", () => ({ toggleTag: vi.fn() }));
-  vi.stubGlobal("useTagsApi", () => ({ getTag: vi.fn() }));
-  vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
-  const issue = {
+describe("IssueDetails", () => {
+  const navigate = vi.fn();
+  const baseIssue = {
     title: "Crossing",
     description: "<p>Details</p>",
     tags: [],
   } as unknown as Issue;
-  const wrapper = keep(
-    mount(IssueDetails, {
-      props: { issue },
+
+  beforeEach(() => {
+    navigate.mockReset();
+    vi.stubGlobal("navigateTo", navigate);
+    vi.stubGlobal("useTagsApi", () => ({
+      getTag: (tag: string) => ({ tag, label: tag }),
+    }));
+    vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
+  });
+
+  function mountDetails(issue: Partial<Issue>, extraStubs = {}) {
+    wrapper = mount(IssueDetails, {
+      props: { issue: { ...baseIssue, ...issue } as Issue },
       global: {
         mocks: { getContrastColor },
-        stubs: { ...stubs, ImageViewer: Slot, CategoryChip },
+        stubs: { ...stubs, ImageViewer: Slot, CategoryChip, ...extraStubs },
       },
-    }),
-  );
-  expect(wrapper.get("h1").text()).toBe("Crossing");
-  expect(wrapper.text()).toContain("Details");
-  expect(wrapper.find("time").exists()).toBe(false);
-  expect(wrapper.findComponent(CategoryChip).exists()).toBe(false);
-  await wrapper.setProps({ issue: { ...issue, legend } });
-  expect(wrapper.findComponent(CategoryChip).text()).toContain("Routes");
+    });
+  }
 
-  // Below the title: the date of the last change, in Dutch and Dutch time
-  // (UTC 23:30 is already the next day).
-  await wrapper.setProps({
-    issue: { ...issue, updated_at: "2026-11-26 23:30:00" },
+  it("toont de titel", () => {
+    mountDetails({});
+
+    expect(wrapper.get("h1").text()).toBe("Crossing");
   });
-  expect(wrapper.get("time").text()).toBe("27 november 2026");
-  expect(wrapper.get("time").attributes("datetime")).toBe(
-    "2026-11-26T23:30:00.000Z",
-  );
-  // no leading zero for the day
-  await wrapper.setProps({
-    issue: { ...issue, updated_at: "2026-03-01 10:00:00" },
+
+  it("toont de beschrijving", () => {
+    mountDetails({});
+
+    expect(wrapper.text()).toContain("Details");
   });
-  expect(wrapper.get("time").text()).toBe("1 maart 2026");
+
+  it("toont een nieuwe beschrijving als het onderwerp verandert", async () => {
+    mountDetails({});
+
+    await wrapper.setProps({
+      issue: { ...baseIssue, description: "<p>Updated</p>" },
+    });
+
+    expect(wrapper.text()).toContain("Updated");
+  });
+
+  it("toont de tags", () => {
+    mountDetails(
+      { tags: ["bike"] },
+      { Tag: { template: '<button class="tag">Tag</button>' } },
+    );
+
+    expect(exists("button.tag")).toBe(true);
+  });
+
+  describe("categorie", () => {
+    it("toont nog geen categorie zolang die niet geladen is", () => {
+      mountDetails({});
+
+      expect(wrapper.findComponent(CategoryChip).exists()).toBe(false);
+    });
+
+    it("toont de categorie zodra die geladen is", async () => {
+      mountDetails({});
+
+      await wrapper.setProps({ issue: { ...baseIssue, legend } });
+
+      expect(wrapper.findComponent(CategoryChip).text()).toContain("Routes");
+    });
+  });
+
+  describe("datum van de laatste wijziging", () => {
+    it("toont geen datum als die onbekend is", () => {
+      mountDetails({});
+
+      expect(exists("time")).toBe(false);
+    });
+
+    // In het Nederlands, zonder voorloopnul, en in Nederlandse tijd: 23:30 UTC
+    // in november is in Nederland al de volgende dag.
+    it.each([
+      { updatedAt: "2026-11-26 23:30:00", text: "27 november 2026" },
+      { updatedAt: "2026-03-01 10:00:00", text: "1 maart 2026" },
+    ])("toont $updatedAt (UTC) als '$text'", ({ updatedAt, text }) => {
+      mountDetails({ updated_at: updatedAt });
+
+      expect(wrapper.get("time").text()).toBe(text);
+    });
+
+    it("geeft het tijdstip in UTC mee als machineleesbare datum", () => {
+      mountDetails({ updated_at: "2026-11-26 23:30:00" });
+
+      expect(wrapper.get("time").attributes("datetime")).toBe(
+        "2026-11-26T23:30:00.000Z",
+      );
+    });
+  });
+
+  describe("links in de beschrijving", () => {
+    beforeEach(() => {
+      mountDetails({
+        description:
+          '<a href="/kaart/2?cat=1#detail"><span>Local</span></a>' +
+          '<a href="https://example.test">External</a>' +
+          '<a href="#same">Hash</a>',
+      });
+    });
+
+    /** Klikt op een link zonder dat jsdom echt navigeert. */
+    async function clickLink(text: string) {
+      const link = wrapper.findAll("a").find((a) => a.text() === text)!;
+      link.element.addEventListener(
+        "click",
+        (event) => event.preventDefault(),
+        {
+          once: true,
+        },
+      );
+      await link.trigger("click");
+    }
+
+    it("opent een relatieve link binnen de app, met query en anker", async () => {
+      await wrapper.get("a span").trigger("click");
+
+      expect(navigate).toHaveBeenCalledWith("/kaart/2?cat=1#detail");
+    });
+
+    it("laat een externe link aan de browser over", async () => {
+      await clickLink("External");
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("laat een link naar een anker op de pagina aan de browser over", async () => {
+      await clickLink("Hash");
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("opmerkingen", () => {
+    const IssueCommentsStub = defineComponent({
+      props: ["issueId"],
+      template:
+        '<div class="issue-comments-stub">Comments for {{ issueId }}</div>',
+    });
+
+    beforeEach(() => {
+      mountDetails({ id: 42 } as Partial<Issue>, {
+        CategoryChip: true,
+        IssueComments: IssueCommentsStub,
+      });
+    });
+
+    it("toont ingelogde gebruikers de opmerkingen bij dit onderwerp", () => {
+      expect(wrapper.get(".issue-comments-stub").text()).toBe(
+        "Comments for 42",
+      );
+    });
+
+    it("toont bezoekers geen opmerkingen", async () => {
+      auth.value = "unauthenticated";
+      await flushPromises();
+
+      expect(exists(".issue-comments-stub")).toBe(false);
+    });
+  });
 });
 
-it("shares the current URL and title through the native share dialog", async () => {
-  const share = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(browserNavigator, "share", {
-    configurable: true,
-    value: share,
+describe("ShareButton", () => {
+  // ShareButton gebruikt useShare uit VueUse. Die leest window.navigator zoals
+  // die was bij het laden van de module; stubNativeShare zet daar share op.
+  // De component zelf leest canShare en clipboard van het globale navigator-
+  // object; stubClipboard vervangt dat object.
+
+  function stubNativeShare(share: (data: unknown) => Promise<unknown>) {
+    Object.defineProperty(browserNavigator, "share", {
+      configurable: true,
+      value: share,
+    });
+    Object.defineProperty(browserNavigator, "canShare", {
+      configurable: true,
+      value: () => true,
+    });
+  }
+
+  /** Zonder writeText heeft de browser geen klembord. */
+  function stubClipboard(writeText?: (text: string) => Promise<void>) {
+    vi.stubGlobal("navigator", {
+      canShare: () => true,
+      ...(writeText ? { clipboard: { writeText } } : {}),
+    });
+  }
+
+  async function mountButton(props: { title?: string; url?: string } = {}) {
+    wrapper = mount(ShareButton, { props, global: { stubs } });
+    await flushPromises();
+  }
+
+  async function clickShare() {
+    await wrapper.get("button").trigger("click");
+    await flushPromises();
+  }
+
+  it("heeft een toegankelijk label", async () => {
+    await mountButton();
+
+    expect(wrapper.get("button").attributes("aria-label")).toBe(
+      "Deel dit onderwerp",
+    );
   });
-  Object.defineProperty(browserNavigator, "canShare", {
-    configurable: true,
-    value: vi.fn().mockReturnValue(true),
+
+  describe("met het deelvenster van de browser", () => {
+    const share = vi.fn();
+
+    beforeEach(() => {
+      share.mockReset().mockResolvedValue(undefined);
+      stubNativeShare(share);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("deelt de titel en de huidige URL", async () => {
+      await mountButton({ title: "Crossing" });
+
+      await clickShare();
+
+      expect(share).toHaveBeenCalledWith({
+        title: "Crossing",
+        url: window.location.href,
+      });
+    });
+
+    it("toont na delen geen melding", async () => {
+      await mountButton();
+
+      await clickShare();
+
+      expect(snackbarMessages()).toEqual([]);
+    });
+
+    it("toont geen melding als de gebruiker het delen annuleert", async () => {
+      share.mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"));
+      await mountButton();
+
+      await clickShare();
+
+      expect(errorMessages()).toEqual([]);
+    });
+
+    it("meldt een andere fout blijvend als er ook geen klembord is", async () => {
+      share.mockRejectedValueOnce(new Error("Denied"));
+      await mountButton();
+
+      await clickShare();
+
+      expect(showPersistent).toHaveBeenCalledWith(
+        "Delen mislukt: Error: Denied. URL kopiëren is niet beschikbaar.",
+        "error",
+      );
+    });
+
+    it("schrijft een mislukte deelactie naar de console", async () => {
+      const failure = new Error("Denied");
+      share.mockRejectedValueOnce(failure);
+      await mountButton();
+
+      await clickShare();
+
+      expect(console.warn).toHaveBeenCalledWith(
+        "Native sharing failed:",
+        failure,
+      );
+    });
+
+    // Firefox voor Android weigert soms elke volgende deelactie:
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=2063832
+    describe("als een volgende deelactie mislukt", () => {
+      const failure = new DOMException(
+        "Share already active",
+        "InvalidStateError",
+      );
+      const writeText = vi.fn();
+
+      beforeEach(async () => {
+        share
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(failure)
+          .mockRejectedValueOnce(failure)
+          .mockResolvedValueOnce(undefined);
+        writeText.mockReset().mockResolvedValue(undefined);
+        stubClipboard(writeText);
+        await mountButton({
+          title: "First",
+          url: "https://example.test/first",
+        });
+        await clickShare();
+        await shareNext("Second");
+      });
+
+      /** Deelt een volgend onderwerp met deze titel. */
+      async function shareNext(title: string) {
+        await wrapper.setProps({
+          title,
+          url: `https://example.test/${title.toLowerCase()}`,
+        });
+        await clickShare();
+      }
+
+      it("probeert eerst te delen met de nieuwe titel en URL", () => {
+        expect(share).toHaveBeenNthCalledWith(2, {
+          title: "Second",
+          url: "https://example.test/second",
+        });
+      });
+
+      it("kopieert daarna de nieuwe URL", () => {
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(
+          "https://example.test/second",
+        );
+      });
+
+      it("meldt dat de URL gekopieerd is", () => {
+        expect(showSuccess).toHaveBeenCalledExactlyOnceWith("URL gekopieerd!");
+      });
+
+      it("meldt geen fout", () => {
+        expect(errorMessages()).toEqual([]);
+      });
+
+      it("probeert bij het volgende onderwerp opnieuw eerst te delen", async () => {
+        await shareNext("Third");
+
+        expect(share).toHaveBeenCalledTimes(3);
+      });
+
+      it("kopieert niet als delen weer lukt", async () => {
+        await shareNext("Third"); // mislukt, wordt gekopieerd
+        await clickShare(); // lukt
+
+        expect(writeText).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe("als delen en kopiëren allebei mislukken", () => {
+      const writeText = vi.fn();
+
+      beforeEach(async () => {
+        share.mockRejectedValue(
+          new DOMException("Share already active", "InvalidStateError"),
+        );
+        writeText.mockReset().mockRejectedValue(new Error("Denied"));
+        stubClipboard(writeText);
+        await mountButton();
+        await clickShare();
+      });
+
+      it("probeert de huidige URL te kopiëren", () => {
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.href);
+      });
+
+      it("meldt beide fouten blijvend", () => {
+        expect(showPersistent).toHaveBeenCalledWith(
+          "Delen mislukt: InvalidStateError: Share already active. URL kon ook niet worden gekopieerd.",
+          "error",
+        );
+      });
+
+      it("meldt geen succes", () => {
+        expect(showSuccess).not.toHaveBeenCalled();
+      });
+    });
   });
-  const wrapper = keep(
-    mount(ShareButton, { props: { title: "Crossing" }, global: { stubs } }),
-  );
-  await flushPromises();
-  expect(wrapper.get("button").attributes("aria-label")).toBe(
-    "Deel dit onderwerp",
-  );
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(share).toHaveBeenCalledWith({
-    title: "Crossing",
-    url: window.location.href,
+
+  describe("zonder deelvenster", () => {
+    const URL = "https://example.test/onderwerp";
+
+    it("kopieert de URL naar het klembord", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      stubClipboard(writeText);
+      await mountButton({ url: URL });
+
+      await clickShare();
+
+      expect(writeText).toHaveBeenCalledWith(URL);
+    });
+
+    it("meldt dat de URL gekopieerd is", async () => {
+      stubClipboard(vi.fn().mockResolvedValue(undefined));
+      await mountButton({ url: URL });
+
+      await clickShare();
+
+      expect(showSuccess).toHaveBeenCalledWith("URL gekopieerd!");
+    });
+
+    it("meldt dat de browser geen klembord heeft", async () => {
+      stubClipboard();
+      await mountButton();
+
+      await clickShare();
+
+      expect(showError).toHaveBeenCalledWith(
+        "Browser ondersteunt geen clipboard, kan URL niet kopiëren.",
+      );
+    });
+
+    it("meldt dat kopiëren mislukt is", async () => {
+      stubClipboard(vi.fn().mockRejectedValue(new Error("Denied")));
+      await mountButton();
+
+      await clickShare();
+
+      expect(showError).toHaveBeenCalledWith("URL kon niet worden gekopieerd.");
+    });
   });
-  expect(showError).not.toHaveBeenCalled();
-  expect(showSuccess).not.toHaveBeenCalled();
 });
-it("copies the URL when native sharing is unavailable", async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const wrapper = keep(
-    mount(ShareButton, {
-      props: { url: "https://example.test/onderwerp" },
-      global: { stubs },
-    }),
-  );
-  await flushPromises();
-  expect(wrapper.get("button").attributes("aria-label")).toBe(
-    "Deel dit onderwerp",
-  );
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(writeText).toHaveBeenCalledWith("https://example.test/onderwerp");
-  expect(showSuccess).toHaveBeenCalledWith("URL gekopieerd!");
-});
-it("ignores cancelled shares and reports other sharing errors", async () => {
-  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const share = vi
-    .fn()
-    .mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"))
-    .mockRejectedValueOnce(new Error("Denied"));
-  Object.defineProperty(browserNavigator, "share", {
-    configurable: true,
-    value: share,
-  });
-  Object.defineProperty(browserNavigator, "canShare", {
-    configurable: true,
-    value: vi.fn().mockReturnValue(true),
-  });
-  const wrapper = keep(mount(ShareButton, { global: { stubs } }));
-  await flushPromises();
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(showError).not.toHaveBeenCalled();
-  expect(showPersistent).not.toHaveBeenCalled();
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(showPersistent).toHaveBeenCalledWith(
-    "Delen mislukt: Error: Denied. URL kopiëren is niet beschikbaar.",
-    "error",
-  );
-  expect(warning).toHaveBeenCalledWith(
-    "Native sharing failed:",
-    expect.any(Error),
-  );
-});
-it("copies the new issue URL when a subsequent native share fails and allows sharing again", async () => {
-  // Firefox for Android can reject every subsequent share: https://bugzilla.mozilla.org/show_bug.cgi?id=2063832
-  const failure = new DOMException("Share already active", "InvalidStateError");
-  const share = vi
-    .fn()
-    .mockResolvedValueOnce(undefined)
-    .mockRejectedValueOnce(failure)
-    .mockRejectedValueOnce(failure)
-    .mockResolvedValueOnce(undefined);
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-  Object.defineProperty(browserNavigator, "share", {
-    configurable: true,
-    value: share,
-  });
-  Object.defineProperty(browserNavigator, "canShare", {
-    configurable: true,
-    value: vi.fn().mockReturnValue(true),
-  });
-  vi.stubGlobal("navigator", {
-    canShare: () => true,
-    clipboard: { writeText },
-  });
-  const wrapper = keep(
-    mount(ShareButton, {
-      props: { title: "First", url: "https://example.test/first" },
-      global: { stubs },
-    }),
-  );
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  await wrapper.setProps({
-    title: "Second",
-    url: "https://example.test/second",
-  });
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(share).toHaveBeenNthCalledWith(2, {
-    title: "Second",
-    url: "https://example.test/second",
-  });
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(
-    "https://example.test/second",
-  );
-  expect(showSuccess).toHaveBeenCalledExactlyOnceWith("URL gekopieerd!");
-  expect(showPersistent).not.toHaveBeenCalled();
-  expect(showError).not.toHaveBeenCalled();
-  expect(warning).toHaveBeenCalledWith("Native sharing failed:", failure);
-  await wrapper.setProps({
-    title: "Third",
-    url: "https://example.test/third",
-  });
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(share).toHaveBeenCalledTimes(3);
-  expect(writeText).toHaveBeenNthCalledWith(2, "https://example.test/third");
-  expect(showSuccess).toHaveBeenCalledTimes(2);
-  expect(showPersistent).not.toHaveBeenCalled();
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(share).toHaveBeenCalledTimes(4);
-  expect(writeText).toHaveBeenCalledTimes(2);
-});
-it("reports when copying also fails after a native sharing error", async () => {
-  const failure = new DOMException("Share already active", "InvalidStateError");
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  Object.defineProperty(browserNavigator, "share", {
-    configurable: true,
-    value: vi.fn().mockRejectedValue(failure),
-  });
-  Object.defineProperty(browserNavigator, "canShare", {
-    configurable: true,
-    value: () => true,
-  });
-  const writeText = vi.fn().mockRejectedValue(new Error("Denied"));
-  vi.stubGlobal("navigator", {
-    canShare: () => true,
-    clipboard: { writeText },
-  });
-  const wrapper = keep(mount(ShareButton, { global: { stubs } }));
-  await flushPromises();
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.href);
-  expect(showSuccess).not.toHaveBeenCalled();
-  expect(showPersistent).toHaveBeenCalledWith(
-    "Delen mislukt: InvalidStateError: Share already active. URL kon ook niet worden gekopieerd.",
-    "error",
-  );
-});
-it("reports unavailable and rejected clipboard access", async () => {
-  vi.stubGlobal("navigator", {});
-  const wrapper = keep(mount(ShareButton, { global: { stubs } }));
-  await flushPromises();
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(showError).toHaveBeenCalledWith(
-    "Browser ondersteunt geen clipboard, kan URL niet kopiëren.",
-  );
-  vi.stubGlobal("navigator", {
-    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("Denied")) },
-  });
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(showError).toHaveBeenCalledWith("URL kon niet worden gekopieerd.");
-});
-it("saves text entries, keeps failed edits open and cancels without saving", async () => {
-  const updateText = vi
-    .fn()
-    .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValue(undefined);
-  vi.stubGlobal("useTexts", () => ({ updateText }));
-  const wrapper = keep(
-    mount(TextEditor, {
+
+describe("TextEditorDialog", () => {
+  const updateText = vi.fn();
+
+  beforeEach(async () => {
+    updateText.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal("useTexts", () => ({ updateText }));
+    wrapper = mount(TextEditor, {
       props: {
         modelValue: true,
         entry: { key: "header", text: "Old", text_type: "plain" },
       },
       global: { stubs: { ...stubs, VTextarea: Field } },
-    }),
-  );
-  await wrapper.get("input").setValue("New");
-  await wrapper.findAll("button")[1]!.trigger("click");
-  await flushPromises();
-  expect(wrapper.text()).toContain("De tekst kon niet worden opgeslagen");
-  expect(wrapper.emitted("saved")).toBeUndefined();
-  await wrapper.findAll("button")[1]!.trigger("click");
-  await flushPromises();
-  expect(updateText).toHaveBeenLastCalledWith("header", "New");
-  expect(wrapper.emitted("saved")).toHaveLength(1);
-  await wrapper.findAll("button")[0]!.trigger("click");
-  expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
-});
-
-it("opens desktop image previews and prevents mobile lightboxes", async () => {
-  vi.stubGlobal(
-    "Image",
-    class {
-      width = 1000;
-      height = 2000;
-      onload?: () => void;
-      set src(_url: string) {
-        this.onload?.();
-      }
-    },
-  );
-  const wrapper = keep(
-    mount(ImageViewer, {
-      slots: {
-        default: '<img src="https://example.test/photo.png"><p>Text</p>',
-      },
-      global: { stubs },
-    }),
-  );
-  await wrapper.get("img").trigger("click");
-  expect(wrapper.findAll("img")).toHaveLength(2);
-  expect(wrapper.get(".dialog-image").attributes("src")).toContain("photo.png");
-  mobile.value = true;
-  const second = keep(
-    mount(ImageViewer, {
-      slots: { default: '<img src="https://example.test/photo.png">' },
-      global: { stubs },
-    }),
-  );
-  await second.get("img").trigger("click");
-  expect(second.findAll("img")).toHaveLength(1);
-});
-
-it("browses the images of the viewer with arrow keys and buttons", async () => {
-  const wrapper = keep(
-    mount(ImageViewer, {
-      props: { selector: "img:not(.skip)" },
-      slots: {
-        default:
-          '<img src="https://example.test/a.png"><img class="skip" src="https://example.test/x.png"><img><img src="https://example.test/b.png"><img src="https://example.test/c.png">',
-      },
-      global: { stubs },
-      attachTo: document.body,
-    }),
-  );
-  const dialogSrc = () => wrapper.get(".dialog-image").attributes("src");
-  // an image without src does not open the viewer
-  await wrapper.findAll("img")[2]!.trigger("click");
-  expect(wrapper.find(".dialog-image").exists()).toBe(false);
-  await wrapper.findAll("img")[3]!.trigger("click");
-  expect(dialogSrc()).toContain("b.png");
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-  await flushPromises();
-  expect(dialogSrc()).toContain("c.png");
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-  await flushPromises();
-  expect(dialogSrc()).toContain("a.png");
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
-  await flushPromises();
-  expect(dialogSrc()).toContain("c.png");
-  await wrapper.get('[aria-label="Vorige foto"]').trigger("click");
-  expect(dialogSrc()).toContain("b.png");
-  await wrapper.get('[aria-label="Volgende foto"]').trigger("click");
-  expect(dialogSrc()).toContain("c.png");
-  // clicking the enlarged image itself does not reset the selection
-  await wrapper.get(".dialog-image").trigger("click");
-  expect(dialogSrc()).toContain("c.png");
-});
-
-it("renders comments only for authenticated users on IssueDetails and excludes them when logged out", async () => {
-  vi.stubGlobal("useTagFilters", () => ({ toggleTag: vi.fn() }));
-  vi.stubGlobal("useTagsApi", () => ({ getTag: vi.fn() }));
-  vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
-  const IssueCommentsStub = defineComponent({
-    props: ["issueId"],
-    template:
-      '<div class="issue-comments-stub">Comments for {{ issueId }}</div>',
+    });
+    await wrapper.get("input").setValue("New");
   });
-  const issue = {
-    id: 42,
-    title: "Issue with comments",
-    description: "<p>Details</p>",
-    tags: [],
-  } as unknown as Issue;
 
-  auth.value = "authenticated";
-  const wrapper = keep(
-    mount(IssueDetails, {
-      props: { issue },
-      global: {
-        stubs: {
-          ...stubs,
-          ImageViewer: Slot,
-          CategoryChip: true,
-          IssueComments: IssueCommentsStub,
-        },
-      },
-    }),
-  );
-  expect(wrapper.find(".issue-comments-stub").exists()).toBe(true);
-  expect(wrapper.find(".issue-comments-stub").text()).toBe("Comments for 42");
+  async function save() {
+    await button("Opslaan").trigger("click");
+    await flushPromises();
+  }
 
-  auth.value = "unauthenticated";
-  await flushPromises();
-  expect(wrapper.find(".issue-comments-stub").exists()).toBe(false);
+  it("slaat de gewijzigde tekst op onder de sleutel", async () => {
+    await save();
+
+    expect(updateText).toHaveBeenCalledWith("header", "New");
+  });
+
+  it("meldt dat de tekst is opgeslagen", async () => {
+    await save();
+
+    expect(wrapper.emitted("saved")).toHaveLength(1);
+  });
+
+  it("toont een foutmelding als opslaan mislukt", async () => {
+    updateText.mockRejectedValueOnce(new Error("offline"));
+
+    await save();
+
+    expect(wrapper.text()).toContain("De tekst kon niet worden opgeslagen");
+  });
+
+  it("meldt na een mislukte poging niets als opgeslagen", async () => {
+    updateText.mockRejectedValueOnce(new Error("offline"));
+
+    await save();
+
+    expect(wrapper.emitted("saved")).toBeUndefined();
+  });
+
+  it("sluit met Annuleren", async () => {
+    await button("Annuleren").trigger("click");
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+  });
 });
 
-it("manages issue comments lifecycle, permissions, edits, deletions and live WebSocket updates", async () => {
-  const list = vi.fn().mockResolvedValue([
-    {
-      id: 1,
-      issue_id: 10,
+describe("ImageViewer", () => {
+  /** De src van de vergrote foto in de lightbox. */
+  function enlargedSrc() {
+    return wrapper.get(".dialog-image").attributes("src");
+  }
+
+  describe("een foto openen", () => {
+    beforeEach(() => {
+      // Nep-Image die meteen geladen is, zodat de dialoogbreedte berekend wordt.
+      vi.stubGlobal(
+        "Image",
+        class {
+          width = 1000;
+          height = 2000;
+          onload?: () => void;
+          set src(_url: string) {
+            this.onload?.();
+          }
+        },
+      );
+    });
+
+    function mountViewer() {
+      wrapper = mount(ImageViewer, {
+        slots: {
+          default: '<img src="https://example.test/photo.png"><p>Text</p>',
+        },
+        global: { stubs },
+      });
+    }
+
+    it("toont de aangeklikte foto vergroot", async () => {
+      mountViewer();
+
+      await wrapper.get("img").trigger("click");
+
+      expect(enlargedSrc()).toContain("photo.png");
+    });
+
+    it("opent op mobiel geen vergroting", async () => {
+      mobile.value = true;
+      mountViewer();
+
+      await wrapper.get("img").trigger("click");
+
+      expect(exists(".dialog-image")).toBe(false);
+    });
+  });
+
+  describe("bladeren", () => {
+    // Vijf afbeeldingen, waarvan er drie in de lightbox komen: a, b en c.
+    // De tweede valt buiten de selector en de derde heeft geen src.
+    beforeEach(() => {
+      wrapper = mount(ImageViewer, {
+        props: { selector: "img:not(.skip)" },
+        slots: {
+          default:
+            '<img src="https://example.test/a.png">' +
+            '<img class="skip" src="https://example.test/x.png">' +
+            "<img>" +
+            '<img src="https://example.test/b.png">' +
+            '<img src="https://example.test/c.png">',
+        },
+        global: { stubs },
+        attachTo: document.body,
+      });
+    });
+
+    async function openImage(index: number) {
+      await wrapper.findAll("img")[index]!.trigger("click");
+    }
+
+    async function pressKey(key: "ArrowLeft" | "ArrowRight") {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      await flushPromises();
+    }
+
+    it("opent niet bij een afbeelding zonder src", async () => {
+      await openImage(2);
+
+      expect(exists(".dialog-image")).toBe(false);
+    });
+
+    it("toont met pijl-rechts de volgende foto", async () => {
+      await openImage(3); // b
+
+      await pressKey("ArrowRight");
+
+      expect(enlargedSrc()).toContain("c.png");
+    });
+
+    it("begint na de laatste foto weer bij de eerste", async () => {
+      await openImage(4); // c
+
+      await pressKey("ArrowRight");
+
+      expect(enlargedSrc()).toContain("a.png");
+    });
+
+    it("toont met pijl-links vanaf de eerste foto de laatste", async () => {
+      await openImage(0); // a
+
+      await pressKey("ArrowLeft");
+
+      expect(enlargedSrc()).toContain("c.png");
+    });
+
+    it("toont met de knop Vorige foto de vorige foto", async () => {
+      await openImage(3); // b
+
+      await wrapper.get('[aria-label="Vorige foto"]').trigger("click");
+
+      expect(enlargedSrc()).toContain("a.png");
+    });
+
+    it("toont met de knop Volgende foto de volgende foto", async () => {
+      await openImage(3); // b
+
+      await wrapper.get('[aria-label="Volgende foto"]').trigger("click");
+
+      expect(enlargedSrc()).toContain("c.png");
+    });
+
+    it("houdt de foto vast bij een klik op de vergroting zelf", async () => {
+      await openImage(4); // c
+
+      await wrapper.get(".dialog-image").trigger("click");
+
+      expect(enlargedSrc()).toContain("c.png");
+    });
+  });
+});
+
+describe("IssueComments", () => {
+  // Nep: de opmerkingen-API (list/create/update/remove), de ingelogde
+  // gebruiker, de realtime-verbinding (de test stuurt zelf berichten met
+  // sendRealtime) en confirm(). CommentEditor is een invoerveld met de
+  // knoppen submit en cancel.
+  const ISSUE_ID = 10;
+  const alice = { id: 1, name: "Alice", role: "user" };
+  const admin = { id: 1, name: "Admin", role: "admin" };
+
+  function comment(fields: Partial<Comment> & { id: number }): Comment {
+    return {
+      issue_id: ISSUE_ID,
       author_id: 1,
       author_name: "Alice",
-      body: "<p>First comment</p>",
+      body: `<p>Comment ${fields.id}</p>`,
       created_at: "2026-01-01T10:00:00Z",
       updated_at: null,
       deleted_at: null,
       is_deleted: false,
-    },
-    {
-      id: 2,
-      issue_id: 10,
-      author_id: 2,
-      author_name: "Bob",
-      body: "[deleted comment]",
-      created_at: "2026-01-01T11:00:00Z",
-      updated_at: null,
-      deleted_at: "2026-01-01T12:00:00Z",
-      is_deleted: true,
-    },
-  ]);
-  const create = vi.fn().mockResolvedValue({
-    id: 3,
-    issue_id: 10,
-    author_id: 1,
-    author_name: "Alice",
-    body: "<p>Brand new</p>",
-    created_at: "2026-01-01T13:00:00Z",
-    updated_at: null,
-    deleted_at: null,
-    is_deleted: false,
-  });
-  const update = vi.fn().mockResolvedValue({
-    id: 1,
-    issue_id: 10,
-    author_id: 1,
-    author_name: "Alice",
-    body: "<p>Updated text</p>",
-    created_at: "2026-01-01T10:00:00Z",
-    updated_at: "2026-01-01T14:00:00Z",
-    deleted_at: null,
-    is_deleted: false,
-  });
-  const remove = vi
-    .fn()
-    .mockResolvedValue({ id: 1, deleted: true, soft: true });
+      ...fields,
+    };
+  }
 
-  vi.stubGlobal("useCommentsApi", () => ({ list, create, update, remove }));
-  vi.stubGlobal("useAuth", () => ({
-    status: ref("authenticated"),
-    data: ref({ id: 1, name: "Alice", role: "user" }),
-    token: ref("Bearer token"),
-  }));
-  vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
-  vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
-  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
-
-  let wsSubscriber: ((msg: unknown) => void) | null = null;
-  vi.stubGlobal("useRealtime", () => ({
-    subscribe: (cb: (msg: unknown) => void) => {
-      wsSubscriber = cb;
-      return () => {
-        wsSubscriber = null;
-      };
-    },
-  }));
+  const commentsApi = {
+    list: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+  };
+  const confirmDelete = vi.fn();
+  let realtimeSubscriber: ((message: unknown) => void) | null;
 
   const CommentEditorStub = defineComponent({
     name: "CommentEditor",
@@ -774,9 +1247,38 @@ it("manages issue comments lifecycle, permissions, edits, deletions and live Web
       '<div class="comment-editor-stub"><input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /><button class="submit-btn" @click="$emit(\'submit\', modelValue)">{{ submitText }}</button><button class="cancel-btn" @click="$emit(\'cancel\')">Cancel</button></div>',
   });
 
-  const wrapper = keep(
-    mount(IssueComments, {
-      props: { issueId: 10 },
+  beforeEach(() => {
+    Object.values(commentsApi).forEach((mock) => mock.mockReset());
+    commentsApi.list.mockResolvedValue([]);
+    confirmDelete.mockReset().mockReturnValue(true);
+    realtimeSubscriber = null;
+    vi.stubGlobal("useCommentsApi", () => commentsApi);
+    vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
+    vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
+    vi.stubGlobal("confirm", confirmDelete);
+    vi.stubGlobal("useRealtime", () => ({
+      subscribe: (callback: (message: unknown) => void) => {
+        realtimeSubscriber = callback;
+        return () => {
+          realtimeSubscriber = null;
+        };
+      },
+    }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  async function mountComments(
+    comments: Comment[],
+    user: typeof alice = alice,
+  ) {
+    commentsApi.list.mockResolvedValueOnce(comments);
+    vi.stubGlobal("useAuth", () => ({
+      status: ref("authenticated"),
+      data: ref(user),
+      token: ref("Bearer token"),
+    }));
+    wrapper = mount(IssueComments, {
+      props: { issueId: ISSUE_ID },
       global: {
         stubs: {
           ...stubs,
@@ -784,353 +1286,461 @@ it("manages issue comments lifecycle, permissions, edits, deletions and live Web
           CommentEditor: CommentEditorStub,
         },
       },
-    }),
-  );
+    });
+    await flushPromises();
+  }
 
-  await flushPromises();
-  expect(list).toHaveBeenCalledWith(10);
-  expect(wrapper.text()).toContain("Alice");
-  expect(wrapper.text()).toContain("First comment");
-  expect(wrapper.text()).toContain("[deleted comment]");
+  async function sendRealtime(type: string, payload: object) {
+    realtimeSubscriber!({ type, payload });
+    await flushPromises();
+  }
 
-  // Edit own comment
-  const editBtn = wrapper.find('button[aria-label="Opmerking bewerken"]');
-  expect(editBtn.exists()).toBe(true);
-  await editBtn.trigger("click");
-  expect(wrapper.find(".comment-editor-stub").exists()).toBe(true);
-  await wrapper
-    .find(".comment-editor-stub input")
-    .setValue("<p>Updated text</p>");
-  await wrapper.find(".comment-editor-stub .submit-btn").trigger("click");
-  await flushPromises();
-  expect(update).toHaveBeenCalledWith(1, "<p>Updated text</p>");
-  expect(showSuccess).toHaveBeenCalledWith("Opmerking gewijzigd");
+  /** Typt in een editor en verstuurt. */
+  async function submitEditor(editor: VueWrapper, body: string) {
+    editor.vm.$emit("update:modelValue", body);
+    editor.vm.$emit("submit", body);
+    await flushPromises();
+  }
 
-  // Delete comment
-  const deleteBtn = wrapper.find('button[aria-label="Opmerking verwijderen"]');
-  await deleteBtn.trigger("click");
-  await flushPromises();
-  expect(remove).toHaveBeenCalledWith(1);
-  expect(showSuccess).toHaveBeenCalledWith("Opmerking verwijderd");
+  /** De editor voor een nieuwe opmerking, onderaan. */
+  function newCommentEditor() {
+    return wrapper.findAllComponents(CommentEditorStub).at(-1)! as VueWrapper;
+  }
 
-  // Create new comment
-  const newEditor = wrapper.findAllComponents(CommentEditorStub).at(-1)!;
-  newEditor.vm.$emit("update:modelValue", "<p>Brand new</p>");
-  newEditor.vm.$emit("submit", "<p>Brand new</p>");
-  await flushPromises();
-  expect(create).toHaveBeenCalledWith(10, "<p>Brand new</p>");
-  expect(showSuccess).toHaveBeenCalledWith("Opmerking geplaatst");
+  function cardText(index: number) {
+    return wrapper.findAll(".comment-card")[index]!.text();
+  }
 
-  // WebSocket message handling
-  expect(wsSubscriber).toBeTruthy();
-  wsSubscriber!({
-    type: "comment-created",
-    payload: {
+  const EDIT = 'button[aria-label="Opmerking bewerken"]';
+  const DELETE = 'button[aria-label="Opmerking verwijderen"]';
+
+  describe("tonen", () => {
+    it("laadt de opmerkingen van het onderwerp", async () => {
+      await mountComments([]);
+
+      expect(commentsApi.list).toHaveBeenCalledWith(ISSUE_ID);
+    });
+
+    it("toont de auteur", async () => {
+      await mountComments([comment({ id: 1, author_name: "Alice" })]);
+
+      expect(cardText(0)).toContain("Alice");
+    });
+
+    it("toont de tekst", async () => {
+      await mountComments([comment({ id: 1, body: "<p>First comment</p>" })]);
+
+      expect(cardText(0)).toContain("First comment");
+    });
+
+    it("toont van een verwijderde opmerking alleen de vervangende tekst", async () => {
+      await mountComments([
+        comment({ id: 2, body: "[deleted comment]", is_deleted: true }),
+      ]);
+
+      expect(cardText(0)).toContain("[deleted comment]");
+    });
+
+    // Twee woorden: eerste letters; één woord: eerste twee letters; geen naam: ?.
+    it.each([
+      { name: "Jan de Vries", initials: "JV" },
+      { name: "SingleName", initials: "SI" },
+      { name: null, initials: "?" },
+    ])("toont voor auteur $name de initialen $initials", async (author) => {
+      await mountComments([comment({ id: 1, author_name: author.name })]);
+
+      expect(cardText(0)).toContain(author.initials);
+    });
+
+    it("toont geen beheerknoppen bij de opmerking van een ander", async () => {
+      await mountComments([comment({ id: 1, author_id: 2 })]);
+
+      expect(exists(EDIT)).toBe(false);
+    });
+
+    it("laat een beheerder de opmerking van een ander beheren", async () => {
+      await mountComments([comment({ id: 1, author_id: 2 })], admin);
+
+      expect(exists(EDIT)).toBe(true);
+    });
+
+    it("meldt als de opmerkingen niet geladen kunnen worden", async () => {
+      commentsApi.list.mockRejectedValueOnce(new Error("Network error"));
+
+      await mountComments([]);
+
+      expect(wrapper.text()).toContain("Kon opmerkingen niet laden.");
+    });
+
+    it("laadt de opmerkingen van een ander onderwerp als dat getoond wordt", async () => {
+      await mountComments([]);
+      commentsApi.list.mockResolvedValueOnce([
+        comment({ id: 5, issue_id: 11, body: "<p>Other issue</p>" }),
+      ]);
+
+      await wrapper.setProps({ issueId: 11 });
+      await flushPromises();
+
+      expect(cardText(0)).toContain("Other issue");
+    });
+  });
+
+  describe("plaatsen", () => {
+    const created = comment({ id: 3, body: "<p>Brand new</p>" });
+
+    // Er staat al een opmerking; de nieuwe komt eronder.
+    beforeEach(() => mountComments([comment({ id: 1 })]));
+
+    it("stuurt de nieuwe opmerking naar de server", async () => {
+      commentsApi.create.mockResolvedValueOnce(created);
+
+      await submitEditor(newCommentEditor(), "<p>Brand new</p>");
+
+      expect(commentsApi.create).toHaveBeenCalledWith(
+        ISSUE_ID,
+        "<p>Brand new</p>",
+      );
+    });
+
+    it("toont de nieuwe opmerking", async () => {
+      commentsApi.create.mockResolvedValueOnce(created);
+
+      await submitEditor(newCommentEditor(), "<p>Brand new</p>");
+
+      expect(cardText(1)).toContain("Brand new");
+    });
+
+    it("meldt dat de opmerking geplaatst is", async () => {
+      commentsApi.create.mockResolvedValueOnce(created);
+
+      await submitEditor(newCommentEditor(), "<p>Brand new</p>");
+
+      expect(showSuccess).toHaveBeenCalledWith("Opmerking geplaatst");
+    });
+
+    it("meldt als plaatsen mislukt", async () => {
+      commentsApi.create.mockRejectedValueOnce(new Error("Create failed"));
+
+      await submitEditor(newCommentEditor(), "<p>Failing comment</p>");
+
+      expect(showError).toHaveBeenCalledWith("Kon opmerking niet plaatsen");
+    });
+  });
+
+  describe("bewerken", () => {
+    const updated = comment({
+      id: 1,
+      body: "<p>Updated text</p>",
+      updated_at: "2026-01-01T14:00:00Z",
+    });
+
+    beforeEach(async () => {
+      await mountComments([comment({ id: 1, body: "<p>First comment</p>" })]);
+      await wrapper.get(EDIT).trigger("click");
+    });
+
+    /** De editor in de opmerking die bewerkt wordt. */
+    function editEditor() {
+      return wrapper
+        .get(".comment-card")
+        .findComponent(CommentEditorStub) as VueWrapper;
+    }
+
+    it("toont een editor in de opmerking", () => {
+      expect(editEditor().exists()).toBe(true);
+    });
+
+    it("stuurt de gewijzigde tekst naar de server", async () => {
+      commentsApi.update.mockResolvedValueOnce(updated);
+
+      await submitEditor(editEditor(), "<p>Updated text</p>");
+
+      expect(commentsApi.update).toHaveBeenCalledWith(1, "<p>Updated text</p>");
+    });
+
+    it("toont de gewijzigde tekst", async () => {
+      commentsApi.update.mockResolvedValueOnce(updated);
+
+      await submitEditor(editEditor(), "<p>Updated text</p>");
+
+      expect(cardText(0)).toContain("Updated text");
+    });
+
+    it("meldt dat de opmerking gewijzigd is", async () => {
+      commentsApi.update.mockResolvedValueOnce(updated);
+
+      await submitEditor(editEditor(), "<p>Updated text</p>");
+
+      expect(showSuccess).toHaveBeenCalledWith("Opmerking gewijzigd");
+    });
+
+    it("meldt als wijzigen mislukt", async () => {
+      commentsApi.update.mockRejectedValueOnce(new Error("Update failed"));
+
+      await submitEditor(editEditor(), "<p>Failed edit</p>");
+
+      expect(showError).toHaveBeenCalledWith("Kon opmerking niet wijzigen");
+    });
+
+    it("sluit de editor met annuleren", async () => {
+      await wrapper.get(".comment-card .cancel-btn").trigger("click");
+
+      expect(wrapper.find(".comment-card .comment-editor-stub").exists()).toBe(
+        false,
+      );
+    });
+  });
+
+  describe("verwijderen", () => {
+    beforeEach(() => mountComments([comment({ id: 1 })]));
+
+    async function clickDelete() {
+      await wrapper.get(DELETE).trigger("click");
+      await flushPromises();
+    }
+
+    it("vraagt eerst om bevestiging", async () => {
+      confirmDelete.mockReturnValueOnce(false);
+
+      await clickDelete();
+
+      expect(commentsApi.remove).not.toHaveBeenCalled();
+    });
+
+    it("verwijdert de opmerking na bevestiging", async () => {
+      commentsApi.remove.mockResolvedValueOnce({ id: 1, soft: true });
+
+      await clickDelete();
+
+      expect(commentsApi.remove).toHaveBeenCalledWith(1);
+    });
+
+    it("toont een zacht verwijderde opmerking als verwijderd", async () => {
+      commentsApi.remove.mockResolvedValueOnce({ id: 1, soft: true });
+
+      await clickDelete();
+
+      expect(cardText(0)).toContain("[opmerking verwijderd]");
+    });
+
+    it("meldt dat de opmerking verwijderd is", async () => {
+      commentsApi.remove.mockResolvedValueOnce({ id: 1, soft: true });
+
+      await clickDelete();
+
+      expect(showSuccess).toHaveBeenCalledWith("Opmerking verwijderd");
+    });
+
+    it("meldt als verwijderen mislukt", async () => {
+      commentsApi.remove.mockRejectedValueOnce(new Error("Delete failed"));
+
+      await clickDelete();
+
+      expect(showError).toHaveBeenCalledWith("Kon opmerking niet verwijderen");
+    });
+  });
+
+  describe("live bijwerken", () => {
+    const live = comment({
       id: 4,
-      issue_id: 10,
       author_id: 3,
       author_name: "Charlie",
       body: "<p>Live comment</p>",
-      created_at: "2026-01-01T15:00:00Z",
-      updated_at: null,
-      deleted_at: null,
-      is_deleted: false,
-    },
-  });
-  await flushPromises();
-  expect(wrapper.text()).toContain("Charlie");
-  expect(wrapper.text()).toContain("Live comment");
+    });
 
-  wsSubscriber!({
-    type: "comment-modified",
-    payload: {
-      id: 4,
-      issue_id: 10,
-      author_id: 3,
-      author_name: "Charlie",
-      body: "<p>Modified live</p>",
-      created_at: "2026-01-01T15:00:00Z",
-      updated_at: "2026-01-01T15:30:00Z",
-      deleted_at: null,
-      is_deleted: false,
-    },
-  });
-  await flushPromises();
-  expect(wrapper.text()).toContain("Modified live");
+    beforeEach(async () => {
+      // Er staat al een opmerking; de live opmerking komt eronder.
+      await mountComments([comment({ id: 1 })]);
+      await sendRealtime("comment-created", live);
+    });
 
-  wsSubscriber!({
-    type: "comment-deleted",
-    payload: {
-      id: 4,
-      issue_id: 10,
-      deletedBy: "Charlie",
-      deletedByUserId: 3,
-      soft: true,
-    },
-  });
-  await flushPromises();
-  expect(wrapper.find(".comment-deleted").exists()).toBe(true);
+    it("toont een opmerking die elders geplaatst is", () => {
+      expect(cardText(1)).toContain("Live comment");
+    });
 
-  // Cancel edit
-  const editAgainBtn = wrapper.find('button[aria-label="Opmerking bewerken"]');
-  await editAgainBtn.trigger("click");
-  expect(wrapper.find(".comment-editor-stub").exists()).toBe(true);
-  await wrapper.find(".comment-editor-stub .cancel-btn").trigger("click");
-  await flushPromises();
+    it("toont een opmerking die elders gewijzigd is", async () => {
+      await sendRealtime("comment-modified", {
+        ...live,
+        body: "<p>Modified live</p>",
+      });
 
-  // Hard delete via websocket message removes item completely
-  wsSubscriber!({
-    type: "comment-deleted",
-    payload: {
-      id: 4,
-      issue_id: 10,
-      deletedBy: "Charlie",
-      deletedByUserId: 3,
-      soft: false,
-    },
+      expect(cardText(1)).toContain("Modified live");
+    });
+
+    it("toont een opmerking die elders zacht verwijderd is als verwijderd", async () => {
+      await sendRealtime("comment-deleted", {
+        id: live.id,
+        issue_id: ISSUE_ID,
+        soft: true,
+      });
+
+      expect(exists(".comment-deleted")).toBe(true);
+    });
+
+    it("haalt een opmerking weg die elders definitief verwijderd is", async () => {
+      await sendRealtime("comment-deleted", {
+        id: live.id,
+        issue_id: ISSUE_ID,
+        soft: false,
+      });
+
+      expect(wrapper.text()).not.toContain("Live comment");
+    });
   });
-  await flushPromises();
-  expect(wrapper.text()).not.toContain("Live comment");
 });
 
-it("handles error states, deletion cancellation, and author initials in IssueComments", async () => {
-  const list = vi
-    .fn()
-    .mockRejectedValueOnce(new Error("Network error"))
-    .mockResolvedValueOnce([
-      {
-        id: 1,
-        issue_id: 10,
-        author_id: 1,
-        author_name: "SingleName",
-        body: "<p>Comment 1</p>",
-        created_at: "2026-01-01T10:00:00Z",
-        updated_at: null,
-        deleted_at: null,
-        is_deleted: false,
-      },
-      {
-        id: 2,
-        issue_id: 10,
-        author_id: 2,
-        author_name: null,
-        body: "<p>Anonymous comment</p>",
-        created_at: "2026-01-01T11:00:00Z",
-        updated_at: null,
-        deleted_at: null,
-        is_deleted: false,
-      },
-    ]);
-  const create = vi.fn().mockRejectedValue(new Error("Create failed"));
-  const update = vi.fn().mockRejectedValue(new Error("Update failed"));
-  const remove = vi.fn().mockRejectedValue(new Error("Delete failed"));
-
-  vi.stubGlobal("useCommentsApi", () => ({ list, create, update, remove }));
-  vi.stubGlobal("useAuth", () => ({
-    status: ref("authenticated"),
-    data: ref({ id: 1, name: "Admin", role: "admin" }),
-    token: ref("Bearer token"),
-  }));
-  vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
-  vi.stubGlobal("useStreetViewEmbeds", useStreetViewEmbeds);
-  const confirmMock = vi.fn().mockReturnValue(false);
-  vi.stubGlobal("confirm", confirmMock);
-  vi.stubGlobal("useRealtime", () => ({
-    subscribe: () => () => {},
-  }));
-
-  const CommentEditorStub = defineComponent({
-    name: "CommentEditor",
-    props: ["modelValue", "submitText", "loading"],
-    emits: ["submit", "cancel", "update:modelValue"],
-    template:
-      '<div class="comment-editor-stub"><button class="submit-btn" @click="$emit(\'submit\', modelValue)">{{ submitText }}</button></div>',
-  });
-
-  const wrapper = keep(
-    mount(IssueComments, {
-      props: { issueId: 10 },
-      global: {
-        stubs: {
-          ...stubs,
-          ImageViewer: Slot,
-          CommentEditor: CommentEditorStub,
-        },
-      },
-    }),
-  );
-  await flushPromises();
-  expect(wrapper.text()).toContain("Kon opmerkingen niet laden.");
-
-  // Reload comments
-  await wrapper.setProps({ issueId: 11 });
-  await flushPromises();
-  expect(wrapper.text()).toContain("SingleName");
-  expect(wrapper.text()).toContain("SI");
-  expect(wrapper.text()).toContain("?");
-
-  // Creation error handling
-  const newEditor = wrapper.findAllComponents(CommentEditorStub).at(-1)!;
-  newEditor.vm.$emit("update:modelValue", "<p>Failing comment</p>");
-  newEditor.vm.$emit("submit", "<p>Failing comment</p>");
-  await flushPromises();
-  expect(showError).toHaveBeenCalledWith("Kon opmerking niet plaatsen");
-
-  // Deletion cancelled by user confirm = false
-  const deleteBtn = wrapper.find('button[aria-label="Opmerking verwijderen"]');
-  await deleteBtn.trigger("click");
-  expect(remove).not.toHaveBeenCalled();
-
-  // Deletion error handling
-  confirmMock.mockReturnValue(true);
-  await deleteBtn.trigger("click");
-  await flushPromises();
-  expect(remove).toHaveBeenCalledWith(1);
-  expect(showError).toHaveBeenCalledWith("Kon opmerking niet verwijderen");
-
-  // Update error handling
-  const editBtn = wrapper.find('button[aria-label="Opmerking bewerken"]');
-  await editBtn.trigger("click");
-  const editEditor = wrapper.findComponent(CommentEditorStub);
-  editEditor.vm.$emit("update:modelValue", "<p>Failed edit</p>");
-  editEditor.vm.$emit("submit", "<p>Failed edit</p>");
-  await flushPromises();
-  expect(update).toHaveBeenCalledWith(1, "<p>Failed edit</p>");
-  expect(showError).toHaveBeenCalledWith("Kon opmerking niet wijzigen");
-});
-
-it("validates CommentEditor submission constraints and inserts Street View embeds", async () => {
+describe("CommentEditor", () => {
+  // QuillEditor is nep: getQuill geeft een Quill met een lege inhoud en de
+  // cursor vooraan; insertEmbed registreert wat er ingevoegd wordt.
+  const quill = {
+    getLength: () => 0,
+    getSelection: () => ({ index: 0, length: 0 }),
+    insertEmbed: vi.fn(),
+    setSelection: vi.fn(),
+  };
   const fetchMock = vi.fn();
-  vi.stubGlobal("$fetch", fetchMock);
-  vi.stubGlobal("useAuth", () => ({ token: ref("Bearer token") }));
-  vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
 
-  const wrapper = keep(
-    mount(CommentEditor, {
-      props: { modelValue: "", placeholder: "Schrijf een opmerking..." },
+  beforeEach(() => {
+    quill.insertEmbed.mockReset();
+    fetchMock.mockReset();
+    vi.stubGlobal("$fetch", fetchMock);
+    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer token") }));
+    vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
+  });
+
+  function mountEditor(props: Record<string, unknown> = {}) {
+    wrapper = mount(CommentEditor, {
+      props: { modelValue: "", ...props },
       global: {
         stubs: {
           ...stubs,
           QuillEditor: defineComponent({
-            methods: {
-              getQuill: () => ({
-                getLength: () => 0,
-                getSelection: () => ({ index: 0, length: 0 }),
-                insertEmbed: vi.fn(),
-                setSelection: vi.fn(),
-              }),
-            },
+            methods: { getQuill: () => quill },
             template: "<div />",
           }),
         },
       },
-    }),
-  );
+    });
+  }
 
-  // Disabled initially because content is empty
-  const submitBtn = wrapper
-    .findAll("button")
-    .find((b) => b.text() === "Plaatsen")!;
-  expect(submitBtn.attributes("disabled")).toBeDefined();
+  function isSubmitDisabled() {
+    return button("Plaatsen").attributes("disabled") !== undefined;
+  }
 
-  // Enable when non-empty
-  await wrapper.setProps({
-    modelValue: "<p>Non-empty content</p>",
-    showCancel: true,
+  const CONTENT = "<p>Non-empty content</p>";
+
+  it("kan een lege opmerking niet plaatsen", () => {
+    mountEditor();
+
+    expect(isSubmitDisabled()).toBe(true);
   });
-  expect(submitBtn.attributes("disabled")).toBeUndefined();
 
-  // Disabled when loading
-  await wrapper.setProps({ loading: true });
-  expect(submitBtn.attributes("disabled")).toBeDefined();
-  await wrapper.setProps({ loading: false });
+  it("kan een opmerking met inhoud plaatsen", () => {
+    mountEditor({ modelValue: CONTENT });
 
-  // Cancel action
-  const cancelBtn = wrapper
-    .findAll("button")
-    .find((b) => b.text() === "Annuleren")!;
-  await cancelBtn.trigger("click");
-  expect(wrapper.emitted("cancel")?.length).toBe(1);
+    expect(isSubmitDisabled()).toBe(false);
+  });
 
-  await submitBtn.trigger("click");
-  expect(wrapper.emitted("submit")?.at(-1)).toEqual([
-    "<p>Non-empty content</p>",
-  ]);
+  it("kan niet plaatsen terwijl er al iets bezig is", () => {
+    mountEditor({ modelValue: CONTENT, loading: true });
 
-  // Street view preview insertion
-  const svBtn = wrapper
-    .findAll("button")
-    .find((b) => b.text().includes("Street View toevoegen"))!;
-  await svBtn.trigger("click");
-  const svInput = wrapper.findAll("input").at(-1)!;
-  await svInput.setValue("https://maps.app.goo.gl/street");
+    expect(isSubmitDisabled()).toBe(true);
+  });
 
-  const preview = {
-    lat: 52.1,
-    lng: 5.1,
-    heading: 10,
-    pitch: 0,
-    fov: 90,
-    panoId: "pano123",
-    previewDataUrl: "data:image/png;base64,123",
-    embedSrc: "https://embed.google.com",
-  };
-  fetchMock.mockResolvedValueOnce(preview);
-  const getPreviewBtn = wrapper
-    .findAll("button")
-    .find((b) => b.text() === "Ophalen")!;
-  await getPreviewBtn.trigger("click");
-  await flushPromises();
+  it("verstuurt de inhoud", async () => {
+    mountEditor({ modelValue: CONTENT });
 
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/streetview/parse",
-    expect.objectContaining({
-      body: { url: "https://maps.app.goo.gl/street" },
-    }),
-  );
-  const insertBtn = wrapper
-    .findAll("button")
-    .find((b) => b.text() === "Invoegen")!;
-  await insertBtn.trigger("click");
-  await flushPromises();
+    await button("Plaatsen").trigger("click");
+
+    expect(wrapper.emitted("submit")?.at(-1)).toEqual([CONTENT]);
+  });
+
+  it("meldt annuleren", async () => {
+    mountEditor({ modelValue: CONTENT, showCancel: true });
+
+    await button("Annuleren").trigger("click");
+
+    expect(wrapper.emitted("cancel")).toHaveLength(1);
+  });
+
+  describe("Street View invoegen", () => {
+    const STREET_VIEW_URL = "https://maps.app.goo.gl/street";
+    const preview = {
+      lat: 52.1,
+      lng: 5.1,
+      heading: 10,
+      pitch: 0,
+      fov: 90,
+      panoId: "pano123",
+      previewDataUrl: "data:image/png;base64,123",
+      embedSrc: "https://embed.google.com",
+    };
+
+    beforeEach(async () => {
+      mountEditor();
+      await button("Street View toevoegen").trigger("click");
+      await wrapper.findAll("input").at(-1)!.setValue(STREET_VIEW_URL);
+      fetchMock.mockResolvedValueOnce(preview);
+      await button("Ophalen").trigger("click");
+      await flushPromises();
+    });
+
+    it("laat de server de Street View-link ontleden", () => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/streetview/parse",
+        expect.objectContaining({ body: { url: STREET_VIEW_URL } }),
+      );
+    });
+
+    it("voegt de Street View in op de plek van de cursor", async () => {
+      await button("Invoegen").trigger("click");
+      await flushPromises();
+
+      expect(quill.insertEmbed).toHaveBeenCalledWith(
+        0,
+        "streetviewEmbed",
+        preview,
+        "user",
+      );
+    });
+  });
 });
 
 describe("StreetViewDialog", () => {
-  function mountDialog(props = { modelValue: true }) {
-    return keep(mount(StreetViewDialog, { props, global: { stubs } }));
+  const fetchMock = vi.fn();
+  const STREET_VIEW_URL = "https://maps.app.goo.gl/success";
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("$fetch", fetchMock);
+    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer auth-token") }));
+    wrapper = mount(StreetViewDialog, {
+      props: { modelValue: true },
+      global: { stubs },
+    });
+  });
+
+  async function fetchPreview() {
+    await wrapper.find("input").setValue(STREET_VIEW_URL);
+    await button("Ophalen").trigger("click");
+    await flushPromises();
   }
 
-  it("emits false on update:modelValue when cancelled", async () => {
-    const wrapper = mountDialog();
-    const cancelBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Annuleren")!;
-
-    await cancelBtn.trigger("click");
+  it("sluit met Annuleren", async () => {
+    await button("Annuleren").trigger("click");
 
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
   });
 
-  it("displays error message when Street View parsing fails", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce({ data: { message: "Invalid URL" } });
-    vi.stubGlobal("$fetch", fetchMock);
-    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer auth-token") }));
+  it("toont de foutmelding van de server als de link niet te verwerken is", async () => {
+    fetchMock.mockRejectedValueOnce({ data: { message: "Invalid URL" } });
 
-    const wrapper = mountDialog();
-    await wrapper.find("input").setValue("https://maps.app.goo.gl/fail");
-
-    const getBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Ophalen")!;
-    await getBtn.trigger("click");
-    await flushPromises();
+    await fetchPreview();
 
     expect(wrapper.text()).toContain("Invalid URL");
   });
 
-  it("fetches preview and emits insert event with parsed embed payload", async () => {
+  describe("met een geldige link", () => {
     const preview = {
       lat: 52.3,
       lng: 4.9,
@@ -1141,29 +1751,28 @@ describe("StreetViewDialog", () => {
       previewDataUrl: "data:image/png;base64,abc",
       embedSrc: "https://maps.google.com/embed",
     };
-    const fetchMock = vi.fn().mockResolvedValueOnce(preview);
-    vi.stubGlobal("$fetch", fetchMock);
-    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer auth-token") }));
 
-    const wrapper = mountDialog();
-    await wrapper.find("input").setValue("https://maps.app.goo.gl/success");
+    beforeEach(async () => {
+      fetchMock.mockResolvedValueOnce(preview);
+      await fetchPreview();
+    });
 
-    const getBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Ophalen")!;
-    await getBtn.trigger("click");
-    await flushPromises();
+    it("toont de voorvertoning", () => {
+      expect(
+        wrapper.get("img.streetview-dialog-preview").attributes("src"),
+      ).toBe(preview.previewDataUrl);
+    });
 
-    expect(
-      wrapper.find("img.streetview-dialog-preview").attributes("src"),
-    ).toBe("data:image/png;base64,abc");
+    it("geeft de voorvertoning door om in te voegen", async () => {
+      await button("Invoegen").trigger("click");
 
-    const insertBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Invoegen")!;
-    await insertBtn.trigger("click");
+      expect(wrapper.emitted("insert")?.at(-1)).toEqual([preview]);
+    });
 
-    expect(wrapper.emitted("insert")?.at(-1)).toEqual([preview]);
-    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+    it("sluit na invoegen", async () => {
+      await button("Invoegen").trigger("click");
+
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+    });
   });
 });

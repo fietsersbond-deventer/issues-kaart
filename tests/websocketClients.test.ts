@@ -1,12 +1,34 @@
 // @vitest-environment jsdom
+//
+// useRealtime: de ene gedeelde websocketverbinding van de app.
+//
+// Echt: de composable zelf en Vue-reactiviteit. Nep: useWebSocket van VueUse.
+// De nep geeft een socket terug met een status-ref (begint op "CLOSED") en
+// spionnen voor send/open/close. Berichten van de server worden nagebootst door
+// de callbacks aan te roepen die useRealtime aan useWebSocket meegaf.
+// useAuth levert een token-ref (begint op null); de pagina draait op
+// https://example.test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
-const transport = vi.hoisted(() => vi.fn());
+
+const useWebSocketMock = vi.hoisted(() => vi.fn());
 vi.mock("@vueuse/core", async (original) => ({
   ...(await original<typeof import("@vueuse/core")>()),
-  useWebSocket: transport,
+  useWebSocket: useWebSocketMock,
 }));
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const peerConnected = { type: "peer-connected", payload: "peer-1" };
+const issueDeleted = { type: "issue-deleted", payload: { id: 1 } };
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
 let scope: ReturnType<typeof effectScope>;
 let socket: {
   status: ReturnType<typeof ref<string>>;
@@ -15,7 +37,9 @@ let socket: {
   close: ReturnType<typeof vi.fn>;
 };
 let token: ReturnType<typeof ref<string | null>>;
+
 beforeEach(() => {
+  // Elke test begint met een nieuwe gedeelde verbinding.
   vi.resetModules();
   vueGlobals();
   scope = effectScope();
@@ -25,133 +49,265 @@ beforeEach(() => {
     open: vi.fn(),
     close: vi.fn(),
   };
-  transport.mockReset().mockReturnValue(socket);
+  useWebSocketMock.mockReset().mockReturnValue(socket);
   token = ref<string | null>(null);
   vi.stubGlobal("useAuth", () => ({ token }));
   vi.stubGlobal("useRequestURL", () => new URL("https://example.test/lijst"));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
 afterEach(() => {
   scope.stop();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function setup() {
+
+/** Roept useRealtime aan, zoals een component of store dat zou doen. */
+async function useRealtimeInScope() {
   const { useRealtime } = await import("../app/composables/useRealtime");
   return scope.run(useRealtime)!;
 }
-// Simulates the callbacks useWebSocket would call.
-function transportCallbacks(call = 0) {
-  const [url, options] = transport.mock.calls[call]!;
-  return {
-    url,
-    options,
-    receive: (message: unknown) =>
-      options.onMessage(null, {
-        data: typeof message === "string" ? message : JSON.stringify(message),
-      }),
-  };
+
+/** De url en opties waarmee useWebSocket bij de n-de verbinding werd aangeroepen. */
+function connection(index = 0) {
+  const [url, options] = useWebSocketMock.mock.calls[index]!;
+  return { url, options };
 }
-describe("realtime connection", () => {
-  it("shares one transport and delivers each message once to subscribed consumers", async () => {
-    const first = await setup();
-    const second = await setup();
-    const a = vi.fn(),
-      b = vi.fn();
-    const unsubscribe = first.subscribe(a);
-    second.subscribe(b);
-    expect(transport).toHaveBeenCalledTimes(1);
-    const { url, receive } = transportCallbacks();
-    expect(url).toBe("wss://example.test/ws");
-    const payload = { type: "issue-deleted", payload: { id: 1 } };
-    receive(payload);
-    expect(a).toHaveBeenCalledExactlyOnceWith(payload);
-    expect(b).toHaveBeenCalledExactlyOnceWith(payload);
+
+/** Laat de server een bericht sturen over de n-de verbinding. */
+function receive(message: unknown, index = 0) {
+  const data = typeof message === "string" ? message : JSON.stringify(message);
+  connection(index).options.onMessage(null, { data });
+}
+
+/** Laat de nep-socket naar een andere status gaan en wacht op de watchers. */
+async function setSocketStatus(status: string) {
+  socket.status.value = status;
+  await nextTick();
+}
+
+async function setToken(value: string | null) {
+  token.value = value;
+  await nextTick();
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("gedeelde verbinding", () => {
+  it("opent één verbinding voor alle gebruikers van useRealtime", async () => {
+    await useRealtimeInScope();
+    await useRealtimeInScope();
+
+    expect(useWebSocketMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("verbindt met /ws op dezelfde host, via wss op een https-pagina", async () => {
+    await useRealtimeInScope();
+
+    expect(connection().url).toBe("wss://example.test/ws");
+  });
+
+  it("bouwt de verbinding op zonder window te gebruiken", async () => {
+    vi.stubGlobal("window", undefined);
+
+    const realtime = await useRealtimeInScope();
+
+    expect(realtime.status.value).toBe("CLOSED");
+  });
+
+  it("opent een nieuwe verbinding nadat de vorige is opgeruimd", async () => {
+    await useRealtimeInScope();
+    scope.stop();
+    scope = effectScope();
+
+    await useRealtimeInScope();
+
+    expect(useWebSocketMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("geeft abonnees van een opgeruimde verbinding geen berichten van de nieuwe", async () => {
+    const first = await useRealtimeInScope();
+    const oldListener = vi.fn();
+    first.subscribe(oldListener);
+    scope.stop();
+    scope = effectScope();
+    const second = await useRealtimeInScope();
+
+    receive({ type: "peer-connected", payload: "new-peer" }, 1);
+
+    expect(oldListener).not.toHaveBeenCalled();
+    expect(second.peerId.value).toBe("new-peer");
+  });
+});
+
+describe("berichten ontvangen", () => {
+  it("bezorgt elk bericht één keer bij elke abonnee", async () => {
+    const first = await useRealtimeInScope();
+    const second = await useRealtimeInScope();
+    const listenerA = vi.fn();
+    const listenerB = vi.fn();
+    first.subscribe(listenerA);
+    second.subscribe(listenerB);
+
+    receive(issueDeleted);
+
+    expect(listenerA).toHaveBeenCalledExactlyOnceWith(issueDeleted);
+    expect(listenerB).toHaveBeenCalledExactlyOnceWith(issueDeleted);
+  });
+
+  it("bezorgt geen berichten meer na afmelden", async () => {
+    const realtime = await useRealtimeInScope();
+    const listener = vi.fn();
+    const unsubscribe = realtime.subscribe(listener);
+
     unsubscribe();
-    receive({ ...payload, payload: { id: 2 } });
-    expect(a).toHaveBeenCalledTimes(1);
-    expect(b).toHaveBeenCalledTimes(2);
+    receive(issueDeleted);
+
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("slaat een bericht dat geen JSON is over", async () => {
+    const realtime = await useRealtimeInScope();
+    const listener = vi.fn();
+    realtime.subscribe(listener);
+
     receive("malformed");
-    expect(b).toHaveBeenCalledTimes(2);
+
+    expect(listener).not.toHaveBeenCalled();
   });
-  it("calls reconnect handlers on every connection after the first", async () => {
-    const realtime = await setup();
-    const handler = vi.fn();
-    const stop = realtime.onReconnect(handler);
-    const { options } = transportCallbacks();
-    options.onConnected();
-    expect(handler).not.toHaveBeenCalled();
-    options.onConnected();
-    expect(handler).toHaveBeenCalledTimes(1);
-    stop();
-    options.onConnected();
-    expect(handler).toHaveBeenCalledTimes(1);
+
+  it("geeft een late abonnee de laatste stand van peer en online gebruikers, maar geen gebeurtenissen", async () => {
+    const realtime = await useRealtimeInScope();
+    await setSocketStatus("OPEN");
+    const onlineUsers = {
+      type: "online-users",
+      payload: [{ peerId: "peer-1" }],
+    };
+    receive(peerConnected);
+    receive({ type: "online-users", payload: [] });
+    receive(onlineUsers);
+    receive(issueDeleted);
+
+    const lateListener = vi.fn();
+    realtime.subscribe(lateListener);
+
+    expect(lateListener.mock.calls).toEqual([[peerConnected], [onlineUsers]]);
   });
-  it("reconnects when the token changes so the server reads the new auth cookie", async () => {
-    await setup();
-    expect(socket.open).not.toHaveBeenCalled();
-    token.value = "Bearer login";
-    await nextTick();
-    expect(socket.open).toHaveBeenCalledTimes(1);
-    token.value = "Bearer refreshed";
-    await nextTick();
-    expect(socket.open).toHaveBeenCalledTimes(2);
-    token.value = null;
-    await nextTick();
-    expect(socket.open).toHaveBeenCalledTimes(3);
+
+  it("vergeet de laatste stand zodra de verbinding wegvalt", async () => {
+    const realtime = await useRealtimeInScope();
+    await setSocketStatus("OPEN");
+    receive(peerConnected);
+
+    await setSocketStatus("CONNECTING");
+    const lateListener = vi.fn();
+    realtime.subscribe(lateListener);
+
+    expect(lateListener).not.toHaveBeenCalled();
   });
-  it("tracks the peer ID while the server knows the user and sends typed messages", async () => {
-    const realtime = await setup();
-    const { receive } = transportCallbacks();
-    socket.status.value = "OPEN";
-    await nextTick();
+});
+
+describe("peer-id", () => {
+  it("is leeg zolang de server de gebruiker niet kent", async () => {
+    const realtime = await useRealtimeInScope();
+    await setSocketStatus("OPEN");
+
     expect(realtime.peerId.value).toBeNull();
-    receive({ type: "peer-connected", payload: "peer-1" });
+  });
+
+  it("neemt het peer-id over uit het peer-connected-bericht", async () => {
+    const realtime = await useRealtimeInScope();
+    await setSocketStatus("OPEN");
+
+    receive(peerConnected);
+
     expect(realtime.peerId.value).toBe("peer-1");
+  });
+
+  it("wordt leeg zodra de verbinding wegvalt", async () => {
+    const realtime = await useRealtimeInScope();
+    await setSocketStatus("OPEN");
+    receive(peerConnected);
+
+    await setSocketStatus("CONNECTING");
+
+    expect(realtime.peerId.value).toBeNull();
+  });
+});
+
+describe("berichten versturen", () => {
+  it("verstuurt een getypeerd bericht als JSON met type en payload", async () => {
+    const realtime = await useRealtimeInScope();
+
     realtime.send("lockIssue", { issueId: 3 });
+
+    // false: niet in de wachtrij zetten als de verbinding dicht is.
     expect(socket.send).toHaveBeenCalledWith(
       JSON.stringify({ type: "lockIssue", payload: { issueId: 3 } }),
       false,
     );
-    socket.status.value = "CONNECTING";
-    await nextTick();
-    expect(realtime.peerId.value).toBeNull();
   });
-  it("replays the latest state snapshots to late subscribers until the connection is lost", async () => {
-    const realtime = await setup();
-    const { receive } = transportCallbacks();
-    socket.status.value = "OPEN";
-    await nextTick();
-    const peer = { type: "peer-connected", payload: "peer-1" };
-    const users = { type: "online-users", payload: [{ peerId: "peer-1" }] };
-    receive(peer);
-    receive({ type: "online-users", payload: [] });
-    receive(users);
-    receive({ type: "issue-deleted", payload: { id: 1 } });
-    const late = vi.fn();
-    realtime.subscribe(late);
-    expect(late.mock.calls).toEqual([[peer], [users]]);
-    socket.status.value = "CONNECTING";
-    await nextTick();
-    const afterDisconnect = vi.fn();
-    realtime.subscribe(afterDisconnect);
-    expect(afterDisconnect).not.toHaveBeenCalled();
+});
+
+describe("opnieuw verbinden", () => {
+  it("roept de herverbindingshandlers niet aan bij de eerste verbinding", async () => {
+    const realtime = await useRealtimeInScope();
+    const handler = vi.fn();
+    realtime.onReconnect(handler);
+
+    connection().options.onConnected();
+
+    expect(handler).not.toHaveBeenCalled();
   });
-  it("builds the connection without accessing window and keeps subscribers isolated after disposal", async () => {
-    vi.stubGlobal("window", undefined);
-    const first = await setup();
-    const listener = vi.fn();
-    first.subscribe(listener);
-    expect(first.status.value).toBe("CLOSED");
-    scope.stop();
-    scope = effectScope();
-    const second = await setup();
-    expect(transport).toHaveBeenCalledTimes(2);
-    transportCallbacks(1).receive({
-      type: "peer-connected",
-      payload: "new-peer",
-    });
-    expect(listener).not.toHaveBeenCalled();
-    expect(second.peerId.value).toBe("new-peer");
+
+  it("roept de herverbindingshandlers aan bij elke volgende verbinding", async () => {
+    const realtime = await useRealtimeInScope();
+    const handler = vi.fn();
+    realtime.onReconnect(handler);
+
+    connection().options.onConnected();
+    connection().options.onConnected();
+    connection().options.onConnected();
+
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("roept een afgemelde herverbindingshandler niet meer aan", async () => {
+    const realtime = await useRealtimeInScope();
+    const handler = vi.fn();
+    const stop = realtime.onReconnect(handler);
+    connection().options.onConnected();
+
+    stop();
+    connection().options.onConnected();
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("verbindt pas opnieuw als het token verandert", async () => {
+    await useRealtimeInScope();
+
+    expect(socket.open).not.toHaveBeenCalled();
+  });
+
+  // De server leest de gebruiker uit de auth-cookie bij het openen van de
+  // verbinding, dus elke tokenwijziging vraagt om een nieuwe verbinding.
+  it.each([
+    { change: "inloggen", from: null, to: "Bearer login" },
+    {
+      change: "token vernieuwen",
+      from: "Bearer login",
+      to: "Bearer refreshed",
+    },
+    { change: "uitloggen", from: "Bearer refreshed", to: null },
+  ])("verbindt opnieuw na $change", async ({ from, to }) => {
+    token.value = from;
+    await useRealtimeInScope();
+
+    await setToken(to);
+
+    expect(socket.open).toHaveBeenCalledTimes(1);
   });
 });

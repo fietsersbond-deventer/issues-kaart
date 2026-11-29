@@ -1,3 +1,8 @@
+// Tests voor de lokale omgeving van agents (scripts/setup-agent.mjs en het
+// script `pnpm start`). Elke test werkt in een eigen tijdelijke map die een
+// checkout van het project voorstelt, met daarin een kopie van .env.example.
+// Bestanden, SQLite en het starten van processen zijn echt; de "server" is
+// een klein script dat opschrijft in welke map en met welke database het draait.
 import {
   mkdtempSync,
   realpathSync,
@@ -10,37 +15,67 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   configureEnvironment,
   provisionAccount,
 } from "../scripts/setup-agent.mjs";
-import { spawnSync } from "node:child_process";
 
-const directories: string[] = [];
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** Het account dat setup-agent aanmaakt. */
+const AGENT_USERNAME = "agent@example.test";
+
+/** Een geheim van 32 willekeurige bytes, als hexadecimale tekst. */
+const JWT_SECRET_LENGTH = 64;
+
+const START_TIMEOUT_MS = 30_000;
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+const checkouts: string[] = [];
+
+/** Een lege tijdelijke checkout met alleen .env.example. */
 function createCheckout() {
+  // De spatie in de naam controleert dat paden met spaties werken.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agent setup-")));
-  directories.push(root);
+  checkouts.push(root);
   writeFileSync(join(root, ".env.example"), readFileSync(".env.example"));
   return root;
 }
+
+const readText = (path: string) => readFileSync(path, "utf8");
+
 afterEach(() => {
-  for (const root of directories.splice(0))
+  for (const root of checkouts.splice(0)) {
     rmSync(root, { recursive: true, force: true });
+  }
 });
 
-describe("agent environment", () => {
-  it("starts the production server from the project root and loads its local environment", () => {
+// ---------------------------------------------------------------------------
+// Tests: pnpm start
+// ---------------------------------------------------------------------------
+
+describe("pnpm start", () => {
+  /**
+   * Een checkout met het echte start-script uit package.json, een .env met
+   * NUXT_DB_PATH=development.sqlite3 en een nep-server die zijn werkmap en
+   * database in startup.json schrijft.
+   */
+  function createBuiltCheckout() {
     const root = createCheckout();
-    const { scripts, packageManager } = JSON.parse(
-      readFileSync("package.json", "utf8"),
-    );
+    const { scripts, packageManager } = JSON.parse(readText("package.json"));
     writeFileSync(
       join(root, "package.json"),
       JSON.stringify({ packageManager, scripts: { start: scripts.start } }),
     );
-    mkdirSync(join(root, ".output/server"), { recursive: true });
     writeFileSync(join(root, ".env"), "NUXT_DB_PATH=development.sqlite3\n");
+    mkdirSync(join(root, ".output/server"), { recursive: true });
     writeFileSync(
       join(root, ".output/server/index.mjs"),
       `
@@ -51,113 +86,170 @@ describe("agent environment", () => {
       }));
     `,
     );
+    return root;
+  }
+
+  /** Start de server met `dbPath` als NUXT_DB_PATH in de omgeving (of zonder). */
+  function start(root: string, dbPath?: string) {
     const environment = { ...process.env };
     delete environment.NUXT_DB_PATH;
+    if (dbPath) environment.NUXT_DB_PATH = dbPath;
     const result = spawnSync("pnpm", ["start"], {
       cwd: root,
       env: environment,
       encoding: "utf8",
-      timeout: 30_000,
+      timeout: START_TIMEOUT_MS,
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(
-      JSON.parse(readFileSync(join(root, "startup.json"), "utf8")),
-    ).toEqual({
-      cwd: root,
-      dbPath: "development.sqlite3",
-    });
-    const inherited = spawnSync("pnpm", ["start"], {
-      cwd: root,
-      env: { ...environment, NUXT_DB_PATH: "/external/runtime.sqlite3" },
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    expect(inherited.status, inherited.stderr).toBe(0);
-    expect(
-      JSON.parse(readFileSync(join(root, "startup.json"), "utf8")).dbPath,
-    ).toBe("/external/runtime.sqlite3");
+    return JSON.parse(readText(join(root, "startup.json")));
+  }
+
+  it("start de server vanuit de projectmap met de database uit .env", () => {
+    const root = createBuiltCheckout();
+    expect(start(root)).toEqual({ cwd: root, dbPath: "development.sqlite3" });
   });
 
-  it("creates private local configuration and preserves it on repeated setup", () => {
+  it("geeft een NUXT_DB_PATH uit de omgeving voorrang boven .env", () => {
+    const root = createBuiltCheckout();
+    expect(start(root, "/external/runtime.sqlite3").dbPath).toBe(
+      "/external/runtime.sqlite3",
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tests: configureEnvironment
+// ---------------------------------------------------------------------------
+
+describe("configureEnvironment", () => {
+  it("zet de database in .data van de checkout", () => {
     const root = createCheckout();
-    const environment = configureEnvironment(root);
-    expect(environment.NUXT_DB_PATH).toBe(
+    expect(configureEnvironment(root).NUXT_DB_PATH).toBe(
       join(root, ".data/development.sqlite3"),
     );
-    expect(environment.NUXT_JWT_SECRET).toHaveLength(64);
-    expect(environment).not.toHaveProperty("NUXT_SESSION_PASSWORD");
-    const original = readFileSync(join(root, ".env"), "utf8");
-    expect(configureEnvironment(root)).toEqual(environment);
-    expect(readFileSync(join(root, ".env"), "utf8")).toBe(original);
   });
 
-  it("refuses invalid existing configuration without replacing it", () => {
+  it("maakt een willekeurig JWT-geheim aan", () => {
     const root = createCheckout();
-    writeFileSync(join(root, ".env"), "NUXT_JWT_SECRET=placeholder\n");
-    expect(() => configureEnvironment(root)).toThrow("NUXT_JWT_SECRET");
-    expect(readFileSync(join(root, ".env"), "utf8")).toBe(
-      "NUXT_JWT_SECRET=placeholder\n",
+    expect(configureEnvironment(root).NUXT_JWT_SECRET).toHaveLength(
+      JWT_SECRET_LENGTH,
     );
   });
 
-  it("refuses external database paths and symlinked data directories", () => {
+  it("zet geen NUXT_SESSION_PASSWORD", () => {
+    const root = createCheckout();
+    expect(configureEnvironment(root)).not.toHaveProperty(
+      "NUXT_SESSION_PASSWORD",
+    );
+  });
+
+  it("laat een bestaande .env ongewijzigd bij een tweede keer", () => {
+    const root = createCheckout();
+    const environment = configureEnvironment(root);
+    const original = readText(join(root, ".env"));
+    expect(configureEnvironment(root)).toEqual(environment);
+    expect(readText(join(root, ".env"))).toBe(original);
+  });
+
+  it("weigert een ongeldig JWT-geheim zonder .env te vervangen", () => {
+    const root = createCheckout();
+    const invalidEnv = "NUXT_JWT_SECRET=placeholder\n";
+    writeFileSync(join(root, ".env"), invalidEnv);
+    expect(() => configureEnvironment(root)).toThrow("NUXT_JWT_SECRET");
+    expect(readText(join(root, ".env"))).toBe(invalidEnv);
+  });
+
+  it("weigert een database buiten .data van de checkout", () => {
     const root = createCheckout();
     configureEnvironment(root);
     const envPath = join(root, ".env");
     writeFileSync(
       envPath,
-      readFileSync(envPath, "utf8").replace(
+      readText(envPath).replace(
         join(root, ".data/development.sqlite3"),
         "/tmp/external.sqlite3",
       ),
     );
     expect(() => configureEnvironment(root)).toThrow("absolute file path");
-    const other = createCheckout();
-    mkdirSync(join(other, "outside"));
-    symlinkSync(join(other, "outside"), join(other, ".data"));
-    expect(() => configureEnvironment(other)).toThrow("symlink");
+  });
+
+  it("weigert een .data die een symbolische link is", () => {
+    const root = createCheckout();
+    mkdirSync(join(root, "outside"));
+    symlinkSync(join(root, "outside"), join(root, ".data"));
+    expect(() => configureEnvironment(root)).toThrow("symlink");
   });
 });
 
-describe("local account provisioning", () => {
-  it("creates a usable admin once, preserves other users and detects credential mismatch", () => {
-    const root = createCheckout();
-    const db = new DatabaseSync(":memory:");
-    try {
-      db.exec(
-        "CREATE TABLE users (username TEXT UNIQUE, name TEXT, role TEXT, password_hash TEXT)",
-      );
-      db.exec(
-        "INSERT INTO users VALUES ('existing', 'Existing', 'user', 'unchanged')",
-      );
-      const credentialsPath = join(root, "local-login.json");
-      provisionAccount(db, credentialsPath);
-      const original = readFileSync(credentialsPath, "utf8");
-      provisionAccount(db, credentialsPath);
-      expect(readFileSync(credentialsPath, "utf8")).toBe(original);
-      expect(
-        db.prepare("SELECT count(*) AS count FROM users").get()?.count,
-      ).toBe(2);
-      expect(
-        db
-          .prepare(
-            "SELECT password_hash FROM users WHERE username = 'existing'",
-          )
-          .get()?.password_hash,
-      ).toBe("unchanged");
-      writeFileSync(
-        credentialsPath,
-        JSON.stringify({ username: "agent@example.test", password: "wrong" }),
-      );
-      expect(() => provisionAccount(db, credentialsPath)).toThrow(
-        "do not match",
-      );
-      rmSync(credentialsPath);
-      expect(() => provisionAccount(db, credentialsPath)).toThrow(
-        "without credentials",
-      );
-    } finally {
-      db.close();
-    }
+// ---------------------------------------------------------------------------
+// Tests: provisionAccount
+// ---------------------------------------------------------------------------
+
+describe("provisionAccount", () => {
+  let db: DatabaseSync;
+  let credentialsPath: string;
+
+  /** Een database met één bestaande gebruiker 'existing'. */
+  function setup() {
+    credentialsPath = join(createCheckout(), "local-login.json");
+    db = new DatabaseSync(":memory:");
+    db.exec(
+      "CREATE TABLE users (username TEXT UNIQUE, name TEXT, role TEXT, password_hash TEXT)",
+    );
+    db.exec(
+      "INSERT INTO users VALUES ('existing', 'Existing', 'user', 'unchanged')",
+    );
+  }
+
+  const user = (username: string) =>
+    db
+      .prepare("SELECT role, password_hash FROM users WHERE username = ?")
+      .get(username);
+  const userCount = () =>
+    db.prepare("SELECT count(*) AS count FROM users").get()?.count;
+
+  afterEach(() => db.close());
+
+  it("maakt een beheerder aan en schrijft de inloggegevens weg", () => {
+    setup();
+    provisionAccount(db, credentialsPath);
+    expect(user(AGENT_USERNAME)?.role).toBe("admin");
+    expect(JSON.parse(readText(credentialsPath)).username).toBe(AGENT_USERNAME);
+  });
+
+  it("laat account en inloggegevens ongewijzigd bij een tweede keer", () => {
+    setup();
+    provisionAccount(db, credentialsPath);
+    const original = readText(credentialsPath);
+    provisionAccount(db, credentialsPath);
+    expect(readText(credentialsPath)).toBe(original);
+    expect(userCount()).toBe(2);
+  });
+
+  it("laat andere gebruikers ongemoeid", () => {
+    setup();
+    provisionAccount(db, credentialsPath);
+    expect(user("existing")?.password_hash).toBe("unchanged");
+  });
+
+  it("weigert als het wachtwoord in de inloggegevens niet klopt", () => {
+    setup();
+    provisionAccount(db, credentialsPath);
+    writeFileSync(
+      credentialsPath,
+      JSON.stringify({ username: AGENT_USERNAME, password: "wrong" }),
+    );
+    expect(() => provisionAccount(db, credentialsPath)).toThrow("do not match");
+  });
+
+  it("verandert geen wachtwoord als het account bestaat maar de inloggegevens ontbreken", () => {
+    setup();
+    provisionAccount(db, credentialsPath);
+    const passwordHash = user(AGENT_USERNAME)?.password_hash;
+    rmSync(credentialsPath);
+    expect(() => provisionAccount(db, credentialsPath)).toThrow(
+      "without credentials",
+    );
+    expect(user(AGENT_USERNAME)?.password_hash).toBe(passwordHash);
   });
 });
