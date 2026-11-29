@@ -7,6 +7,7 @@
         <div
           v-if="introText"
           class="intro-content ql-editor"
+          @click="handleLocalLinks"
           v-html="introText.text"
         />
         <!-- eslint-enable vue/no-v-html -->
