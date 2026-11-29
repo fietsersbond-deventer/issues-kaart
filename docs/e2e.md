@@ -113,9 +113,9 @@ pnpm typecheck:e2e
 pnpm exec playwright show-report
 ```
 
-De PR/MR-workflow voert lint, typechecks, unit-tests met coverage en de build uit.
-Chromium installeren en E2E uitvoeren horen uitsluitend bij de deploymentpipeline;
-de koppeling met die deploymenttrigger moet nog worden ingesteld. De lokale
+De CI-workflow voert lint, typechecks, unit-tests met coverage en de build uit,
+en draait in een aparte job `pnpm test:e2e:ci` met Chromium. Faalt die job, dan
+staan rapport en traces in het artifact `playwright-results`. De lokale
 HTML-/JUnit-rapporten, failure-screenshots en traces staan in `playwright-report/`
 en `test-results/` (beide genegeerd door Git).
 
@@ -155,9 +155,8 @@ worker, zonder retries en met de normale timeouts. Het gebruikt dezelfde
 Playwright-configuratie en typecontrole als `test:e2e`, weigert `test.only` en
 neemt voor iedere test een trace op, ook als die slaagt. Rapporten en traces
 staan in `playwright-report/` en `test-results/`. Je kunt een bestand, `--grep`
-of `--last-failed` meegeven om de reproductie te beperken. Dit commando is ook
-het toekomstige ingangspunt voor de deploymentpipeline; er is nu geen
-automatische E2E-run in CI.
+of `--last-failed` meegeven om de reproductie te beperken. CI gebruikt hetzelfde
+commando.
 
 `test:e2e:debug` opent Chromium en Inspector om acties stap voor stap uit te voeren;
 de testtimeout staat in deze modus uit. De server heeft nog steeds maximaal
