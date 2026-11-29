@@ -19,6 +19,12 @@
 </template>
 
 <script setup lang="ts">
+import OlFeature from "vue3-openlayers/map/OlFeature";
+import OlOverlay from "vue3-openlayers/map/OlOverlay";
+import OlStyle from "vue3-openlayers/styles/OlStyle";
+import OlStyleFill from "vue3-openlayers/styles/OlStyleFill";
+import OlStyleStroke from "vue3-openlayers/styles/OlStyleStroke";
+import OlGeomPolygon from "vue3-openlayers/geometries/OlGeomPolygon";
 import { fromLonLat } from "ol/proj";
 
 const { color, coordinates, selected } = defineProps<{

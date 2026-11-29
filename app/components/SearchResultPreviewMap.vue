@@ -4,12 +4,12 @@
       <ol-view :center="center" :zoom="15" projection="EPSG:3857" />
       <ol-tile-layer>
         <ol-source-wmts
-          url="https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0?TILEMATRIXSET=EPSG:28992"
+          url="https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0"
+          matrix-set="EPSG:28992"
           layer="standaard"
           :projection="rdProjection"
           attributions='&copy; <a href="https://www.kadaster.nl">Kadaster</a>'
           format="image/png"
-          style="default"
         />
       </ol-tile-layer>
       <ol-vector-layer :style="previewStyle">
@@ -20,8 +20,14 @@
 </template>
 
 <script setup lang="ts">
+import OlMap from "vue3-openlayers/map/OlMap";
+import OlView from "vue3-openlayers/map/OlView";
+import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
+import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
+import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
+import OlSourceWmts from "vue3-openlayers/sources/OlSourceWMTS";
 import type { Geometry } from "geojson";
-import type OlMap from "ol/Map";
+import type OpenLayersMap from "ol/Map";
 import { Feature } from "ol";
 import GeoJSONFormat from "ol/format/GeoJSON";
 import Point from "ol/geom/Point";
@@ -120,7 +126,7 @@ const previewStyle = new Style({
   fill: new Fill({ color: "rgba(33, 150, 243, 0.15)" }),
 });
 
-const mapRef = useTemplateRef<{ map?: OlMap }>("mapRef");
+const mapRef = useTemplateRef<{ map?: OpenLayersMap }>("mapRef");
 
 function fitToTarget() {
   const map = mapRef.value?.map;

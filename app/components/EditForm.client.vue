@@ -360,9 +360,4 @@ async function confirmDelete() {
 .quill-editor {
   height: 250px;
 }
-
-/* Force Quill editor to fit within container */
-:deep(.ql-container) {
-  height: calc(100% - 42px) !important; /* 42px is the toolbar height */
-}
 </style>

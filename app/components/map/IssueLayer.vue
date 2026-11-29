@@ -55,11 +55,19 @@
 </template>
 
 <script setup lang="ts">
+import OlFeature from "vue3-openlayers/map/OlFeature";
+import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
+import OlSourceCluster from "vue3-openlayers/sources/OlSourceCluster";
+import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
+import OlGeomLineString from "vue3-openlayers/geometries/OlGeomLineString";
+import OlGeomPoint from "vue3-openlayers/geometries/OlGeomPoint";
+import OlGeomPolygon from "vue3-openlayers/geometries/OlGeomPolygon";
+import OlInteractionModify from "vue3-openlayers/interactions/OlInteractionModify";
 import type VectorSource from "ol/source/Vector";
 import { watch } from "vue";
-import type { UnwrapRef } from "vue";
 import type { MapIssue, NewIssue } from "~~/shared/types/Issue";
 import type { Collection, Feature } from "ol";
+import type { FeatureLike } from "ol/Feature";
 import type { LineString, Point, Polygon } from "ol/geom";
 import type { ModifyEvent } from "ol/interaction/Modify";
 import type { Style } from "ol/style";
@@ -72,11 +80,9 @@ import {
 
 const { clusterEnabled, editing, featureStyle, issues, zoom } = defineProps<{
   issues: (MapIssue | NewIssue)[];
-  featureStyle: (feature: Feature) => Style | Style[] | undefined;
+  featureStyle: (feature: FeatureLike) => Style | Style[] | undefined;
   modifyEnabled: boolean;
-  selectedFeatures: UnwrapRef<
-    Collection<Feature<Point | LineString | Polygon>>
-  >;
+  selectedFeatures: Collection<Feature<Point | LineString | Polygon>>;
   clusterEnabled?: boolean;
   zoom?: number;
   editing?: boolean;
@@ -94,14 +100,14 @@ watch(clustering, () => source.value?.changed());
 
 const emit = defineEmits<{ modifyend: [event: ModifyEvent] }>();
 
-function style(feature: Feature) {
+function style(feature: FeatureLike) {
   // The cluster layers render points while the original layer still renders
   // lines and polygons and remains the source for Modify.
   if (clustering.value && feature.getGeometry()?.getType() === "Point") return;
   return featureStyle(feature);
 }
 
-function clusterStyle(feature: Feature) {
+function clusterStyle(feature: FeatureLike) {
   return featureStyle(feature);
 }
 

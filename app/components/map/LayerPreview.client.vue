@@ -32,6 +32,11 @@
 </template>
 
 <script setup lang="ts">
+import OlMap from "vue3-openlayers/map/OlMap";
+import OlView from "vue3-openlayers/map/OlView";
+import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
+import OlSourceTileWms from "vue3-openlayers/sources/OlSourceTileWMS";
+import OlSourceXyz from "vue3-openlayers/sources/OlSourceXYZ";
 defineProps<{
   name: string;
   center: number[];

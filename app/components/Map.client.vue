@@ -64,7 +64,12 @@
 </template>
 
 <script setup lang="ts">
+import OlMap from "vue3-openlayers/map/OlMap";
+import OlView from "vue3-openlayers/map/OlView";
+import OlInteractionSelect from "vue3-openlayers/interactions/OlInteractionSelect";
+import OlAttributionControl from "vue3-openlayers/controls/OlAttributionControl";
 import type { Feature } from "ol";
+import type { FeatureLike } from "ol/Feature";
 import type IssueLayer from "./map/IssueLayer.vue";
 import type AddFeature from "./map/AddFeature.vue";
 import type { SelectEvent } from "ol/interaction/Select";
@@ -179,7 +184,7 @@ const isMapSmall = computed(() => {
 
 // Use the same styling for the issue layer and the selection overlay.
 // Read the current selection and zoom each time OpenLayers calls this function.
-function style(feature: Feature) {
+function style(feature: FeatureLike) {
   const members: Feature[] | undefined = feature.get("features");
   if (members && members.length > 1) {
     const color: string = members[0]?.get("legend")?.color || "#2196F3";
@@ -206,17 +211,6 @@ defineExpose({
   preferredLayer,
 });
 </script>
-
-<style>
-/* Ensure the ol-counter is hidden in the layer switcher */
-:deep(.ol-counter) {
-  display: none !important;
-}
-
-:deep(.ol-control.ol-layerswitcher-image .ol-counter) {
-  display: none !important;
-}
-</style>
 
 <style>
 .map-icon-container {

@@ -21,6 +21,8 @@
 </template>
 
 <script setup lang="ts">
+import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
+import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
 import type OlMap from "ol/Map";
 import { Feature, type MapBrowserEvent } from "ol";
 import { MultiPolygon, Polygon } from "ol/geom";

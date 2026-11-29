@@ -23,6 +23,11 @@
 </template>
 
 <script setup lang="ts">
+import OlFeature from "vue3-openlayers/map/OlFeature";
+import OlOverlay from "vue3-openlayers/map/OlOverlay";
+import OlStyle from "vue3-openlayers/styles/OlStyle";
+import OlStyleIcon from "vue3-openlayers/styles/OlStyleIcon";
+import OlGeomPoint from "vue3-openlayers/geometries/OlGeomPoint";
 import { fromLonLat } from "ol/proj";
 
 const { coordinates } = defineProps<{

@@ -30,13 +30,12 @@
     :base-layer="true"
   >
     <ol-source-wmts
-      ref="luchtfoto-source"
-      url="https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0?TILEMATRIXSET=EPSG:28992"
+      url="https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0"
+      matrix-set="EPSG:28992"
       layer="Actueel_ortho25"
       :projection="rdProjection"
       attributions='&copy; <a href="https://www.kadaster.nl">Kadaster</a>'
       format="image/png"
-      style="default"
     />
   </ol-tile-layer>
 
@@ -47,16 +46,19 @@
   >
     <ol-source-wmts
       ref="lufolabels-source"
-      url="https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0?TILEMATRIXSET=EPSG:28992"
+      url="https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0"
+      matrix-set="EPSG:28992"
       layer="labels"
       :projection="rdProjection"
       format="image/png"
-      style="default"
     />
   </ol-tile-layer>
 </template>
 
 <script setup lang="ts">
+import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
+import OlSourceWmts from "vue3-openlayers/sources/OlSourceWMTS";
+import OlSourceXyz from "vue3-openlayers/sources/OlSourceXYZ";
 import { register } from "ol/proj/proj4.js";
 import proj4 from "proj4";
 import Projection from "ol/proj/Projection";
@@ -64,15 +66,15 @@ import Projection from "ol/proj/Projection";
 // Layer preference management
 const { preferredLayer, watchLayerVisibility } = useMapLayerPreference();
 
-// Observe the same layer and source refs as the original map component.
-const luchtfotoSource = useTemplateRef("luchtfoto-source");
+// Observe the base layer refs to remember the chosen background.
+const luchtfoto = useTemplateRef("luchtfoto");
 const light = useTemplateRef("light");
 const fietskaart = useTemplateRef("fietskaart");
 
 // Watch for layer visibility changes and update preferred layer
 watchLayerVisibility(light, "Licht");
 watchLayerVisibility(fietskaart, "Fiets");
-watchLayerVisibility(luchtfotoSource, "Foto");
+watchLayerVisibility(luchtfoto, "Foto");
 
 proj4.defs(
   "EPSG:28992",
