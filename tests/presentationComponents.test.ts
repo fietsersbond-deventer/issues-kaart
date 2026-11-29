@@ -5,8 +5,8 @@
 // MobileCollapsible, Intro, IssueDetails, ShareButton, ImageViewer,
 // TextEditorDialog, IssueComments, CommentEditor en StreetViewDialog.
 //
-// Echt: de componenten, getContrastColor, parseDbTimestamp en
-// useStreetViewEmbeds. Nep: Vuetify (eenvoudige stubs; VIcon toont zijn icoon
+// Echt: de componenten, getContrastColor, parseDbTimestamp, handleLocalLinks
+// en useStreetViewEmbeds. Nep: Vuetify (eenvoudige stubs; VIcon toont zijn icoon
 // als `data-icon`, een Iconify-icoon als `data-iconify`, een tooltip zet zijn
 // tekst in `data-tooltip`), Quill, de snackbar (showError, showSuccess,
 // showPersistent zijn mocks), de filters, de API's en de browser-API's voor
@@ -39,6 +39,7 @@ import CommentEditor from "../app/components/CommentEditor.client.vue";
 import StreetViewDialog from "../app/components/StreetViewDialog.vue";
 import { getContrastColor } from "../app/utils/getContrastColor";
 import { parseDbTimestamp } from "../app/utils/parseDbTimestamp";
+import { handleLocalLinks } from "../app/utils/handleLocalLinks";
 import { useStreetViewEmbeds } from "../app/composables/useStreetViewEmbeds";
 import type { Issue } from "../shared/types/Issue";
 import type { Comment } from "../shared/types/Comment";
@@ -114,6 +115,7 @@ beforeEach(() => {
   vi.stubGlobal("useVDisplay", () => ({ mobile }));
   vi.stubGlobal("getContrastColor", getContrastColor);
   vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
+  vi.stubGlobal("handleLocalLinks", handleLocalLinks);
   vi.stubGlobal("useAuth", () => ({ status: auth }));
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useCategoryFilters", () => ({
@@ -562,18 +564,24 @@ describe("MobileCollapsible", () => {
 
 describe("Intro", () => {
   const EDIT_BUTTON = 'button[aria-label="Introductie bewerken"]';
+  const navigate = vi.fn();
 
   beforeEach(() => {
+    navigate.mockReset();
+    vi.stubGlobal("navigateTo", navigate);
     vi.stubGlobal("useTitle", vi.fn());
     vi.stubGlobal("useTexts", () => ({
       getText: () => ({
         key: "intro.content",
-        text: "<h1>Welcome</h1>",
+        text:
+          "<h1>Welcome</h1>" +
+          '<a href="/kaart/2" target="_blank"><span>Local</span></a>',
         text_type: "rich",
       }),
     }));
     wrapper = mount(Intro, {
       global: {
+        mocks: { handleLocalLinks },
         stubs: { ...stubs, TextEditorDialog: Field },
         directives: { tooltip: () => {} },
       },
@@ -582,6 +590,12 @@ describe("Intro", () => {
 
   it("toont de introductietekst als opgemaakte tekst", () => {
     expect(wrapper.get("h1").text()).toBe("Welcome");
+  });
+
+  it("opent een relatieve link binnen de app, ook met target _blank", async () => {
+    await wrapper.get("a span").trigger("click");
+
+    expect(navigate).toHaveBeenCalledWith("/kaart/2");
   });
 
   it("opent de editor met de bewerkknop", async () => {

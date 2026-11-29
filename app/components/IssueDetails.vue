@@ -61,30 +61,6 @@ const dateFormat = new Intl.DateTimeFormat("nl-NL", {
 // Date of the last change (the API falls back to the creation date).
 const issueDate = computed(() => parseDbTimestamp(issue.updated_at));
 
-// if a link is relative, use navigateTo()
-function handleLocalLinks(event: MouseEvent) {
-  const target = event.target;
-  if (!(target instanceof Element)) {
-    return;
-  }
-
-  const link = target.closest("a");
-  const href = link?.getAttribute("href");
-  if (
-    !link ||
-    !href ||
-    /^[a-z][a-z\d+.-]*:/i.test(href) ||
-    href.startsWith("//") ||
-    href.startsWith("#")
-  ) {
-    return;
-  }
-
-  event.preventDefault();
-  const destination = new URL(href, window.location.href);
-  navigateTo(`${destination.pathname}${destination.search}${destination.hash}`);
-}
-
 // Referentie naar de container waarin de omschrijving (via v-html) gerenderd
 // wordt. Nodig omdat we daarna handmatig door de resulterende DOM moeten lopen
 // (v-html-inhoud is voor Vue "onzichtbare" platte HTML, geen component-tree).
