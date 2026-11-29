@@ -26,6 +26,35 @@ pnpm build
   Verwijder geen falende tests of broncode uit de meting om controles te laten slagen.
 - Controleer vóór oplevering ook lint, types en de build.
 
+### Leesbaarheid
+
+Een test moet zonder hulp te begrijpen zijn: wat wordt getest, met welke
+gegevens en waarom is de verwachte uitkomst juist.
+
+- **Eén gedraging per test.** De testnaam beschrijft dat gedrag in gewone taal
+  ("stopt met clusteren vanaf zoom 18"), niet de implementatie. Splits een test
+  die meerdere dingen achter elkaar controleert.
+- **Geen voorwaarden in verwachtingen.** Schrijf geen
+  `expect(x).toBe(selected ? a : b)`; maak twee tests.
+- **Geen onverklaarde getallen.** Bereken een verwachte waarde leesbaar
+  (`fromLonLat([6, 52])` in plaats van `667916.94476`), of zet de berekening in
+  commentaar (`// 64 × 0,45 / 2 + 1`).
+- **Tabellen met benoemde kolommen.** Gebruik in `it.each` objecten
+  (`{ zoom: 14, scale: 0.45 }`) in plaats van naamloze arrays, en zet de regel
+  achter de tabel in één zin erboven.
+- **Lees uitkomsten als betekenis.** Liever `visibleLayers()` →
+  `["Foto", "Straatnamen"]` dan een rij booleans; liever de huidige lagen tellen
+  dan het aantal aanroepen van een mock.
+- **Benoemde hulpfuncties** voor herhaalde of technische stappen
+  (`clickFeatures()`, `clusterSizes()`), met een korte docstring als de naam
+  niet alles zegt.
+- **Groepeer met `describe` per onderwerp** ("Kaart: achtergrondlagen"), niet
+  per moment in de geschiedenis van de code.
+- **Leg nep-implementaties uit.** Zet bij stubs en mocks in een paar regels
+  wat echt is, wat nep is en welke vaste waarden de nep gebruikt.
+- **Herhaal geen tests van een lager niveau.** Test in een component dat het de
+  juiste waarden doorgeeft; de berekening zelf hoort in de test van de util.
+
 ## Testconfiguratie
 
 `vitest.config.ts` laat tests standaard in Node.js draaien. Componenttests
