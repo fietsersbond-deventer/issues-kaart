@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   parseArgs,
   parseCpuTicks,
-  parseRss,
+  parseKilobytes,
   summarizeReport,
   summarizeSamples,
 } from "../scripts/stress-instances.mjs";
@@ -54,11 +54,10 @@ describe("stress-instances options", () => {
 });
 
 describe("process sampling", () => {
-  it("reads resident memory from /proc/<pid>/status", () => {
-    expect(parseRss("Name:\tnode\nVmRSS:\t  123456 kB\nThreads: 11\n")).toBe(
-      123456 * 1024,
-    );
-    expect(parseRss("Name:\tnode\n")).toBe(0);
+  it("reads a field in kB from /proc/<pid>/smaps_rollup", () => {
+    const rollup = "Rss:  182192 kB\nPss:  150000 kB\nPss_Anon: 120000 kB\n";
+    expect(parseKilobytes(rollup, "Pss")).toBe(150000 * 1024);
+    expect(parseKilobytes(rollup, "Swap")).toBe(0);
   });
 
   it("reads user and system ticks, also with spaces in the process name", () => {
@@ -72,27 +71,27 @@ describe("process sampling", () => {
       {
         time: 0,
         processes: [
-          { rss: 100, ticks: 0 },
-          { rss: 200, ticks: 0 },
+          { memory: 100, ticks: 0 },
+          { memory: 200, ticks: 0 },
         ],
       },
       {
         time: 2000,
         processes: [
-          { rss: 150, ticks: 100 },
-          { rss: 250, ticks: 100 },
+          { memory: 150, ticks: 100 },
+          { memory: 250, ticks: 100 },
         ],
       },
     ];
     expect(summarizeSamples(samples, 100)).toEqual({
-      rssTotalAverage: 350,
-      rssTotalPeak: 400,
+      memoryTotalAverage: 350,
+      memoryTotalPeak: 400,
       cpuPercentAverage: 100,
       cpuPercentPeak: 100,
     });
     expect(summarizeSamples([], 100)).toEqual({
-      rssTotalAverage: 0,
-      rssTotalPeak: 0,
+      memoryTotalAverage: 0,
+      memoryTotalPeak: 0,
       cpuPercentAverage: 0,
       cpuPercentPeak: 0,
     });

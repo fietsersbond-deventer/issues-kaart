@@ -89,7 +89,7 @@ Het script [`scripts/stress-instances.mjs`](../scripts/stress-instances.mjs):
 3. bezoekt elke instantie eenmaal en meet na `--idle` seconden het geheugen;
 4. belast alle instanties tegelijk met het scenario `instances`
    (`--rate` nieuwe bezoekers per seconde per instantie, standaard 0,1) en
-   meet ondertussen elke 2 seconden geheugen (RSS) en CPU per proces;
+   meet ondertussen elke 2 seconden geheugen (PSS) en CPU per proces;
 5. schrijft een samenvatting naar `.data/stress/instances-<tijd>.json`.
 
 Opties: `--instances`, `--base-port`, `--rate`, `--duration`, `--idle`, `--db`
@@ -100,7 +100,10 @@ Logs van de instanties staan in `.data/stress/instances/<n>/server.log`.
 ### Uitkomst lezen
 
 - **Geheugen in rust per instantie** × het gewenste aantal instanties is het
-  minimum aan RAM dat de VPS naast het besturingssysteem nodig heeft.
+  minimum aan RAM dat de VPS naast het besturingssysteem nodig heeft. Het
+  script meet PSS: geheugen dat processen delen (zoals het Node-programma)
+  telt maar één keer mee. Processen die dagen draaien groeien nog; vergelijk
+  met `free -m` en `pm2 list` op de VPS.
 - **Piekgeheugen onder belasting** laat zien hoeveel ruimte er nodig is bij
   drukte.
 - **CPU** is opgeteld over alle instanties; 100% is één kern volledig bezet.
@@ -110,3 +113,19 @@ Logs van de instanties staan in `.data/stress/instances/<n>/server.log`.
 Vergelijk de uitkomst met het geheugen en het aantal kernen van de VPS
 (`free -m`, `nproc`). Een lokale machine is meestal sneller dan een VPS; neem
 de CPU-cijfers daarom als ondergrens.
+
+## Geheugen begrenzen met PM2
+
+In [`ecosystem.config.example.cjs`](../ecosystem.config.example.cjs) staan twee
+opties per instantie:
+
+- `max_memory_restart: "350M"`: PM2 herstart het proces als het geheugen (RSS)
+  daarboven komt. PM2 controleert dit ongeveer elke 30 seconden; tijdens de
+  herstart is de instantie een paar seconden niet bereikbaar.
+- `node_args: "--max-old-space-size=128"`: begrenst de V8-heap. Lokaal maakt dit
+  bij korte tests weinig verschil (de heap blijft kleiner), maar het remt de
+  groei van processen die dagen draaien. Te laag zorgt voor "heap out of
+  memory"; een instantie draaide lokaal nog goed met 64 MB.
+
+Laad wijzigingen met `pm2 reload ecosystem.config.cjs` en volg daarna de kolom
+mem en het aantal herstarts in `pm2 list`.
