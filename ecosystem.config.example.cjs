@@ -3,6 +3,11 @@ module.exports = {
     {
       name: "fietsersbond",
       script: "./server/index.mjs",
+      // Begrens de V8-heap, zodat het proces niet over dagen ongemerkt groeit.
+      node_args: "--max-old-space-size=128",
+      // Vangnet: herstart het proces als het geheugen (RSS) hierboven komt.
+      // Een instantie gebruikt in productie ~150–300 MB; zie docs/stresstests.md.
+      max_memory_restart: "350M",
       env: {
         NUXT_POSTMARK_API_KEY: "your-postmark-api-key-here",
         NUXT_JWT_SECRET: "your-jwt-secret-here",

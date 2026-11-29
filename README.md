@@ -106,6 +106,11 @@ pnpm run test:ui
 Zie [linting en formatteren](docs/linting.md) voor uitleg over de configuratie,
 importgrenzen, het formatterbereik en het oplossen van lintfouten.
 
+### Stresstests
+
+Met Artillery (in Docker) kun je de belasting door bezoekers en het aantal
+instanties per server meten. Zie [stresstests](docs/stresstests.md).
+
 ### Kaartgegevens importeren
 
 Beheerders kunnen GeoJSON-, KML- en KMZ-bestanden (zoals een export uit Google My Maps) importeren via **Beheer → Importeren**. Zie [kaartgegevens importeren](docs/geojson-import.md).
