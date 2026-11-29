@@ -15,6 +15,8 @@ export default defineEventHandler((event) => {
 
   if (issue && issue.slug) {
     const query = url.search ? url.search : "";
-    sendRedirect(event, `/kaart/${issue.slug}${query}`, 302);
+    // Zonder return rendert Nuxt de pagina alsnog en gaat de geroteerde
+    // refresh-token verloren, waardoor de gebruiker na de redirect is uitgelogd.
+    return sendRedirect(event, `/kaart/${issue.slug}${query}`, 302);
   }
 });

@@ -93,7 +93,8 @@ describe("issue persistence contracts with the migrated schema", () => {
     "stuurt numerieke kaart-URL's naar de slug met behoud van queryparameters: %s",
     async (query) => {
       const issue = await create();
-      const redirect = vi.fn();
+      const sent = Promise.resolve();
+      const redirect = vi.fn(() => sent);
       vi.stubGlobal("sendRedirect", redirect);
       vi.stubGlobal(
         "getRequestURL",
@@ -102,7 +103,8 @@ describe("issue persistence contracts with the migrated schema", () => {
       const middleware = (
         await import("../server/middleware/redirect-numeric-issue-ids")
       ).default;
-      middleware(h.event);
+      // Returning the response stops Nitro from also rendering the page.
+      expect(middleware(h.event)).toBe(sent);
       expect(redirect).toHaveBeenCalledExactlyOnceWith(
         h.event,
         `/kaart/${issue.slug}${query}`,
@@ -129,7 +131,7 @@ describe("issue persistence contracts with the migrated schema", () => {
       `/kaart/${issue.id}/extra`,
     ]) {
       url = new URL(path, "https://example.test");
-      middleware(h.event);
+      expect(middleware(h.event)).toBeUndefined();
       expect(redirect).not.toHaveBeenCalled();
     }
     db.prepare("UPDATE issues SET slug = '' WHERE id = ?").run(issue.id!);
