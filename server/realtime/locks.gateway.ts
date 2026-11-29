@@ -2,6 +2,7 @@ import type { Peer as WebSocketPeer } from "crossws";
 import { getDb } from "../utils/db";
 import { getPeerSession } from "../utils/peerSession";
 import { defineGateway } from "./gateway";
+import { broadcast, sendTo } from "./peers";
 
 // Store editing status: { issueId: { peer: string, username: string, displayName: string, lockedAt: number } }
 type PeerInfo = {
@@ -11,7 +12,7 @@ type PeerInfo = {
   lockedAt: number;
 };
 
-const editingStatus: Record<string, PeerInfo | undefined> = {};
+const editingStatus: Record<string, PeerInfo> = {};
 
 // Idle timeout for locks (15 minutes)
 const LOCK_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -39,8 +40,14 @@ setInterval(() => {
     console.log(
       `[locks] ${cleanedCount} verlopen locks opgeruimd na idle timeout`,
     );
+    broadcastEditingStatus();
   }
 }, 60 * 1000); // Check every minute
+
+/** Every logged-in user, the sender included, gets the new lock state. */
+function broadcastEditingStatus() {
+  broadcast("users", "editing-status", editingStatus);
+}
 
 // Helper function to get issue title
 function getIssueTitle(issueId: number): string {
@@ -61,17 +68,6 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
     payload?: Record<string, unknown>;
     [key: string]: unknown;
   };
-
-  if (message.type === "get-peer-id") {
-    // Send peer ID to client
-    peer.send(
-      JSON.stringify({
-        type: "peer-connected",
-        payload: peer.toString(),
-      }),
-    );
-    return true; // Message handled
-  }
 
   if (message.type === "lockIssue" || message.type === "unlockIssue") {
     // Get verified user data from peer session (server-side)
@@ -112,9 +108,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
         // Lock has expired, allow new lock
       } else {
         // Send current editing status to inform client about the existing lock
-        peer.send(
-          JSON.stringify({ type: "editing-status", payload: editingStatus }),
-        );
+        sendTo(peer, "editing-status", editingStatus);
         return false; // Message handled but rejected - different peer is editing
       }
     }
@@ -136,16 +130,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
       console.log(`${displayName} stopped editing ${issueTitle}`);
     }
 
-    // Broadcast the updated editing status to all peers
-    peer.publish(
-      "editing-status",
-      JSON.stringify({ type: "editing-status", payload: editingStatus }),
-    );
-
-    // Send the updated editing status back to the sender
-    peer.send(
-      JSON.stringify({ type: "editing-status", payload: editingStatus }),
-    );
+    broadcastEditingStatus();
 
     return true; // Message handled
   } else if (message.type === "clearMyLocks") {
@@ -179,16 +164,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
         )} (reconnected without selected issue)`,
       );
 
-      // Broadcast the updated editing status to all peers
-      peer.publish(
-        "editing-status",
-        JSON.stringify({ type: "editing-status", payload: editingStatus }),
-      );
-
-      // Send the updated editing status back to the sender
-      peer.send(
-        JSON.stringify({ type: "editing-status", payload: editingStatus }),
-      );
+      broadcastEditingStatus();
     }
 
     return true; // Message handled
@@ -198,14 +174,8 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
 }
 
 export function initializeLockForPeer(peer: WebSocketPeer) {
-  // Subscribe to lock-related events
-  peer.subscribe("lockIssue");
-  peer.subscribe("unlockIssue");
-  peer.subscribe("clearMyLocks");
-  peer.subscribe("editing-status");
-
   // Send current editing status to the connecting user
-  peer.send(JSON.stringify({ type: "editing-status", payload: editingStatus }));
+  sendTo(peer, "editing-status", editingStatus);
 }
 
 export function cleanupLockForPeer(peer: WebSocketPeer) {
@@ -227,14 +197,7 @@ export function cleanupLockForPeer(peer: WebSocketPeer) {
       }
     });
 
-    // Broadcast the updated editing status to all peers
-    peer.publish(
-      "editing-status",
-      JSON.stringify({
-        type: "editing-status",
-        payload: editingStatus,
-      }),
-    );
+    broadcastEditingStatus();
   }, 500);
 }
 

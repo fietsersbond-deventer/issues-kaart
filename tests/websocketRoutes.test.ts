@@ -26,8 +26,6 @@ function peer(
   return {
     toString: () => id,
     send: vi.fn(),
-    subscribe: vi.fn(),
-    publish: vi.fn(),
     close: vi.fn(),
     request: { url: "http://localhost/ws", headers },
   };
@@ -69,8 +67,6 @@ it("identifies users by the auth cookie, initializes their channels and cleans u
     "online-users",
     "peer-connected",
   ]);
-  expect(p.subscribe).toHaveBeenCalledWith("presence");
-  expect(p.subscribe).toHaveBeenCalledWith("editing-status");
   ws.message(cast(p), { toString: () => JSON.stringify({ type: "unknown" }) });
   ws.message(cast(p), { toString: () => "not JSON" });
   ws.error(cast(p), new Error("socket"));

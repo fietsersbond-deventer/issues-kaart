@@ -20,6 +20,15 @@ export function removePeer(peer: WebSocketPeer): void {
   Object.values(groups).forEach((peers) => peers.delete(peer));
 }
 
+/** Sends a typed message to one peer. */
+export function sendTo<T extends keyof WebSocketEvents>(
+  peer: WebSocketPeer,
+  type: T,
+  payload: WebSocketEvents[T],
+): void {
+  peer.send(JSON.stringify({ type, payload }));
+}
+
 /** Sends a typed message to every peer in the group. */
 export function broadcast<T extends keyof WebSocketEvents>(
   group: PeerGroup,
