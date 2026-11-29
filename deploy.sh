@@ -16,7 +16,15 @@ if [ -z "$DEPLOYMENT_TARGET" ]; then
 fi
 
 
-npm run build
+# SKIP_BUILD=1 deploys an existing build, e.g. the one CI already tested
+if [ "${SKIP_BUILD:-}" = "1" ]; then
+  if [ ! -f .output/server/index.mjs ]; then
+    echo "SKIP_BUILD=1, but .output/server/index.mjs is missing."
+    exit 1
+  fi
+else
+  npm run build
+fi
 
 # Update package.json on remote
 rsync -avz package.json "$DEPLOYMENT_TARGET/package.json"

@@ -146,7 +146,8 @@ DEPLOYMENT_TARGET=user@host:/path/to/deploy ./deploy.sh
 
 Het script:
 
-1. Bouwt de applicatie (`npm run build`)
+1. Bouwt de applicatie (`npm run build`), behalve met `SKIP_BUILD=1`: dan
+   gebruikt het de bestaande `.output`
 2. Synchroniseert `package.json` naar de remote server
 3. Synchroniseert de `.output` directory (server, public, nitro.json)
 4. Herstart de applicatie via PM2 op de remote server
@@ -160,8 +161,9 @@ Het script:
 
 **Automatische deployment via CI:**
 
-De workflow `.github/workflows/ci.yml` voert `deploy.sh` automatisch uit na een
-geslaagde `test`-job bij elke push naar `main`. Stel hiervoor in de repository
+De workflow `.github/workflows/ci.yml` voert `deploy.sh` automatisch uit na
+geslaagde `test`- en `e2e`-jobs bij elke push naar `main`. De deploy-job bouwt
+niet opnieuw, maar gebruikt met `SKIP_BUILD=1` de build uit de `test`-job. Stel hiervoor in de repository
 (environment `production`) de volgende secrets in:
 
 - `DEPLOY_SSH_KEY`: privésleutel met toegang tot de remote server
