@@ -719,6 +719,8 @@ describe("IssueDetails", () => {
         description:
           '<a href="/kaart/2?cat=1#detail"><span>Local</span></a>' +
           '<a href="https://example.test">External</a>' +
+          `<a href="${window.location.origin}/kaart/3?cat=2#detail">Absolute</a>` +
+          '<a href="mailto:info@example.test">Mail</a>' +
           '<a href="#same">Hash</a>',
       });
     });
@@ -740,6 +742,18 @@ describe("IssueDetails", () => {
       await wrapper.get("a span").trigger("click");
 
       expect(navigate).toHaveBeenCalledWith("/kaart/2?cat=1#detail");
+    });
+
+    it("opent een absolute link naar de eigen site binnen de app", async () => {
+      await clickLink("Absolute");
+
+      expect(navigate).toHaveBeenCalledWith("/kaart/3?cat=2#detail");
+    });
+
+    it("laat een mailto-link aan de browser over", async () => {
+      await clickLink("Mail");
+
+      expect(navigate).not.toHaveBeenCalled();
     });
 
     it("laat een externe link aan de browser over", async () => {
