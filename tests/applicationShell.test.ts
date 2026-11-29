@@ -1,6 +1,22 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+//
+// Het raamwerk van de app: navigatiebalk, app.vue met meldingen, de kaart-
+// indelingen voor desktop en mobiel, de kaart-, onderwerp-, beheer- en
+// instappagina's, en de plugins voor viewportbreedte en Matomo.
+//
+// Echt: de componenten, pagina's en plugins, en useFilterQuery, useListQuery,
+// useIssueEditAvailability en useSnackbar waar een test die aanzet. Nep:
+// Vuetify (eenvoudige stubs), de kaart en panelen (alleen hun slots of een
+// lege stub) en de Nuxt-composables. De nepwaarden staan onder "Toestand":
+// standaard is de gebruiker ingelogd beheerder op een desktop van 1280 px,
+// met verbinding en zonder dat een ander het onderwerp bewerkt.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  enableAutoUnmount,
+  mount,
+  flushPromises,
+  type VueWrapper,
+} from "@vue/test-utils";
 import { defineComponent, ref, effectScope, h, Suspense } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
@@ -12,17 +28,24 @@ import Mobile from "../app/components/layout/Mobile.vue";
 import MapPage from "../app/pages/kaart.vue";
 import IssuePage from "../app/pages/kaart/[id].vue";
 import { useIssueEditAvailability } from "../app/composables/useIssueEditAvailability";
-import Admin from "../app/pages/admin.vue";
-import Login from "../app/pages/login.vue";
-import Welcome from "../app/pages/kaart/index.vue";
-import Index from "../app/pages/index.vue";
+import AdminPage from "../app/pages/admin.vue";
+import LoginPage from "../app/pages/login.vue";
+import WelcomePage from "../app/pages/kaart/index.vue";
+import IndexPage from "../app/pages/index.vue";
 import type { Issue } from "../shared/types/Issue";
 import { isExistingIssue } from "../shared/types/Issue";
 import type { ModuleRuntimeHooks } from "vuetify-nuxt-module";
+
+// ---------------------------------------------------------------------------
+// Nep-onderdelen
+// ---------------------------------------------------------------------------
+
+/** De kaart: rendert alleen de slots voor bedieningselementen, 800 px breed. */
 const MapSlot = defineComponent({
   template:
     '<div><slot name="bottom-left-controls" :map-width="800" /><slot name="top-left-controls" /></div>',
 });
+/** VNavigationDrawer: een <aside> met de breedte als attribuut. */
 const Drawer = defineComponent({
   props: ["width"],
   template: '<aside :data-width="width"><slot /></aside>',
@@ -65,32 +88,44 @@ const stubs = {
   EditForm: true,
   IssueDetails: true,
 };
-const status = ref("authenticated"),
-  mobile = ref(false),
-  displayWidth = ref(1280),
-  editing = ref(false),
-  connected = ref(true),
-  lockedBy = ref<string | false>(false),
-  menu = ref(false);
+
+// ---------------------------------------------------------------------------
+// Toestand
+// ---------------------------------------------------------------------------
+
+const DESKTOP_WIDTH = 1280;
+const ORGANIZATION = "Organization";
+const WEBSITE_URL = "https://example.test";
+
+const status = ref("authenticated");
+const mobile = ref(false);
+const displayWidth = ref(DESKTOP_WIDTH);
+const editing = ref(false);
+const connected = ref(true);
+/** Naam van wie het onderwerp bewerkt, of false. */
+const lockedBy = ref<string | false>(false);
+const mapMenuOpen = ref(false);
 const signOut = vi.fn();
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
+
+let wrapper: VueWrapper;
+enableAutoUnmount(afterEach);
+
 beforeEach(() => {
   vueGlobals();
   signOut.mockReset();
-  menu.value = false;
+  mapMenuOpen.value = false;
   status.value = "authenticated";
   mobile.value = false;
-  displayWidth.value = 1280;
+  displayWidth.value = DESKTOP_WIDTH;
   editing.value = false;
   connected.value = true;
   lockedBy.value = false;
   vi.stubGlobal("useAuth", () => ({ status, signOut }));
   vi.stubGlobal("useTexts", vi.fn());
+  // De koptekst is "Organization"; elke andere tekst (website, contact) een URL.
   vi.stubGlobal("useCachedTexts", () => ({
     getText: (key: string) => ({
-      text: key === "navbar.header" ? "Organization" : "https://example.test",
+      text: key === "navbar.header" ? ORGANIZATION : WEBSITE_URL,
     }),
   }));
   vi.stubGlobal("useVDisplay", () => ({ mobile, width: displayWidth }));
@@ -105,7 +140,7 @@ beforeEach(() => {
   vi.stubGlobal("useMapLayerPreference", () => ({
     preferredLayer: ref("Licht"),
   }));
-  vi.stubGlobal("useMapMenu", () => ({ open: menu }));
+  vi.stubGlobal("useMapMenu", () => ({ open: mapMenuOpen }));
   vi.stubGlobal("useIsEditing", () => ({
     isEditing: editing,
     setEditing: (value: boolean) => {
@@ -145,358 +180,731 @@ beforeEach(() => {
   vi.stubGlobal("isExistingIssue", isExistingIssue);
   vi.stubGlobal("useRoles", () => ({ isAdmin: ref(true) }));
 });
+
 afterEach(() => {
-  wrappers.splice(0).forEach((w) => w.unmount());
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-function keep<
-  T extends {
-    unmount(): void;
-  },
->(wrapper: T): T {
-  wrappers.push(wrapper);
-  return wrapper;
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+function exists(selector: string) {
+  return wrapper.find(selector).exists();
 }
-it("shows authenticated actions and logs out, then displays configured public links", async () => {
-  vi.stubGlobal("useRoute", () => ({
-    query: { cat: "1,2", tag: "bike", s: "crossing", page: "2" },
-  }));
-  vi.stubGlobal("useFilterQuery", useFilterQuery);
-  vi.stubGlobal("useListQuery", useListQuery);
-  useListQuery().rememberListQuery({
-    s: "old",
-    page: "4",
-    pageSize: "25",
-    cat: "1,2",
-    tag: "bike",
-  });
-  const wrapper = keep(
-    mount(NavBar, { global: { stubs, directives: { tooltip: () => {} } } }),
-  );
-  expect(wrapper.text()).toContain("Organization");
-  // Map and list links keep the category and tag filters; the list link also
-  // brings back the list's last search, page and page size.
-  const links = wrapper
-    .findAllComponents({ name: "VBtn" })
-    .map((button) => button.vm.$attrs.to)
-    .filter((to) => typeof to === "object");
-  expect(links).toEqual([
-    { path: "/kaart", query: { cat: "1,2", tag: "bike" } },
-    {
-      path: "/lijst",
-      query: { s: "old", page: "4", pageSize: "25", cat: "1,2", tag: "bike" },
-    },
-  ]);
-  await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
-  await flushPromises();
-  expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+
+async function logOut() {
   status.value = "unauthenticated";
   await flushPromises();
-  expect(wrapper.get('button[aria-label="Afdeling"]').attributes("href")).toBe(
-    "https://example.test",
-  );
-  expect(wrapper.find('button[aria-label="Beheer"]').exists()).toBe(false);
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("navigatiebalk op desktop", () => {
+  beforeEach(() => {
+    vi.stubGlobal("useRoute", () => ({
+      query: { cat: "1,2", tag: "bike", s: "crossing", page: "2" },
+    }));
+    vi.stubGlobal("useFilterQuery", useFilterQuery);
+    vi.stubGlobal("useListQuery", useListQuery);
+    // De laatste lijstweergave had dezelfde filters als de huidige URL.
+    useListQuery().rememberListQuery({
+      s: "old",
+      page: "4",
+      pageSize: "25",
+      cat: "1,2",
+      tag: "bike",
+    });
+    wrapper = mount(NavBar, {
+      global: { stubs, directives: { tooltip: () => {} } },
+    });
+  });
+
+  /** De `to` van de knoppen met een route-object: kaart en lijst. */
+  function routeLinks() {
+    return wrapper
+      .findAllComponents({ name: "VBtn" })
+      .map((button) => button.vm.$attrs.to)
+      .filter((to) => typeof to === "object");
+  }
+
+  it("toont de koptekst van de afdeling", () => {
+    expect(wrapper.text()).toContain(ORGANIZATION);
+  });
+
+  it("houdt in de kaartlink de categorie- en tagfilters vast", () => {
+    expect(routeLinks()[0]).toEqual({
+      path: "/kaart",
+      query: { cat: "1,2", tag: "bike" },
+    });
+  });
+
+  it("brengt met de lijstlink de laatste zoekopdracht, pagina en paginagrootte terug", () => {
+    expect(routeLinks()[1]).toEqual({
+      path: "/lijst",
+      query: { s: "old", page: "4", pageSize: "25", cat: "1,2", tag: "bike" },
+    });
+  });
+
+  it("logt uit en gaat naar de startpagina", async () => {
+    await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
+    await flushPromises();
+
+    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+  });
+
+  it("toont bezoekers een link naar de website van de afdeling", async () => {
+    await logOut();
+
+    expect(
+      wrapper.get('button[aria-label="Afdeling"]').attributes("href"),
+    ).toBe(WEBSITE_URL);
+  });
+
+  it("toont bezoekers geen link naar beheer", async () => {
+    await logOut();
+
+    expect(exists('button[aria-label="Beheer"]')).toBe(false);
+  });
 });
-it("moves secondary navbar actions into an overflow menu on mobile", async () => {
-  mobile.value = true;
-  vi.stubGlobal("useFilterQuery", () => ({}));
-  vi.stubGlobal("useListQuery", () => ({ listQuery: {} }));
+
+describe("navigatiebalk op mobiel", () => {
   const VMenu = defineComponent({
     template: '<div><slot name="activator" :props="{}" /><slot /></div>',
   });
-  const wrapper = keep(
-    mount(NavBar, {
+
+  beforeEach(() => {
+    mobile.value = true;
+    vi.stubGlobal("useFilterQuery", () => ({}));
+    vi.stubGlobal("useListQuery", () => ({ listQuery: {} }));
+    wrapper = mount(NavBar, {
       global: {
         stubs: { ...stubs, VMenu },
         directives: { tooltip: () => {} },
       },
-    }),
-  );
-  const buttonLabels = wrapper
-    .findAll("button")
-    .map((button) => button.attributes("aria-label"));
-  expect(buttonLabels).toEqual([
-    "Ga naar kaart",
-    "Ga naar lijst",
-    "Nieuw onderwerp toevoegen",
-    "Meer",
-  ]);
-  expect(
-    wrapper.findComponent({ name: "OnlineUsers" }).attributes("max-avatars"),
-  ).toBe("1");
-  const items = wrapper.findAll("a:not(.logo)");
-  expect(items.map((item) => item.text())).toEqual(["Beheer", "Uitloggen"]);
-  await items[1]!.trigger("click");
-  await flushPromises();
-  expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
-  status.value = "unauthenticated";
-  await flushPromises();
-  expect(wrapper.findAll("a:not(.logo)").map((item) => item.text())).toEqual([
-    "Afdeling",
-    "Contact",
-    "Inloggen beheer",
-  ]);
-});
-it("renders the shared snackbar as a persistent alert or transient snackbar", async () => {
-  const App = (await import("../app/app.vue")).default;
-  const { useSnackbar } = await import("../app/composables/useSnackbar");
-  const snackbar = useSnackbar();
-  snackbar.showPersistent("Offline", "warning");
-  const wrapper = keep(mount(App, { global: { stubs } }));
-  expect(wrapper.text()).toContain("Offline");
-  snackbar.showMessage("Saved");
-  await flushPromises();
-  expect(wrapper.text()).toContain("Saved");
-  expect(globalThis.useIssueNotifications).toHaveBeenCalledTimes(1);
-});
-it("sizes the desktop drawer from the Vuetify display width", async () => {
-  const wrapper = keep(mount(Desktop, { global: { stubs } }));
-  await flushPromises();
-  expect(wrapper.getComponent(Drawer).props("width")).toBe(600);
-  displayWidth.value = 800;
-  await flushPromises();
-  expect(wrapper.getComponent(Drawer).props("width")).toBe(400);
-});
-it("toggles the mobile sheet accessibly and opens the map menu", async () => {
-  const sheetHeight = ref(50),
-    setHeight = vi.fn((height: number) => {
-      sheetHeight.value = height;
     });
-  vi.stubGlobal("useBottomSheet", () => ({
-    sheetHeight,
-    setHeight,
-    sheetContentRef: ref(null),
-    startDrag: vi.fn(),
-    onDrag: vi.fn(),
-    endDrag: vi.fn(),
-    startDragMouse: vi.fn(),
-  }));
-  const wrapper = keep(mount(Mobile, { global: { stubs } }));
-  expect(wrapper.get(".bottom-sheet").attributes("style")).toContain(
-    "height: calc(50% + 8px)",
-  );
-  await wrapper.get(".drag-handle").trigger("keydown", { key: "Enter" });
-  expect(setHeight).toHaveBeenLastCalledWith(75);
-  await wrapper.get(".drag-handle").trigger("keydown", { key: " " });
-  expect(setHeight).toHaveBeenLastCalledWith(40);
-  await wrapper
-    .get('button[aria-label="Kaartlagen en legenda openen"]')
-    .trigger("click");
-  expect(menu.value).toBe(true);
-});
-it("chooses the correct map layout", async () => {
-  const Page = defineComponent({
-    setup: () => () => h(Suspense, null, { default: () => h(MapPage) }),
   });
-  const wrapper = keep(mount(Page, { global: { stubs } }));
-  await flushPromises();
-  expect(globalThis.useIssues).toHaveBeenCalledTimes(1);
-  expect(wrapper.find("layout-desktop-stub").exists()).toBe(true);
-  mobile.value = true;
-  await flushPromises();
-  expect(wrapper.find("layout-mobile-stub").exists()).toBe(true);
+
+  /** De teksten van de items in het menu "Meer" (het logo is ook een link). */
+  function menuItems() {
+    return wrapper.findAll("a:not(.logo)");
+  }
+
+  it("toont alleen kaart, lijst, nieuw onderwerp en het menu als knop", () => {
+    const buttonLabels = wrapper
+      .findAll("button")
+      .map((button) => button.attributes("aria-label"));
+
+    expect(buttonLabels).toEqual([
+      "Ga naar kaart",
+      "Ga naar lijst",
+      "Nieuw onderwerp toevoegen",
+      "Meer",
+    ]);
+  });
+
+  it("toont maar één avatar van de online gebruikers", () => {
+    expect(
+      wrapper.findComponent({ name: "OnlineUsers" }).attributes("max-avatars"),
+    ).toBe("1");
+  });
+
+  it("zet beheer en uitloggen in het menu", () => {
+    expect(menuItems().map((item) => item.text())).toEqual([
+      "Beheer",
+      "Uitloggen",
+    ]);
+  });
+
+  it("logt uit via het menu", async () => {
+    await menuItems()[1]!.trigger("click");
+    await flushPromises();
+
+    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+  });
+
+  it("zet voor bezoekers afdeling, contact en inloggen in het menu", async () => {
+    await logOut();
+
+    expect(menuItems().map((item) => item.text())).toEqual([
+      "Afdeling",
+      "Contact",
+      "Inloggen beheer",
+    ]);
+  });
 });
-it("uses viewport hints, then a width cookie, then browser headers for the initial SSR breakpoint", async () => {
-  vi.stubGlobal("defineNuxtPlugin", <T>(plugin: T) => plugin);
-  const width = ref<unknown>(null);
-  let headers: Record<string, string> = {};
-  vi.stubGlobal("useCookie", () => width);
-  vi.stubGlobal("useRequestHeaders", () => headers);
-  const plugin = (await import("../app/plugins/viewport")).default;
-  type ViewportHook = ModuleRuntimeHooks["vuetify:ssr-client-hints"];
-  for (const scenario of [
-    {
-      agent:
-        "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0",
-      cookie: null,
-      hint: undefined,
-      expected: 1280,
+
+describe("meldingen in de app", () => {
+  /** VAlert en VSnackbar onderscheidbaar, zodat de test ziet welke wordt gebruikt. */
+  const appStubs = {
+    ...stubs,
+    VAlert: { template: '<div class="alert"><slot /></div>' },
+    VSnackbar: { template: '<div class="snackbar"><slot /></div>' },
+  };
+
+  async function mountApp() {
+    const App = (await import("../app/app.vue")).default;
+    wrapper = mount(App, { global: { stubs: appStubs } });
+  }
+
+  async function snackbar() {
+    const { useSnackbar } = await import("../app/composables/useSnackbar");
+    return useSnackbar();
+  }
+
+  it("toont een blijvende melding als waarschuwing", async () => {
+    (await snackbar()).showPersistent("Offline", "warning");
+
+    await mountApp();
+
+    expect(wrapper.get(".alert").text()).toBe("Offline");
+  });
+
+  it("toont een tijdelijke melding als snackbar", async () => {
+    await mountApp();
+
+    (await snackbar()).showMessage("Saved");
+    await flushPromises();
+
+    expect(wrapper.get(".snackbar").text()).toBe("Saved");
+  });
+
+  it("start de meldingen over gewijzigde onderwerpen", async () => {
+    await mountApp();
+
+    expect(globalThis.useIssueNotifications).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("kaartindeling op desktop", () => {
+  // De zijbalk is de helft van het scherm, maar hoogstens 600 px.
+  it.each([
+    { screenWidth: 1280, drawerWidth: 600 },
+    { screenWidth: 800, drawerWidth: 400 },
+  ])(
+    "maakt de zijbalk $drawerWidth px breed bij een scherm van $screenWidth px",
+    async ({ screenWidth, drawerWidth }) => {
+      displayWidth.value = screenWidth;
+
+      wrapper = mount(Desktop, { global: { stubs } });
+      await flushPromises();
+
+      expect(wrapper.getComponent(Drawer).props("width")).toBe(drawerWidth);
     },
-    {
-      agent:
-        "Mozilla/5.0 (Android 17; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0",
-      cookie: null,
-      hint: undefined,
-      expected: 390,
-    },
-    {
-      agent:
-        "Mozilla/5.0 (Android 17; Tablet; rv:159.0) Gecko/159.0 Firefox/159.0",
-      cookie: null,
-      hint: undefined,
-      expected: 1280,
-    },
-    { agent: "Desktop", cookie: 480, hint: undefined, expected: 480 },
-    { agent: "Mobile", cookie: 1440, hint: undefined, expected: 1440 },
-    { agent: "Mobile", cookie: 480, hint: 1200, expected: 1200 },
-    ...[0, -1, "480", {}, null].map((cookie) => ({
-      agent: "Desktop",
-      cookie,
-      hint: undefined,
-      expected: 1280,
-    })),
-  ]) {
-    headers = { "user-agent": scenario.agent };
-    width.value = scenario.cookie;
-    let applyViewport: ViewportHook | undefined;
-    const hook = vi.fn((name: string, callback: ViewportHook) => {
-      if (name === "vuetify:ssr-client-hints") applyViewport = callback;
+  );
+});
+
+describe("kaartindeling op mobiel", () => {
+  const sheetHeight = ref(50);
+  const setHeight = vi.fn((height: number) => {
+    sheetHeight.value = height;
+  });
+
+  beforeEach(() => {
+    sheetHeight.value = 50;
+    setHeight.mockClear();
+    vi.stubGlobal("useBottomSheet", () => ({
+      sheetHeight,
+      setHeight,
+      sheetContentRef: ref(null),
+      startDrag: vi.fn(),
+      onDrag: vi.fn(),
+      endDrag: vi.fn(),
+      startDragMouse: vi.fn(),
+    }));
+    wrapper = mount(Mobile, { global: { stubs } });
+  });
+
+  async function pressOnHandle(key: string) {
+    await wrapper.get(".drag-handle").trigger("keydown", { key });
+  }
+
+  it("maakt het onderpaneel zo hoog als de bottom sheet aangeeft, plus de greep", () => {
+    expect(wrapper.get(".bottom-sheet").attributes("style")).toContain(
+      "height: calc(50% + 8px)",
+    );
+  });
+
+  it("klapt het onderpaneel uit tot 75% met Enter", async () => {
+    await pressOnHandle("Enter");
+
+    expect(sheetHeight.value).toBe(75);
+  });
+
+  it("klapt een uitgeklapt onderpaneel in tot 40% met de spatiebalk", async () => {
+    sheetHeight.value = 75;
+
+    await pressOnHandle(" ");
+
+    expect(sheetHeight.value).toBe(40);
+  });
+
+  it("opent het menu met kaartlagen en legenda", async () => {
+    await wrapper
+      .get('button[aria-label="Kaartlagen en legenda openen"]')
+      .trigger("click");
+
+    expect(mapMenuOpen.value).toBe(true);
+  });
+});
+
+describe("kaartpagina", () => {
+  beforeEach(async () => {
+    // kaart.vue heeft een async setup en moet daarom in Suspense staan.
+    const Page = defineComponent({
+      setup: () => () => h(Suspense, null, { default: () => h(MapPage) }),
     });
+    wrapper = mount(Page, { global: { stubs } });
+    await flushPromises();
+  });
+
+  it("laadt de onderwerpen", () => {
+    expect(globalThis.useIssues).toHaveBeenCalledTimes(1);
+  });
+
+  it("toont op desktop de desktopindeling", () => {
+    expect(exists("layout-desktop-stub")).toBe(true);
+  });
+
+  it("wisselt naar de mobiele indeling als het scherm mobiel wordt", async () => {
+    mobile.value = true;
+    await flushPromises();
+
+    expect(exists("layout-mobile-stub")).toBe(true);
+  });
+});
+
+describe("viewportbreedte voor de eerste render op de server", () => {
+  type ViewportHook = ModuleRuntimeHooks["vuetify:ssr-client-hints"];
+  type ViewportOptions = Parameters<ViewportHook>[0];
+
+  const FIREFOX_DESKTOP =
+    "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0";
+  const FIREFOX_PHONE =
+    "Mozilla/5.0 (Android 17; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0";
+  const FIREFOX_TABLET =
+    "Mozilla/5.0 (Android 17; Tablet; rv:159.0) Gecko/159.0 Firefox/159.0";
+  /** Standaardbreedte als niets bekend is: 390 voor een telefoon, anders 1280. */
+  const PHONE_WIDTH = 390;
+
+  /**
+   * Draait de plugin met deze browser, cookie en client hint, en geeft de
+   * opties terug zoals de plugin ze aan Vuetify doorgeeft.
+   */
+  async function serverRender({
+    agent,
+    cookie = null,
+    hint = undefined,
+  }: {
+    agent: string;
+    cookie?: unknown;
+    hint?: number;
+  }) {
+    vi.stubGlobal("defineNuxtPlugin", <T>(plugin: T) => plugin);
+    vi.stubGlobal("useCookie", () => ref(cookie));
+    vi.stubGlobal("useRequestHeaders", () => ({ "user-agent": agent }));
+    const plugin = (await import("../app/plugins/viewport")).default;
+    let applyViewport: ViewportHook | undefined;
+    const hook = (name: string, callback: ViewportHook) => {
+      if (name === "vuetify:ssr-client-hints") applyViewport = callback;
+    };
+    const options: ViewportOptions = {
+      vuetifyOptions: { ssr: true },
+      ssrClientHints: {
+        viewportWidth: hint,
+        firstRequest: true,
+        prefersColorSchemeAvailable: false,
+        prefersReducedMotionAvailable: false,
+        viewportHeightAvailable: false,
+        viewportWidthAvailable: false,
+        devicePixelRatioAvailable: false,
+      },
+      ssrClientHintsConfiguration: { viewportSize: true },
+    };
     const scope = effectScope();
     try {
       scope.run(() => plugin({ hook } as never));
-      const options: Parameters<ViewportHook>[0] = {
-        vuetifyOptions: { ssr: true },
-        ssrClientHints: {
-          viewportWidth: scenario.hint,
-          firstRequest: true,
-          prefersColorSchemeAvailable: false,
-          prefersReducedMotionAvailable: false,
-          viewportHeightAvailable: false,
-          viewportWidthAvailable: false,
-          devicePixelRatioAvailable: false,
-        },
-        ssrClientHintsConfiguration: { viewportSize: true },
-      };
       applyViewport!(options);
-      expect(options.ssrClientHints.viewportWidth).toBe(scenario.expected);
-      expect(options.vuetifyOptions.ssr).toMatchObject({
-        clientWidth: scenario.expected,
-      });
     } finally {
       scope.stop();
     }
+    return options;
   }
-});
-it("remembers the real viewport after mounting and resizing, and cleans up its listener", async () => {
-  vi.stubGlobal("defineNuxtPlugin", <T>(plugin: T) => plugin);
-  const width = ref<number | null>(null);
-  vi.stubGlobal("useCookie", () => width);
-  vi.stubGlobal("useRequestHeaders", () => ({}));
-  const plugin = (await import("../app/plugins/viewport")).default;
-  let mounted: (() => void) | undefined;
-  const hook = vi.fn((name: string, callback: () => void) => {
-    if (name === "app:mounted") mounted = callback;
+
+  // Volgorde: de client hint, dan een geldige cookie, dan de browser.
+  it.each([
+    {
+      situation: "desktopbrowser zonder cookie",
+      agent: FIREFOX_DESKTOP,
+      expected: DESKTOP_WIDTH,
+    },
+    {
+      situation: "telefoon zonder cookie",
+      agent: FIREFOX_PHONE,
+      expected: PHONE_WIDTH,
+    },
+    {
+      situation: "tablet zonder cookie",
+      agent: FIREFOX_TABLET,
+      expected: DESKTOP_WIDTH,
+    },
+    {
+      situation: "desktop met cookie 480",
+      agent: "Desktop",
+      cookie: 480,
+      expected: 480,
+    },
+    {
+      situation: "telefoon met cookie 1440",
+      agent: "Mobile",
+      cookie: 1440,
+      expected: 1440,
+    },
+    {
+      situation: "client hint 1200 naast cookie 480",
+      agent: "Mobile",
+      cookie: 480,
+      hint: 1200,
+      expected: 1200,
+    },
+  ])(
+    "kiest $expected px voor een $situation",
+    async ({ expected, ...request }) => {
+      const options = await serverRender(request);
+
+      expect(options.ssrClientHints.viewportWidth).toBe(expected);
+    },
+  );
+
+  // Alleen een positief geheel getal is een bruikbare cookie.
+  it.each([
+    { cookie: 0 },
+    { cookie: -1 },
+    { cookie: "480" },
+    { cookie: {} },
+    { cookie: null },
+  ])(
+    "negeert cookie $cookie en kiest de desktopbreedte",
+    async ({ cookie }) => {
+      const options = await serverRender({ agent: "Desktop", cookie });
+
+      expect(options.ssrClientHints.viewportWidth).toBe(DESKTOP_WIDTH);
+    },
+  );
+
+  it("geeft de gekozen breedte ook aan Vuetify", async () => {
+    const options = await serverRender({ agent: "Desktop", cookie: 480 });
+
+    expect(options.vuetifyOptions.ssr).toMatchObject({ clientWidth: 480 });
   });
-  const scope = effectScope();
-  vi.stubGlobal("innerWidth", 1440);
-  scope.run(() => plugin({ hook } as never));
-  expect(width.value).toBeNull();
-  mounted!();
-  expect(width.value).toBe(1440);
-  await flushPromises();
-  vi.stubGlobal("innerWidth", 480);
-  window.dispatchEvent(new Event("resize"));
-  expect(width.value).toBe(480);
-  scope.stop();
-  vi.stubGlobal("innerWidth", 900);
-  window.dispatchEvent(new Event("resize"));
-  expect(width.value).toBe(480);
 });
-it("enters/exits issue editing and clears editing state when navigating away", async () => {
-  const wrapper = keep(
-    mount(IssuePage, {
+
+describe("viewportbreedte onthouden in de browser", () => {
+  const cookie = ref<number | null>(null);
+  let appMounted: (() => void) | undefined;
+  let scope: ReturnType<typeof effectScope>;
+
+  beforeEach(async () => {
+    cookie.value = null;
+    vi.stubGlobal("defineNuxtPlugin", <T>(plugin: T) => plugin);
+    vi.stubGlobal("useCookie", () => cookie);
+    vi.stubGlobal("useRequestHeaders", () => ({}));
+    vi.stubGlobal("innerWidth", 1440);
+    const plugin = (await import("../app/plugins/viewport")).default;
+    const hook = (name: string, callback: () => void) => {
+      if (name === "app:mounted") appMounted = callback;
+    };
+    scope = effectScope();
+    scope.run(() => plugin({ hook } as never));
+  });
+
+  afterEach(() => scope.stop());
+
+  function resizeWindow(width: number) {
+    vi.stubGlobal("innerWidth", width);
+    window.dispatchEvent(new Event("resize"));
+  }
+
+  it("onthoudt niets voordat de app gemount is", () => {
+    expect(cookie.value).toBeNull();
+  });
+
+  it("onthoudt de breedte zodra de app gemount is", () => {
+    appMounted!();
+
+    expect(cookie.value).toBe(1440);
+  });
+
+  it("onthoudt de nieuwe breedte na het vergroten of verkleinen", () => {
+    resizeWindow(480);
+
+    expect(cookie.value).toBe(480);
+  });
+
+  it("luistert niet meer nadat de plugin is opgeruimd", () => {
+    scope.stop();
+
+    resizeWindow(900);
+
+    expect(cookie.value).toBeNull();
+  });
+});
+
+describe("onderwerppagina", () => {
+  const OTHER_EDITOR = "Andere gebruiker";
+  const EDIT = 'button[aria-label="Bewerken"]';
+  const CANCEL_EDIT = 'button[aria-label="Bewerken annuleren"]';
+  const LOCKED = `button[aria-label="Bewerkt door ${OTHER_EDITOR}"]`;
+  const DISCONNECTED_MESSAGE =
+    "Verbinding verbroken - bewerken is niet mogelijk";
+
+  beforeEach(() => {
+    wrapper = mount(IssuePage, {
       global: {
         stubs,
         mocks: { isExistingIssue, $vuetify: { display: { mobile: false } } },
       },
-    }),
-  );
-  expect(wrapper.find("issue-details-stub").exists()).toBe(true);
-  await wrapper.get('button[aria-label="Bewerken"]').trigger("click");
-  expect(editing.value).toBe(true);
-  connected.value = false;
-  await flushPromises();
-  await wrapper.get('button[aria-label="Bewerken annuleren"]').trigger("click");
-  expect(editing.value).toBe(false);
-  connected.value = true;
-  lockedBy.value = "Andere gebruiker";
-  await flushPromises();
-  expect(wrapper.find('button[aria-label="Bewerken"]').exists()).toBe(false);
-  expect(
-    wrapper.find('button[aria-label="Bewerkt door Andere gebruiker"]').exists(),
-  ).toBe(true);
-  connected.value = false;
-  await flushPromises();
-  expect(wrapper.find('button[aria-label="Bewerken"]').exists()).toBe(false);
-  expect(
-    wrapper.find('button[aria-label="Bewerkt door Andere gebruiker"]').exists(),
-  ).toBe(false);
-  expect(wrapper.text()).toContain(
-    "Verbinding verbroken - bewerken is niet mogelijk",
-  );
-  connected.value = true;
-  await flushPromises();
-  expect(
-    wrapper.find('button[aria-label="Bewerkt door Andere gebruiker"]').exists(),
-  ).toBe(true);
-  lockedBy.value = false;
-  await flushPromises();
-  await wrapper.get('button[aria-label="Bewerken"]').trigger("click");
-  expect(editing.value).toBe(true);
-  wrapper.unmount();
-  expect(editing.value).toBe(false);
-});
-it("renders admin navigation, login and welcome entry points, and declares root redirect middleware", () => {
-  const admin = keep(mount(Admin, { global: { stubs } }));
-  expect(admin.text()).toContain("Gebruikers");
-  expect(admin.get('a[href="/admin/tags"]').text()).toBe("Tags");
-  const login = keep(mount(Login, { global: { stubs } }));
-  expect(login.text()).toContain("Inloggen");
-  const welcome = keep(mount(Welcome, { global: { stubs } }));
-  expect(welcome.find("intro-stub").exists()).toBe(true);
-  keep(mount(Index, { global: { stubs } }));
-  const meta = vi.mocked(globalThis.definePageMeta).mock.calls.at(-1)![0] as {
-    middleware(): void;
-    render(): null;
-  };
-  meta.middleware();
-  expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart", {
-    redirectCode: 301,
+    });
   });
-  expect(meta.render()).toBeNull();
-});
-it("limits ordinary users' admin navigation to categories, tags and texts", () => {
-  vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
-  const admin = keep(mount(Admin, { global: { stubs } }));
-  expect(admin.get('a[href="/admin/legends"]').text()).toBe("Categorieën");
-  expect(admin.get('a[href="/admin/tags"]').text()).toBe("Tags");
-  expect(admin.get('a[href="/admin/texts"]').text()).toBe("Teksten");
-  expect(admin.find('a[href="/admin/users"]').exists()).toBe(false);
-  expect(admin.text()).not.toContain("Gebruikers");
-});
-it("collapses the admin navigation to a rail on mobile that can be expanded", async () => {
-  const desktop = keep(mount(Admin, { global: { stubs } }));
-  expect(desktop.get("aside").attributes("rail")).toBe("false");
-  expect(desktop.find('[aria-label="Menu uitklappen"]').exists()).toBe(false);
 
-  mobile.value = true;
-  const admin = keep(mount(Admin, { global: { stubs } }));
-  expect(admin.get("aside").attributes("rail")).toBe("true");
-  await admin.get('[aria-label="Menu uitklappen"]').trigger("click");
-  expect(admin.get("aside").attributes("rail")).toBe("false");
-  await admin.get('a[href="/admin/tags"]').trigger("click");
-  expect(admin.get("aside").attributes("rail")).toBe("true");
+  async function setState(state: {
+    connected?: boolean;
+    lockedBy?: string | false;
+  }) {
+    if (state.connected !== undefined) connected.value = state.connected;
+    if (state.lockedBy !== undefined) lockedBy.value = state.lockedBy;
+    await flushPromises();
+  }
+
+  it("toont de details van het onderwerp", () => {
+    expect(exists("issue-details-stub")).toBe(true);
+  });
+
+  it("zet de bewerkmodus aan met Bewerken", async () => {
+    await wrapper.get(EDIT).trigger("click");
+
+    expect(editing.value).toBe(true);
+  });
+
+  it("kan bewerken ook zonder verbinding annuleren", async () => {
+    await wrapper.get(EDIT).trigger("click");
+    await setState({ connected: false });
+
+    await wrapper.get(CANCEL_EDIT).trigger("click");
+
+    expect(editing.value).toBe(false);
+  });
+
+  describe("als een ander het onderwerp bewerkt", () => {
+    beforeEach(() => setState({ lockedBy: OTHER_EDITOR }));
+
+    it("biedt Bewerken niet aan", () => {
+      expect(exists(EDIT)).toBe(false);
+    });
+
+    it("toont wie het onderwerp bewerkt", () => {
+      expect(exists(LOCKED)).toBe(true);
+    });
+
+    it("biedt Bewerken weer aan zodra de ander klaar is", async () => {
+      await setState({ lockedBy: false });
+
+      await wrapper.get(EDIT).trigger("click");
+
+      expect(editing.value).toBe(true);
+    });
+  });
+
+  describe("zonder verbinding", () => {
+    beforeEach(() => setState({ connected: false, lockedBy: OTHER_EDITOR }));
+
+    it("meldt dat bewerken niet mogelijk is", () => {
+      expect(wrapper.text()).toContain(DISCONNECTED_MESSAGE);
+    });
+
+    it("biedt Bewerken niet aan", () => {
+      expect(exists(EDIT)).toBe(false);
+    });
+
+    it("toont niet wie het onderwerp bewerkt", () => {
+      expect(exists(LOCKED)).toBe(false);
+    });
+
+    it("toont weer wie het onderwerp bewerkt als de verbinding terug is", async () => {
+      await setState({ connected: true });
+
+      expect(exists(LOCKED)).toBe(true);
+    });
+  });
+
+  it("stopt de bewerkmodus bij het verlaten van de pagina", async () => {
+    await wrapper.get(EDIT).trigger("click");
+
+    wrapper.unmount();
+
+    expect(editing.value).toBe(false);
+  });
 });
-it("initializes analytics, records page views/events and installs OpenLayers", async () => {
-  vi.useFakeTimers();
-  const scope = effectScope();
-  try {
-    const title = ref("Map");
-    vi.stubGlobal("useTitle", () => ({ currentTitle: title }));
+
+describe("beheerpagina", () => {
+  function mountAdmin() {
+    wrapper = mount(AdminPage, { global: { stubs } });
+  }
+
+  function hasLink(path: string) {
+    return exists(`a[href="${path}"]`);
+  }
+
+  /** Of het menu is ingeklapt tot een rij iconen. */
+  function isRail() {
+    return wrapper.get("aside").attributes("rail") === "true";
+  }
+
+  // Elke gebruiker van beheer ziet deze onderdelen.
+  it.each([
+    { path: "/admin/legends", title: "Categorieën" },
+    { path: "/admin/tags", title: "Tags" },
+    { path: "/admin/texts", title: "Teksten" },
+  ])("toont een gewone gebruiker de link naar $title", ({ path, title }) => {
+    vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
+    mountAdmin();
+
+    expect(wrapper.get(`a[href="${path}"]`).text()).toBe(title);
+  });
+
+  it("toont een gewone gebruiker geen gebruikersbeheer", () => {
+    vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
+    mountAdmin();
+
+    expect(hasLink("/admin/users")).toBe(false);
+  });
+
+  it("toont een beheerder het gebruikersbeheer", () => {
+    mountAdmin();
+
+    expect(wrapper.get('a[href="/admin/users"]').text()).toBe("Gebruikers");
+  });
+
+  describe("op desktop", () => {
+    beforeEach(mountAdmin);
+
+    it("toont het volledige menu", () => {
+      expect(isRail()).toBe(false);
+    });
+
+    it("biedt geen knop om het menu uit te klappen", () => {
+      expect(exists('[aria-label="Menu uitklappen"]')).toBe(false);
+    });
+  });
+
+  describe("op mobiel", () => {
+    beforeEach(() => {
+      mobile.value = true;
+      mountAdmin();
+    });
+
+    it("klapt het menu in tot een rij iconen", () => {
+      expect(isRail()).toBe(true);
+    });
+
+    it("klapt het menu uit met de menuknop", async () => {
+      await wrapper.get('[aria-label="Menu uitklappen"]').trigger("click");
+
+      expect(isRail()).toBe(false);
+    });
+
+    it("klapt het menu weer in na het kiezen van een onderdeel", async () => {
+      await wrapper.get('[aria-label="Menu uitklappen"]').trigger("click");
+
+      await wrapper.get('a[href="/admin/tags"]').trigger("click");
+
+      expect(isRail()).toBe(true);
+    });
+  });
+});
+
+describe("instappagina's", () => {
+  it("toont op de inlogpagina het inlogformulier", () => {
+    wrapper = mount(LoginPage, { global: { stubs } });
+
+    expect(exists("login-form-stub")).toBe(true);
+  });
+
+  it("toont op de welkomstpagina de introductie", () => {
+    wrapper = mount(WelcomePage, { global: { stubs } });
+
+    expect(exists("intro-stub")).toBe(true);
+  });
+
+  describe("startpagina", () => {
+    /** De paginameta die index.vue opgeeft. */
+    function indexPageMeta() {
+      wrapper = mount(IndexPage, { global: { stubs } });
+      return vi.mocked(globalThis.definePageMeta).mock.calls.at(-1)![0] as {
+        middleware(): void;
+        render(): null;
+      };
+    }
+
+    it("stuurt blijvend (301) door naar de kaart", () => {
+      indexPageMeta().middleware();
+
+      expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart", {
+        redirectCode: 301,
+      });
+    });
+
+    it("heeft zelf geen inhoud", () => {
+      expect(indexPageMeta().render()).toBeNull();
+    });
+  });
+});
+
+describe("Matomo", () => {
+  /** De plugin wacht zo lang na een titelwijziging voordat hij een paginaweergave meldt. */
+  const DEBOUNCE_MS = 500;
+  let scope: ReturnType<typeof effectScope>;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    Reflect.deleteProperty(window, "_paq");
+    vi.stubGlobal("useTitle", () => ({ currentTitle: ref("Map") }));
     vi.stubGlobal("useRoute", () => ({ fullPath: "/kaart" }));
     vi.stubGlobal("useRuntimeConfig", () => ({
       public: { matomo: { siteId: "1" } },
     }));
     const plugin = (await import("../app/plugins/matomo.client")).default;
+    scope = effectScope();
     scope.run(() => plugin());
-    await vi.advanceTimersByTimeAsync(501);
+  });
+
+  afterEach(() => {
+    scope.stop();
+    vi.useRealTimers();
+    document.head
+      .querySelectorAll('script[src="/api/profile/script"]')
+      .forEach((node) => node.remove());
+  });
+
+  it("stelt het site-id in", () => {
     expect(window._paq).toContainEqual(["setSiteId", "1"]);
+  });
+
+  it("meldt na de debounce een paginaweergave", async () => {
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+
     expect(window._paq).toContainEqual(["trackPageView"]);
+  });
+
+  it("meldt een gebeurtenis via useMatomoTracking", async () => {
     const { useMatomoTracking } =
       await import("../app/composables/useMatomoTracking");
+
     useMatomoTracking().trackEvent("Issue", "Created", "Test", 1);
+
     expect(window._paq.at(-1)).toEqual([
       "trackEvent",
       "Issue",
@@ -504,11 +912,5 @@ it("initializes analytics, records page views/events and installs OpenLayers", a
       "Test",
       1,
     ]);
-  } finally {
-    scope.stop();
-    vi.useRealTimers();
-    document.head
-      .querySelectorAll('script[src="/api/profile/script"]')
-      .forEach((node) => node.remove());
-  }
+  });
 });

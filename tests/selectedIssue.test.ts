@@ -1,4 +1,17 @@
 // @vitest-environment jsdom
+//
+// Tests voor de store met het geselecteerde onderwerp (useSelectedIssue): laden
+// uit de route, laadfouten, live-updates via de realtimeverbinding en wachten
+// op het onderwerp tijdens server-side rendering.
+//
+// Echt zijn Vue, Pinia en de store zelf. Nep zijn de Nuxt-functies:
+// - useRoute: een reactieve route; bij de start staat id "1" in de URL;
+// - $fetch: geeft standaard `loadedIssue` (id 1, zonder slug) terug;
+// - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
+//   test serverberichten en een herverbinding kan nabootsen;
+// - useCategories: een ref met categorieën, standaard leeg;
+// - useIsEditing: niet aan het bewerken;
+// - navigateTo: onthoudt alleen waarheen genavigeerd moest worden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   computed,
@@ -12,26 +25,66 @@ import {
   watch,
 } from "vue";
 import { createPinia, defineStore, setActivePinia } from "pinia";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { renderToString } from "vue/server-renderer";
 import { resolveFocusTarget } from "../app/utils/mapFocusTarget";
+import { useIssueOpenGraph } from "../app/composables/useIssueOpenGraph";
+
+// De store roept bij het laden van zijn module al `defineStore` aan.
 vi.stubGlobal("defineStore", defineStore);
 const { useSelectedIssue } =
   await import("../app/composables/useSelectedIssue");
 
-let receive: (message: { type: string; payload: unknown }) => void;
-let wrapper: ReturnType<typeof mount>;
-let store: ReturnType<typeof useSelectedIssue>;
-let route: { params: { id: string } };
-const categories = ref<{ id: number; name: string }[]>([]);
-const navigate = vi.fn();
-const unsubscribe = vi.fn();
-let reconnect: () => void = () => {};
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
 const loadedIssue = {
   id: 1,
   title: "Onderwerp",
   geometry: { type: "Point", coordinates: [6, 52] },
 };
+const CYCLE_ROUTE = { id: 3, name: "Fietsroute" };
+
+/** Een wijzigingsbericht zoals de server het stuurt: geometrie als JSON-tekst. */
+function modifiedMessage(fields: Record<string, unknown> = {}) {
+  return {
+    type: "issue-modified",
+    payload: {
+      ...loadedIssue,
+      geometry: JSON.stringify(loadedIssue.geometry),
+      ...fields,
+    },
+  };
+}
+
+function bulkDeletedMessage(ids: number[]) {
+  return {
+    type: "issues-deleted",
+    payload: { ids, deletedBy: "Ander", deletedByUserId: 2 },
+  };
+}
+
+/** Waar de store naartoe navigeert als het onderwerp verdwijnt. */
+const BACK_TO_MAP = { path: "/kaart", query: undefined };
+
+// ---------------------------------------------------------------------------
+// Nep-Nuxt
+// ---------------------------------------------------------------------------
+
+let receive: (message: { type: string; payload: unknown }) => void;
+let reconnect: () => void = () => {};
+let route: { params: { id: string } };
+const categories = ref<{ id: number; name: string }[]>([]);
+const navigate = vi.fn();
+const unsubscribe = vi.fn();
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+let wrapper: VueWrapper;
+let store: ReturnType<typeof useSelectedIssue>;
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -82,20 +135,127 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("geselecteerd onderwerp", () => {
-  it("wacht bij slugnavigatie op het aangeklikte onderwerp zonder eerst het kaartoverzicht te tonen", async () => {
-    let resolveIssue: (value: typeof loadedIssue) => void;
-    vi.mocked(globalThis.$fetch).mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveIssue = resolve;
-      }),
+function fetchMock() {
+  return vi.mocked(globalThis.$fetch);
+}
+
+/** Laat het volgende verzoek wachten tot de test het beantwoordt. */
+function deferNextFetch() {
+  let resolve!: (issue: unknown) => void;
+  let reject!: (reason: unknown) => void;
+  fetchMock().mockReturnValueOnce(
+    new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    }),
+  );
+  return { resolve, reject };
+}
+
+/** Zet een id of slug in de URL; laat het verzoek nog niet afronden. */
+async function setRouteId(id: string) {
+  route.params.id = id;
+  await nextTick();
+}
+
+/** Zet een id of slug in de URL en wacht tot het onderwerp geladen is. */
+async function openRoute(id: string) {
+  await setRouteId(id);
+  await nextTick();
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("onderwerp uit de route laden", () => {
+  it("haalt het onderwerp uit de route op", () => {
+    expect(store.selectedId).toBe(1);
+    expect(store.issue).toEqual(loadedIssue);
+  });
+
+  it("haalt een ander onderwerp op als de route verandert", async () => {
+    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 2 });
+    await openRoute("2");
+    expect(store.selectedId).toBe(2);
+    expect(store.issue?.id).toBe(2);
+  });
+
+  it("laadt een onderwerp via de slug en neemt het id over voor live-updates", async () => {
+    await openRoute("de-brink-op-slot");
+    expect(fetchMock()).toHaveBeenLastCalledWith(
+      "/api/issues/de-brink-op-slot",
     );
-    store.selectedId = 2;
-    route.params.id = "ander-onderwerp";
+    expect(store.selectedId).toBe(loadedIssue.id);
+  });
+
+  it("vervangt een id in de URL door de slug van het onderwerp", async () => {
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      id: 2,
+      slug: "tweede",
+    });
+    await openRoute("2");
+    expect(navigate).toHaveBeenCalledWith(
+      { path: "/kaart/tweede", query: undefined },
+      { replace: true },
+    );
+  });
+
+  it("maakt een leeg concept bij het openen van een nieuw onderwerp", async () => {
+    await setRouteId("new");
+    expect(store.selectedId).toBeNull();
+    expect(store.issue).toEqual({ title: "", description: "", tags: [] });
+  });
+
+  it("voegt de categorie toe aan het opgehaalde onderwerp", async () => {
+    categories.value = [CYCLE_ROUTE];
+    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 2, legend_id: 3 });
+    await openRoute("2");
+    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+  });
+
+  it("voegt de categorie toe als de categorieën na het onderwerp binnenkomen", async () => {
+    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 2, legend_id: 3 });
+    await openRoute("2");
+
+    categories.value = [CYCLE_ROUTE];
     await nextTick();
+
+    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+  });
+
+  it("laadt het onderwerp opnieuw na herverbinden", async () => {
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      title: "Updated while disconnected",
+    });
+
+    reconnect();
+    await nextTick();
+    await nextTick();
+
+    expect(store.issue?.title).toBe("Updated while disconnected");
+  });
+});
+
+describe("wisselen tussen onderwerpen", () => {
+  /** Klikt op onderwerp 2, dat via zijn slug wordt geladen. */
+  async function clickIssueWithSlug() {
+    const request = deferNextFetch();
+    store.selectedId = 2;
+    await setRouteId("ander-onderwerp");
+    return request;
+  }
+
+  it("behoudt bij een slug de selectie terwijl het onderwerp laadt", async () => {
+    await clickIssueWithSlug();
     expect(store.selectedId).toBe(2);
     expect(store.issue).toBeNull();
-    const target = () =>
+  });
+
+  it("de kaart wacht op het aangeklikte onderwerp, zonder eerst het overzicht te tonen", async () => {
+    const focusTarget = () =>
       resolveFocusTarget({
         prefer: "issue",
         areaBbox: [5, 51, 7, 53],
@@ -104,28 +264,161 @@ describe("geselecteerd onderwerp", () => {
         filterActive: false,
         selectedIssues: [],
       });
-    expect(target()).toBeUndefined();
-    resolveIssue!({ ...loadedIssue, id: 2 });
+    const request = await clickIssueWithSlug();
+    expect(focusTarget()).toBeUndefined();
+
+    request.resolve({ ...loadedIssue, id: 2 });
     await nextTick();
-    expect(target()).toMatchObject({ type: "issue", id: 2 });
+
+    expect(focusTarget()).toMatchObject({ type: "issue", id: 2 });
   });
 
-  it("waits for issue details before completing server rendering", async () => {
+  it("houdt het laatst gekozen onderwerp als een eerder verzoek later antwoordt", async () => {
+    const older = deferNextFetch();
+    const newer = deferNextFetch();
+    await setRouteId("2");
+    await setRouteId("3");
+
+    newer.resolve({ ...loadedIssue, id: 3 });
+    await nextTick();
+    older.resolve({ ...loadedIssue, id: 2 });
+    await nextTick();
+
+    expect(store.selectedId).toBe(3);
+    expect(store.issue?.id).toBe(3);
+  });
+
+  it("een later mislukt eerder verzoek overschrijft de nieuwe selectie niet", async () => {
+    const older = deferNextFetch();
+    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 3 });
+    await setRouteId("2");
+    await openRoute("3");
+
+    older.reject({ statusCode: 404 });
+    await nextTick();
+
+    expect(store.issue?.id).toBe(3);
+    expect(store.loadError).toBe("");
+  });
+});
+
+describe("laadfouten", () => {
+  it("meldt een onbekend onderwerp als niet gevonden", async () => {
+    fetchMock().mockRejectedValueOnce({ statusCode: 404 });
+    await openRoute("999");
+    expect(store.issue).toBeNull();
+    expect(store.loadError).toBe("Onderwerp niet gevonden");
+  });
+
+  it("meldt andere fouten als niet geladen", async () => {
+    fetchMock().mockRejectedValueOnce(new Error("offline"));
+    await openRoute("2");
+    expect(store.issue).toBeNull();
+    expect(store.loadError).toBe("Onderwerp kon niet worden geladen");
+  });
+
+  it("wist de foutmelding als een volgend onderwerp wel laadt", async () => {
+    fetchMock().mockRejectedValueOnce(new Error("offline"));
+    await openRoute("2");
+
+    await openRoute("3");
+
+    expect(store.loadError).toBe("");
+    expect(store.issue?.title).toBe(loadedIssue.title);
+  });
+});
+
+describe("live-updates van het geselecteerde onderwerp", () => {
+  it("werkt het onderwerp bij als het gewijzigd is", () => {
+    receive(modifiedMessage({ title: "Gewijzigd" }));
+    expect(store.issue?.title).toBe("Gewijzigd");
+  });
+
+  it("zet de geometrie om naar een object", () => {
+    receive(modifiedMessage());
+    expect(store.issue?.geometry).toEqual(loadedIssue.geometry);
+  });
+
+  it("zoekt de categorie op", () => {
+    categories.value = [CYCLE_ROUTE];
+    receive(modifiedMessage({ legend_id: CYCLE_ROUTE.id }));
+    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+  });
+
+  it("behoudt de categorie-id als de categorie onbekend is", () => {
+    receive(modifiedMessage({ legend_id: 99 }));
+    expect(store.issue?.legend_id).toBe(99);
+  });
+
+  it("negeert wijzigingen van andere onderwerpen", () => {
+    receive(modifiedMessage({ id: 2, title: "Ander" }));
+    expect(store.issue).toEqual(loadedIssue);
+  });
+
+  it("gaat terug naar de kaart als het onderwerp wordt verwijderd", () => {
+    receive({ type: "issue-deleted", payload: { id: 1, title: "Onderwerp" } });
+    expect(navigate).toHaveBeenCalledWith(BACK_TO_MAP);
+  });
+
+  it("blijft bij het onderwerp als een ander onderwerp wordt verwijderd", () => {
+    receive({
+      type: "issue-deleted",
+      payload: { id: 2, title: "Ander onderwerp" },
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("gaat terug naar de kaart als het onderwerp bij een bulkverwijdering hoort", () => {
+    receive(bulkDeletedMessage([3, 1]));
+    expect(navigate).toHaveBeenCalledWith(BACK_TO_MAP);
+  });
+
+  it("blijft bij het onderwerp als alleen andere onderwerpen in bulk verdwijnen", () => {
+    receive(bulkDeletedMessage([2, 3]));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("negeert berichten als er geen bestaand onderwerp is geselecteerd", () => {
+    store.selectedId = null;
+    receive({ type: "issue-deleted", payload: { id: 1 } });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("levensduur van de store", () => {
+  it("blijft berichten ontvangen nadat de pagina is verlaten", () => {
+    wrapper.unmount();
+    expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("stopt met luisteren als de store wordt opgeheven", () => {
+    store.$dispose();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("server-side rendering", () => {
+  const ssrIssue = {
+    ...loadedIssue,
+    title: "SSR issue title",
+    slug: "ssr-preview",
+    imageUrl: "/api/issues/1/image?v=ssr-version",
+  };
+
+  type Head = {
+    meta?: Array<{ property?: string; name?: string; content: string }>;
+  };
+
+  /**
+   * Rendert op de server een pagina met het geselecteerde onderwerp en de
+   * socialmediapreview ervan. Het onderwerp is pas geladen na `resolve`.
+   */
+  function renderOnServer() {
     setActivePinia(createPinia());
-    let resolveIssue: (
-      value: typeof loadedIssue & { slug: string; imageUrl: string },
-    ) => void;
-    vi.mocked(globalThis.$fetch).mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveIssue = resolve;
-      }),
-    );
-    let completed = false;
-    let metadata: () => {
-      meta?: Array<{ property?: string; name?: string; content: string }>;
-    };
-    vi.stubGlobal("useHead", (callback: typeof metadata) => {
-      metadata = callback;
+    const request = deferNextFetch();
+    const state = { completed: false, head: (() => ({})) as () => Head };
+    vi.stubGlobal("useHead", (callback: () => Head) => {
+      state.head = callback;
     });
     vi.stubGlobal(
       "useRequestURL",
@@ -134,274 +427,48 @@ describe("geselecteerd onderwerp", () => {
     vi.stubGlobal("useRuntimeConfig", () => ({
       public: { organization: { name: "Test Organization" } },
     }));
-    const { useIssueOpenGraph } =
-      await import("../app/composables/useIssueOpenGraph");
-    const rendering = renderToString(
-      h(
-        defineComponent({
-          setup() {
-            const selected = useSelectedIssue();
-            useIssueOpenGraph(
-              computed(() =>
-                selected.issue && "id" in selected.issue
-                  ? selected.issue
-                  : null,
-              ),
-            );
-            return () => selected.issue?.title ?? "Loading";
-          },
-        }),
-      ),
-    ).then((html) => {
-      completed = true;
+    const Page = defineComponent({
+      setup() {
+        const selected = useSelectedIssue();
+        useIssueOpenGraph(
+          computed(() =>
+            selected.issue && "id" in selected.issue ? selected.issue : null,
+          ),
+        );
+        return () => selected.issue?.title ?? "Loading";
+      },
+    });
+    const html = renderToString(h(Page)).then((html) => {
+      state.completed = true;
       return html;
     });
+    return { html, state, resolve: () => request.resolve(ssrIssue) };
+  }
+
+  /** De inhoud van een metatag, gezocht op `property` (og:) of `name`. */
+  function metaContent(head: Head, key: string) {
+    return head.meta?.find((meta) => meta.property === key || meta.name === key)
+      ?.content;
+  }
+
+  it("rendert pas als het onderwerp geladen is", async () => {
+    const { html, state, resolve } = renderOnServer();
     await nextTick();
-    expect(completed).toBe(false);
-    resolveIssue!({
-      ...loadedIssue,
-      title: "SSR issue title",
-      slug: "ssr-preview",
-      imageUrl: "/api/issues/1/image?v=ssr-version",
-    });
-    expect(await rendering).toContain("SSR issue title");
-    expect(completed).toBe(true);
-    const ogUrl =
+    expect(state.completed).toBe(false);
+
+    resolve();
+
+    expect(await html).toContain("SSR issue title");
+  });
+
+  it("zet de afbeelding van het onderwerp in de socialmediapreview", async () => {
+    const { html, state, resolve } = renderOnServer();
+    resolve();
+    await html;
+
+    const imageUrl =
       "https://example.test/api/issues/1/image?v=ssr-version&width=1200&height=630&maxBytes=1000000";
-    expect(metadata!().meta).toContainEqual({
-      property: "og:image",
-      content: ogUrl,
-    });
-    expect(metadata!().meta).toContainEqual({
-      name: "twitter:image",
-      content: ogUrl,
-    });
+    expect(metaContent(state.head(), "og:image")).toBe(imageUrl);
+    expect(metaContent(state.head(), "twitter:image")).toBe(imageUrl);
   });
-
-  it("maakt een leeg concept bij het openen van een nieuw onderwerp", async () => {
-    route.params.id = "new";
-    await nextTick();
-    expect(store.selectedId).toBeNull();
-    expect(store.issue).toEqual({ title: "", description: "", tags: [] });
-  });
-
-  it("haalt een ander onderwerp op wanneer de route verandert", async () => {
-    vi.mocked(globalThis.$fetch).mockResolvedValueOnce({
-      ...loadedIssue,
-      id: 2,
-    });
-    route.params.id = "2";
-    await nextTick();
-    await nextTick();
-    expect(store.selectedId).toBe(2);
-    expect(store.issue?.id).toBe(2);
-  });
-
-  it("laadt een onderwerp via de slug en houdt het numerieke ID voor websocketupdates", async () => {
-    route.params.id = "de-brink-op-slot";
-    await nextTick();
-    await nextTick();
-    expect(globalThis.$fetch).toHaveBeenLastCalledWith(
-      "/api/issues/de-brink-op-slot",
-    );
-    expect(store.selectedId).toBe(1);
-    expect(store.issue?.id).toBe(1);
-  });
-
-  it("blijft websocketberichten ontvangen nadat de pagina is verlaten, tot de store wordt opgeruimd", () => {
-    wrapper.unmount();
-    expect(unsubscribe).not.toHaveBeenCalled();
-    store.$dispose();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-  });
-
-  it("negeert berichten als er geen bestaand onderwerp is geselecteerd", () => {
-    store.selectedId = null;
-    receive({ type: "issue-deleted", payload: { id: 1 } });
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it("werkt het geselecteerde onderwerp bij vanuit een websocketbericht", () => {
-    receive({
-      type: "issue-modified",
-      payload: {
-        ...loadedIssue,
-        title: "Gewijzigd",
-        geometry: JSON.stringify(loadedIssue.geometry),
-      },
-    });
-    expect(store.issue?.title).toBe("Gewijzigd");
-  });
-
-  it("decodeert geometrie en zoekt de categorie op bij een wijzigingsbericht", () => {
-    categories.value = [{ id: 3, name: "Fietsroute" }];
-    receive({
-      type: "issue-modified",
-      payload: {
-        ...loadedIssue,
-        legend_id: 3,
-        geometry: JSON.stringify(loadedIssue.geometry),
-      },
-    });
-    expect(store.issue?.geometry).toEqual(loadedIssue.geometry);
-    expect(store.issue?.legend).toEqual(categories.value[0]);
-  });
-
-  it("behoudt gegevens als een categorie ontbreekt en negeert wijzigingen van andere onderwerpen", () => {
-    receive({
-      type: "issue-modified",
-      payload: {
-        ...loadedIssue,
-        legend_id: 99,
-        geometry: JSON.stringify(loadedIssue.geometry),
-      },
-    });
-    expect(store.issue?.legend_id).toBe(99);
-    receive({
-      type: "issue-modified",
-      payload: {
-        ...loadedIssue,
-        id: 2,
-        title: "Ander",
-        geometry: JSON.stringify(loadedIssue.geometry),
-      },
-    });
-    expect(store.issue?.id).toBe(1);
-  });
-
-  it("navigeert terug naar de kaart wanneer het geselecteerde onderwerp wordt verwijderd", () => {
-    receive({ type: "issue-deleted", payload: { id: 1, title: "Onderwerp" } });
-    expect(navigate).toHaveBeenCalledWith({ path: "/kaart", query: undefined });
-  });
-
-  it("haalt het onderwerp uit de route op", () => {
-    expect(store.selectedId).toBe(1);
-    expect(store.issue).toEqual(loadedIssue);
-  });
-
-  it("blijft bij het onderwerp wanneer een ander onderwerp wordt verwijderd", () => {
-    receive({
-      type: "issue-deleted",
-      payload: { id: 2, title: "Ander onderwerp" },
-    });
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it("navigeert alleen terug naar de kaart als het onderwerp bij een bulkverwijdering hoort", () => {
-    const bulk = (ids: number[]) => ({
-      type: "issues-deleted",
-      payload: { ids, deletedBy: "Ander", deletedByUserId: 2 },
-    });
-    receive(bulk([2, 3]));
-    expect(navigate).not.toHaveBeenCalled();
-    receive(bulk([3, 1]));
-    expect(navigate).toHaveBeenCalledWith({ path: "/kaart", query: undefined });
-  });
-});
-
-it("keeps the most recently selected issue when older requests resolve last", async () => {
-  let resolveOld: (value: typeof loadedIssue) => void;
-  let resolveNew: (value: typeof loadedIssue) => void;
-  vi.mocked(globalThis.$fetch)
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOld = resolve;
-      }),
-    )
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveNew = resolve;
-      }),
-    );
-  route.params.id = "2";
-  await nextTick();
-  route.params.id = "3";
-  await nextTick();
-  resolveNew!({ ...loadedIssue, id: 3 });
-  await nextTick();
-  resolveOld!({ ...loadedIssue, id: 2 });
-  await nextTick();
-  expect(store.selectedId).toBe(3);
-  expect(store.issue?.id).toBe(3);
-});
-
-it("clears stale details and exposes a missing issue instead of rejecting the route watcher", async () => {
-  vi.mocked(globalThis.$fetch).mockRejectedValueOnce({ statusCode: 404 });
-  route.params.id = "999";
-  await nextTick();
-  await nextTick();
-  expect(store.issue).toBeNull();
-  expect(store.loadError).toBe("Onderwerp niet gevonden");
-});
-
-it("reloads the selected issue after a notification connection recovers", async () => {
-  vi.mocked(globalThis.$fetch).mockResolvedValueOnce({
-    ...loadedIssue,
-    title: "Updated while disconnected",
-  });
-  reconnect();
-  await nextTick();
-  await nextTick();
-  expect(store.issue?.title).toBe("Updated while disconnected");
-});
-
-it("reports a load failure and clears it when another selection succeeds", async () => {
-  vi.mocked(globalThis.$fetch).mockRejectedValueOnce(new Error("offline"));
-  route.params.id = "2";
-  await nextTick();
-  await nextTick();
-  expect(store.issue).toBeNull();
-  expect(store.loadError).toBe("Onderwerp kon niet worden geladen");
-  route.params.id = "3";
-  await nextTick();
-  await nextTick();
-  expect(store.loadError).toBe("");
-  expect(store.issue?.title).toBe("Onderwerp");
-});
-
-it("does not overwrite a newer selection with an older failed response", async () => {
-  let rejectOld: (reason: unknown) => void;
-  vi.mocked(globalThis.$fetch)
-    .mockReturnValueOnce(
-      new Promise((_resolve, reject) => {
-        rejectOld = reject;
-      }),
-    )
-    .mockResolvedValueOnce({ ...loadedIssue, id: 3 });
-  route.params.id = "2";
-  await nextTick();
-  route.params.id = "3";
-  await nextTick();
-  await nextTick();
-  rejectOld!({ statusCode: 404 });
-  await nextTick();
-  expect(store.issue?.id).toBe(3);
-  expect(store.loadError).toBe("");
-});
-
-it("enriches fetched details with the selected category", async () => {
-  categories.value = [{ id: 3, name: "Fietsroute" }];
-  vi.mocked(globalThis.$fetch).mockResolvedValueOnce({
-    ...loadedIssue,
-    id: 2,
-    legend_id: 3,
-  });
-  route.params.id = "2";
-  await nextTick();
-  await nextTick();
-  expect(store.issue?.legend).toEqual(categories.value[0]);
-});
-
-it("enriches details when categories arrive after the issue", async () => {
-  vi.mocked(globalThis.$fetch).mockResolvedValueOnce({
-    ...loadedIssue,
-    id: 2,
-    legend_id: 3,
-  });
-  route.params.id = "2";
-  await nextTick();
-  await nextTick();
-  categories.value = [{ id: 3, name: "Fietsroute" }];
-  await nextTick();
-  expect(store.issue?.legend).toEqual(categories.value[0]);
 });

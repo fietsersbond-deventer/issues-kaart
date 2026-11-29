@@ -1,51 +1,55 @@
+// Tests voor validateHTML: de servercontrole op ingevoerde tekst per teksttype
+// (rich, plain of url). De opschoning van rijke tekst zelf staat in
+// sanitizeHtml.test.ts; hier alleen dat die voor "rich" wordt gebruikt.
 import { describe, expect, it } from "vitest";
-
-const { validateHTML } = await import("../server/utils/validateHTML");
+import { validateHTML } from "../server/utils/validateHTML";
 
 describe("validateHTML", () => {
-  it("keeps allowed markup for rich text", () => {
-    expect(
-      validateHTML("<p>Een <strong>belangrijke</strong> tekst.</p>", "rich"),
-    ).toBe("<p>Een <strong>belangrijke</strong> tekst.</p>");
+  describe("rijke tekst", () => {
+    it("behoudt toegestane opmaak", () => {
+      const html = "<p>Een <strong>belangrijke</strong> tekst.</p>";
+      expect(validateHTML(html, "rich")).toBe(html);
+    });
+
+    it("behoudt een H1 voor de titel van de introductie", () => {
+      expect(validateHTML("<h1>Welkom</h1>", "rich")).toBe("<h1>Welkom</h1>");
+    });
+
+    it("behoudt het lijsttype dat de Quill-editor op een lijstitem zet", () => {
+      const html = '<ol><li data-list="bullet">Eerste item</li></ol>';
+      expect(validateHTML(html, "rich")).toBe(html);
+    });
+
+    it("verwijdert scripts", () => {
+      expect(
+        validateHTML("<p>Tekst</p><script>alert('xss')</script>", "rich"),
+      ).toBe("<p>Tekst</p>");
+    });
   });
 
-  it("keeps an H1 for the intro title", () => {
-    expect(validateHTML("<h1>Welkom</h1>", "rich")).toBe("<h1>Welkom</h1>");
+  describe("platte tekst", () => {
+    it("verwijdert alle HTML maar behoudt de tekst buiten scripts", () => {
+      expect(
+        validateHTML(
+          "<strong>Kop</strong><em>tekst</em><script>alert('xss')</script>",
+          "plain",
+        ),
+      ).toBe("Koptekst");
+    });
   });
 
-  it("keeps Quill list metadata for rich text", () => {
-    expect(
-      validateHTML('<ol><li data-list="bullet">Eerste item</li></ol>', "rich"),
-    ).toBe('<ol><li data-list="bullet">Eerste item</li></ol>');
-  });
+  describe("URL", () => {
+    it.each([
+      { url: "https://example.com" },
+      { url: "mailto:contact@example.com" },
+    ])("staat $url toe", ({ url }) => {
+      expect(validateHTML(url, "url")).toBe(url);
+    });
 
-  it("removes unsafe markup from rich text", () => {
-    expect(
-      validateHTML("<p>Tekst</p><script>alert('xss')</script>", "rich"),
-    ).toBe("<p>Tekst</p>");
-  });
-
-  it("removes all HTML from plain text", () => {
-    expect(
-      validateHTML(
-        "<strong>Kop</strong><em>tekst</em><script>alert('xss')</script>",
-        "plain",
-      ),
-    ).toBe("Koptekst");
-  });
-
-  it("allows website and mailto URLs", () => {
-    expect(validateHTML("https://example.com", "url")).toBe(
-      "https://example.com",
-    );
-    expect(validateHTML("mailto:contact@example.com", "url")).toBe(
-      "mailto:contact@example.com",
-    );
-  });
-
-  it("rejects unsafe URLs", () => {
-    expect(() => validateHTML("javascript:alert('xss')", "url")).toThrow(
-      "Invalid URL protocol",
-    );
+    it("weigert een javascript-URL", () => {
+      expect(() => validateHTML("javascript:alert('xss')", "url")).toThrow(
+        "Invalid URL protocol",
+      );
+    });
   });
 });

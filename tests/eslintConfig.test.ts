@@ -1,155 +1,242 @@
+// Tests voor de lintregels van de repository (eslint.config.mjs). Elke test
+// lint een stukje code met de echte ESLint-configuratie, alsof het in het
+// opgegeven bestand staat, en controleert welke regels melden. Zie
+// docs/linting.md voor de achtergrond van de regels.
 import { ESLint } from "eslint";
 import { beforeAll, describe, expect, it } from "vitest";
 
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
 const eslint = new ESLint();
 
-// Load Nuxt's generated configuration before the individual rule assertions.
+/** Een bestand in shared/ dat in het TypeScript-programma van de lint zit. */
+const TYPED_SHARED_FILE = "shared/types/Issue.ts";
+
+/** Het laden van de door Nuxt gegenereerde configuratie duurt lang. */
+const CONFIG_LOAD_TIMEOUT_MS = 60_000;
+
+// Laad de configuratie één keer vooraf, zodat de afzonderlijke tests snel zijn.
 beforeAll(async () => {
   await eslint.calculateConfigForFile("app/utils/example.ts");
   await eslint.lintText("export const value = 1;", {
-    filePath: "shared/types/Issue.ts",
+    filePath: TYPED_SHARED_FILE,
   });
-}, 60000);
+}, CONFIG_LOAD_TIMEOUT_MS);
 
-async function ruleIds(code: string, filePath: string) {
-  // Typed linting requires a path included in its TypeScript program.
-  if (filePath.startsWith("shared/")) filePath = "shared/types/Issue.ts";
+/** De regels die melden als `code` in het bestand `filePath` zou staan. */
+async function reportedRules(code: string, filePath: string) {
+  // Regels met type-informatie werken alleen voor bestanden in het
+  // TypeScript-programma; een verzonnen bestand in shared/ zit daar niet in.
+  if (filePath.startsWith("shared/")) filePath = TYPED_SHARED_FILE;
   const results = await eslint.lintText(code, { filePath });
   return results.flatMap((result) =>
     result.messages.map((message) => message.ruleId),
   );
 }
 
-describe("repository lint policy", () => {
-  it.each([
-    "// @ts-nocheck",
-    "// @ts-expect-error",
-    "// @ts-expect-error: short",
-  ])("rejects undocumented or unlimited suppression: %s", async (comment) => {
-    expect(
-      await ruleIds(
-        `${comment}\nexport const value: string = 1;`,
-        "scripts/example.ts",
-      ),
-    ).toContain("@typescript-eslint/ban-ts-comment");
-  });
-  it.each([
-    ['import { getDb } from "~~/server/utils/db";', "app/utils/example.ts"],
-    ['export { getDb } from "../../server/utils/db";', "app/utils/example.ts"],
-    ['import { getDb } from "#server/utils/db";', "app/utils/example.ts"],
-    ['import fs from "node:fs";', "shared/example.ts"],
-    ['import { readBody as read } from "h3";', "app/utils/example.ts"],
-    ['export { default as mail } from "nodemailer";', "shared/example.ts"],
-    ['import fs from "fs/promises";', "app/utils/example.ts"],
-    ['import { useState } from "#imports";', "shared/example.ts"],
-    ['import value from "../app/utils/example";', "shared/example.ts"],
-    [
-      '<script setup lang="ts">import fs from "node:fs";</script>',
-      "app/components/Example.vue",
-    ],
-  ])(
-    "rejects runtime boundary violations in %s (%s)",
-    async (code, filePath) => {
-      expect(await ruleIds(code, filePath)).toContain("no-restricted-imports");
-    },
-  );
+const vueScript = (code: string) => `<script setup lang="ts">${code}</script>`;
 
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("TypeScript-commentaar dat fouten onderdrukt", () => {
+  // @ts-nocheck mag nooit; @ts-expect-error alleen met een uitleg van voldoende lengte.
   it.each([
-    "const props = withDefaults(defineProps<{ size?: number }>(), { size: 1 }); console.log(props.size);",
-    "const props = defineProps<{ size: number }>(); console.log(props.size);",
-  ])("requires destructured props without withDefaults: %s", async (code) => {
+    { comment: "// @ts-nocheck" },
+    { comment: "// @ts-expect-error" },
+    { comment: "// @ts-expect-error: short" },
+  ])("weigert '$comment'", async ({ comment }) => {
+    const code = `${comment}\nexport const value: string = 1;`;
+    expect(await reportedRules(code, "scripts/example.ts")).toContain(
+      "@typescript-eslint/ban-ts-comment",
+    );
+  });
+});
+
+describe("imports over de grens tussen browser, server en gedeelde code", () => {
+  // Browsercode (app/) mag geen servercode, serverpakketten (zoals h3 en
+  // nodemailer) of Node-modules laden; gedeelde code (shared/) ook niet, en
+  // evenmin browsercode of Nuxt-imports.
+  it.each([
+    {
+      code: 'import { getDb } from "~~/server/utils/db";',
+      filePath: "app/utils/example.ts",
+    },
+    {
+      code: 'export { getDb } from "../../server/utils/db";',
+      filePath: "app/utils/example.ts",
+    },
+    {
+      code: 'import { getDb } from "#server/utils/db";',
+      filePath: "app/utils/example.ts",
+    },
+    { code: 'import fs from "node:fs";', filePath: "shared/example.ts" },
+    {
+      code: 'import { readBody as read } from "h3";',
+      filePath: "app/utils/example.ts",
+    },
+    {
+      code: 'export { default as mail } from "nodemailer";',
+      filePath: "shared/example.ts",
+    },
+    { code: 'import fs from "fs/promises";', filePath: "app/utils/example.ts" },
+    {
+      code: 'import { useState } from "#imports";',
+      filePath: "shared/example.ts",
+    },
+    {
+      code: 'import value from "../app/utils/example";',
+      filePath: "shared/example.ts",
+    },
+    {
+      code: vueScript('import fs from "node:fs";'),
+      filePath: "app/components/Example.vue",
+    },
+  ])("weigert in $filePath: $code", async ({ code, filePath }) => {
+    expect(await reportedRules(code, filePath)).toContain(
+      "no-restricted-imports",
+    );
+  });
+
+  // Alleen types uit server/ of h3, gewone browserbibliotheken, en Node-modules
+  // in scripts/ en server/ zijn toegestaan.
+  it.each([
+    {
+      code: 'import type { Legend } from "~~/server/database/schema";',
+      filePath: "app/utils/example.ts",
+    },
+    {
+      code: 'import type { Issue } from "./types/Issue";',
+      filePath: "shared/example.ts",
+    },
+    {
+      code: 'import type { H3Event } from "h3";',
+      filePath: "app/utils/example.ts",
+    },
+    {
+      code: 'import { click } from "ol/events/condition";',
+      filePath: "app/utils/example.ts",
+    },
+    { code: 'import fs from "node:fs";', filePath: "scripts/example.ts" },
+    { code: 'import fs from "node:fs";', filePath: "server/utils/example.ts" },
+  ])("staat toe in $filePath: $code", async ({ code, filePath }) => {
+    expect(await reportedRules(code, filePath)).not.toContain(
+      "no-restricted-imports",
+    );
+  });
+});
+
+describe("Vue-props", () => {
+  it.each([
+    {
+      description: "props met withDefaults",
+      code: "const props = withDefaults(defineProps<{ size?: number }>(), { size: 1 }); console.log(props.size);",
+    },
+    {
+      description: "niet-gedestructureerde props",
+      code: "const props = defineProps<{ size: number }>(); console.log(props.size);",
+    },
+  ])("weigert $description", async ({ code }) => {
     expect(
-      await ruleIds(
-        `<script setup lang="ts">${code}</script>`,
-        "app/components/Example.vue",
-      ),
+      await reportedRules(vueScript(code), "app/components/Example.vue"),
     ).toContain("vue/define-props-destructuring");
   });
 
-  it("accepts destructured props with defaults and optional props without one", async () => {
-    const rules = await ruleIds(
-      '<script setup lang="ts">const { size = 1, label } = defineProps<{ size?: number; label?: string }>(); console.log(size, label);</script>',
+  it("accepteert gedestructureerde props met standaardwaarde en een optionele prop zonder", async () => {
+    const rules = await reportedRules(
+      vueScript(
+        "const { size = 1, label } = defineProps<{ size?: number; label?: string }>(); console.log(size, label);",
+      ),
       "app/components/Example.vue",
     );
     expect(rules).not.toContain("vue/define-props-destructuring");
     expect(rules).not.toContain("vue/require-default-prop");
   });
+});
 
+describe("regels met type-informatie", () => {
   it.each([
-    [
-      'import type { Legend } from "~~/server/database/schema";',
-      "app/utils/example.ts",
-    ],
-    ['import type { Issue } from "./types/Issue";', "shared/example.ts"],
-    ['import type { H3Event } from "h3";', "app/utils/example.ts"],
-    ['import { click } from "ol/events/condition";', "app/utils/example.ts"],
-    ['import fs from "node:fs";', "scripts/example.ts"],
-    ['import fs from "node:fs";', "server/utils/example.ts"],
-  ])("allows legitimate imports in %s (%s)", async (code, filePath) => {
-    expect(await ruleIds(code, filePath)).not.toContain(
-      "no-restricted-imports",
-    );
+    {
+      description: "een promise waarop niet gewacht wordt",
+      code: "export const result = Promise.resolve(1); result;",
+      ruleId: "@typescript-eslint/no-floating-promises",
+    },
+    {
+      description: "een async callback waar een gewone functie verwacht wordt",
+      code: "declare function consume(callback: () => void): void; consume(async () => { await Promise.resolve(); });",
+      ruleId: "@typescript-eslint/no-misused-promises",
+    },
+    {
+      description: "het resultaat van JSON.parse in een variabele zonder type",
+      code: "export const result: unknown = JSON.parse('{}'); const value = JSON.parse('{}'); export { value };",
+      ruleId: "@typescript-eslint/no-unsafe-assignment",
+    },
+    {
+      description: "een eigenschap lezen van het resultaat van JSON.parse",
+      code: "export const result: unknown = JSON.parse('{}').payload;",
+      ruleId: "@typescript-eslint/no-unsafe-member-access",
+    },
+  ])("weigert $description", async ({ code, ruleId }) => {
+    expect(await reportedRules(code, TYPED_SHARED_FILE)).toContain(ruleId);
   });
 
-  it.each([
-    [
-      "export const result = Promise.resolve(1); result;",
-      "@typescript-eslint/no-floating-promises",
-    ],
-    [
-      "declare function consume(callback: () => void): void; consume(async () => { await Promise.resolve(); });",
-      "@typescript-eslint/no-misused-promises",
-    ],
-    [
-      "export const result: unknown = JSON.parse('{}'); const value = JSON.parse('{}'); export { value };",
-      "@typescript-eslint/no-unsafe-assignment",
-    ],
-    [
-      "export const result: unknown = JSON.parse('{}').payload;",
-      "@typescript-eslint/no-unsafe-member-access",
-    ],
-  ])("rejects typed boundary misuse: %s", async (code, ruleId) => {
-    expect(await ruleIds(code, "shared/types/Issue.ts")).toContain(ruleId);
-  });
-
-  it("accepts handled promises and unknown JSON at the shared boundary", async () => {
-    const rules = await ruleIds(
+  it("accepteert afgewachte promises en JSON.parse naar unknown", async () => {
+    const rules = await reportedRules(
       "export async function decode() { await Promise.resolve(); const value: unknown = JSON.parse('{}'); return value; }",
-      "shared/types/Issue.ts",
+      TYPED_SHARED_FILE,
     );
-    expect(
-      rules.filter(
-        (rule) =>
-          rule?.startsWith("@typescript-eslint/no-unsafe") ||
-          rule === "@typescript-eslint/no-floating-promises" ||
-          rule === "@typescript-eslint/no-misused-promises",
-      ),
-    ).toEqual([]);
+    const promiseOrUnsafeRules = rules.filter(
+      (rule) =>
+        rule?.startsWith("@typescript-eslint/no-unsafe") ||
+        rule === "@typescript-eslint/no-floating-promises" ||
+        rule === "@typescript-eslint/no-misused-promises",
+    );
+    expect(promiseOrUnsafeRules).toEqual([]);
   });
+});
 
-  it.each([
-    "app/utils/example.ts",
-    "server/utils/example.ts",
-    "shared/example.ts",
-    "tests/example.test.ts",
-    "scripts/example.ts",
-    "e2e/example.ts",
-    "eslint-rules/example.ts",
-  ])("checks TypeScript policy in %s", async (filePath) => {
-    expect(await ruleIds("export const value: any = 1;", filePath)).toContain(
-      "@typescript-eslint/no-explicit-any",
-    );
-    expect(
-      await ruleIds(
-        "// @ts-ignore: a sufficiently long explanation\nexport const value = 1;",
-        filePath,
-      ),
-    ).toContain("@typescript-eslint/ban-ts-comment");
-    expect(
-      await ruleIds(
-        "// @ts-expect-error: intentional invalid input for validation\nexport const value: string = 1;",
-        filePath,
-      ),
-    ).not.toContain("@typescript-eslint/ban-ts-comment");
-  });
+describe("TypeScript-regels in alle mappen", () => {
+  const folders = [
+    { filePath: "app/utils/example.ts" },
+    { filePath: "server/utils/example.ts" },
+    { filePath: "shared/example.ts" },
+    { filePath: "tests/example.test.ts" },
+    { filePath: "scripts/example.ts" },
+    { filePath: "e2e/example.ts" },
+    { filePath: "eslint-rules/example.ts" },
+  ];
+
+  it.each(folders)(
+    "weigert het type any in $filePath",
+    async ({ filePath }) => {
+      expect(
+        await reportedRules("export const value: any = 1;", filePath),
+      ).toContain("@typescript-eslint/no-explicit-any");
+    },
+  );
+
+  it.each(folders)(
+    "weigert @ts-ignore, ook met uitleg, in $filePath",
+    async ({ filePath }) => {
+      const code =
+        "// @ts-ignore: a sufficiently long explanation\nexport const value = 1;";
+      expect(await reportedRules(code, filePath)).toContain(
+        "@typescript-eslint/ban-ts-comment",
+      );
+    },
+  );
+
+  it.each(folders)(
+    "staat @ts-expect-error met uitleg toe in $filePath",
+    async ({ filePath }) => {
+      const code =
+        "// @ts-expect-error: intentional invalid input for validation\nexport const value: string = 1;";
+      expect(await reportedRules(code, filePath)).not.toContain(
+        "@typescript-eslint/ban-ts-comment",
+      );
+    },
+  );
 });

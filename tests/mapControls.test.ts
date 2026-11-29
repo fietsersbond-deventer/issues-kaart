@@ -1,10 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
-import { defineComponent, ref } from "vue";
+//
+// Tests voor de kleinere onderdelen rond de kaart: tekenen, de werkbalk, de
+// legenda, filters, losse kaartvormen, de laagvoorvertoning, gebieden,
+// kaartbediening en ReactiveFeature.
+//
+// De componenten zelf zijn echt. Vuetify- en vue3-openlayers-onderdelen zijn
+// vervangen door stubs: `Slot` toont alleen zijn inhoud, `OlStub` toont zijn
+// inhoud en onthoudt zijn props, zodat de tests die kunnen lezen en er events
+// mee kunnen uitsturen. De Nuxt-composables zijn per onderwerp nep; zie het
+// commentaar bij elk `describe`.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
+import { defineComponent, ref, type Component } from "vue";
 import mitt from "mitt";
 import { Feature } from "ol";
+import type { Control } from "ol/control";
 import { Point, LineString, Polygon as PolygonGeometry } from "ol/geom";
+import type { Geometry } from "ol/geom";
+import { fromLonLat } from "ol/proj";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
 import AddFeature from "../app/components/map/AddFeature.vue";
@@ -26,11 +39,30 @@ import CustomControl from "../app/components/ol-custom-control.vue";
 import { ReactiveFeature } from "../app/utils/ReactiveFeature";
 import type { NewIssue } from "../shared/types/Issue";
 import type { MapEvents } from "../app/composables/useMapEventBus";
-const Boundary = defineComponent({
-  name: "MapBoundary",
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+// Een driehoek bij de evenaar, in lengte- en breedtegraad.
+const ORIGIN = [0, 0];
+const EAST = [10, 0];
+const NORTH_EAST = [10, 10];
+
+/** Hetzelfde punt in kaartcoördinaten (Web Mercator). */
+const toMap = (lonLat: number[]) => fromLonLat(lonLat);
+
+// ---------------------------------------------------------------------------
+// Stubs
+// ---------------------------------------------------------------------------
+
+/** Stub voor vue3-openlayers-onderdelen: toont zijn inhoud en onthoudt props. */
+const OlStub = defineComponent({
+  name: "OlStub",
   props: ["type", "coordinates", "color", "width", "features", "style"],
   template: "<div><slot /></div>",
 });
+
 const stubs = {
   ...uiStubs,
   VTable: Slot,
@@ -43,195 +75,339 @@ const stubs = {
   MapLayerSwitcher: true,
   MapAreaTooltip: true,
   VNavigationDrawer: Slot,
-  OlInteractionDraw: Boundary,
-  OlFeature: Boundary,
-  OlGeomPoint: Boundary,
-  OlGeomLineString: Boundary,
-  OlGeomPolygon: Boundary,
-  OlStyle: Boundary,
-  OlStyleIcon: Boundary,
-  OlStyleStroke: Boundary,
-  OlStyleFill: Boundary,
-  OlMap: Boundary,
-  OlView: Boundary,
-  OlTileLayer: Boundary,
-  OlSourceXYZ: Boundary,
-  OlSourceTileWMS: Boundary,
-  OlVectorLayer: Boundary,
-  OlSourceVector: Boundary,
-  OlOverlay: Boundary,
+  OlInteractionDraw: OlStub,
+  OlFeature: OlStub,
+  OlGeomPoint: OlStub,
+  OlGeomLineString: OlStub,
+  OlGeomPolygon: OlStub,
+  OlStyle: OlStub,
+  OlStyleIcon: OlStub,
+  OlStyleStroke: OlStub,
+  OlStyleFill: OlStub,
+  OlMap: OlStub,
+  OlView: OlStub,
+  OlTileLayer: OlStub,
+  OlSourceXYZ: OlStub,
+  OlSourceTileWMS: OlStub,
+  OlVectorLayer: OlStub,
+  OlSourceVector: OlStub,
+  OlOverlay: OlStub,
 };
+
+// ---------------------------------------------------------------------------
+// Toestand die de componenten via Nuxt-composables lezen
+// ---------------------------------------------------------------------------
+
 let bus: ReturnType<typeof mitt<MapEvents>>;
-const issue = ref<NewIssue | null>(null),
-  selectedId = ref<number | null>(null),
-  editing = ref(true),
-  open = ref(true);
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
-beforeEach(() => {
-  vueGlobals();
-  bus = mitt<MapEvents>();
-  issue.value = { title: "New", description: "", tags: [] };
-  selectedId.value = null;
-  editing.value = true;
-  vi.stubGlobal("useMapEventBus", () => ({ inject: () => bus }));
-  vi.stubGlobal("storeToRefs", (x: unknown) => x);
-  vi.stubGlobal("useSelectedIssue", () => ({ issue, selectedId }));
-  vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
-  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
-  vi.stubGlobal("useMapMenu", () => ({ open }));
-  vi.stubGlobal("useMapLayerPreference", () => ({
-    preferredLayer: ref("Licht"),
-  }));
-});
-afterEach(() => {
-  wrappers.splice(0).forEach((w) => w.unmount());
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-function keep<
-  T extends {
-    unmount(): void;
-  },
->(wrapper: T): T {
+/** Het concept-onderwerp waarin AddFeature de getekende vorm zet. */
+const draft = ref<NewIssue | null>(null);
+const selectedId = ref<number | null>(null);
+const editing = ref(true);
+const menuOpen = ref(true);
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+const wrappers: Array<{ unmount(): void }> = [];
+
+/** Mount een component en ruim het na de test op. */
+function mountComponent(
+  component: Component,
+  options: Parameters<typeof mount>[1] = {},
+) {
+  const wrapper = mount(component, {
+    ...options,
+    global: { stubs, ...options.global },
+  }) as VueWrapper;
   wrappers.push(wrapper);
   return wrapper;
 }
-// Ignore sub-metre projection noise while preserving coordinate order and nesting.
+
+/** Rond coördinaten af op 6 decimalen, om ruis van de projectie weg te laten. */
 function roundCoordinates(value: unknown): unknown {
   return Array.isArray(value)
     ? value.map(roundCoordinates)
     : Math.round((value as number) * 1e6) / 1e6 || 0;
 }
-it("draws points, lines and polygons into the selected draft and clears drawing mode", async () => {
-  const wrapper = keep(mount(AddFeature, { global: { stubs } }));
-  for (const [event, geometry, expectedCoordinates] of [
-    ["startPoint", new Point([1113194.9079327357, 0]), [10, 0]],
-    [
-      "startLine",
-      new LineString([
-        [0, 0],
-        [1113194.9079327357, 0],
+
+beforeEach(() => {
+  vueGlobals();
+  bus = mitt<MapEvents>();
+  draft.value = { title: "Nieuw", description: "", tags: [] };
+  selectedId.value = null;
+  editing.value = true;
+  menuOpen.value = true;
+  vi.stubGlobal("useMapEventBus", () => ({ inject: () => bus }));
+  vi.stubGlobal("storeToRefs", (store: unknown) => store);
+  vi.stubGlobal("useSelectedIssue", () => ({ issue: draft, selectedId }));
+  vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
+  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
+  vi.stubGlobal("useMapMenu", () => ({ open: menuOpen }));
+  vi.stubGlobal("useMapLayerPreference", () => ({
+    preferredLayer: ref("Licht"),
+  }));
+});
+
+afterEach(() => {
+  wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("Tekenen (AddFeature)", () => {
+  // De werkbalk start het tekenen via de event bus. AddFeature toont dan de
+  // OpenLayers-interactie Draw en zet de getekende vorm in het concept.
+  let wrapper: VueWrapper;
+
+  const shapes = [
+    {
+      shape: "punt",
+      event: "startPoint",
+      geometry: new Point(toMap(EAST)),
+      expected: { type: "Point", coordinates: EAST },
+    },
+    {
+      shape: "lijn",
+      event: "startLine",
+      geometry: new LineString([toMap(ORIGIN), toMap(EAST)]),
+      expected: { type: "LineString", coordinates: [ORIGIN, EAST] },
+    },
+    {
+      shape: "vlak",
+      event: "startPolygon",
+      geometry: new PolygonGeometry([
+        [toMap(ORIGIN), toMap(EAST), toMap(NORTH_EAST), toMap(ORIGIN)],
       ]),
-      [
-        [0, 0],
-        [10, 0],
-      ],
-    ],
-    [
-      "startPolygon",
-      new PolygonGeometry([
-        [
-          [0, 0],
-          [1113194.9079327357, 0],
-          [1113194.9079327357, 1118889.9748579594],
-          [0, 0],
-        ],
-      ]),
-      [
-        [
-          [0, 0],
-          [10, 0],
-          [10, 10],
-          [0, 0],
-        ],
-      ],
-    ],
-  ] as const) {
+      expected: {
+        type: "Polygon",
+        coordinates: [[ORIGIN, EAST, NORTH_EAST, ORIGIN]],
+      },
+    },
+  ] as const;
+
+  async function emit(event: keyof MapEvents) {
     bus.emit(event);
     await flushPromises();
-    const draw = wrapper.getComponent(Boundary);
-    expect(draw.props("type")).toBe(geometry.getType());
-    draw.vm.$emit("drawend", { feature: new Feature(geometry) });
-    await flushPromises();
-    expect(issue.value!.geometry?.type).toBe(geometry.getType());
-    expect(roundCoordinates(issue.value!.geometry!.coordinates)).toEqual(
-      expectedCoordinates,
-    );
-    expect(wrapper.findComponent(Boundary).exists()).toBe(false);
   }
-  bus.emit("startPoint");
-  await flushPromises();
-  bus.emit("clearFeature");
-  await flushPromises();
-  expect(wrapper.findComponent(Boundary).exists()).toBe(false);
+
+  /** De Draw-interactie, of undefined als er niet getekend wordt. */
+  function drawInteraction() {
+    const draw = wrapper.findComponent(OlStub);
+    return draw.exists() ? draw : undefined;
+  }
+
+  /** Laat Draw melden dat de gebruiker deze vorm heeft getekend. */
+  async function finishDrawing(geometry: Geometry) {
+    drawInteraction()!.vm.$emit("drawend", { feature: new Feature(geometry) });
+    await flushPromises();
+  }
+
+  beforeEach(() => {
+    wrapper = mountComponent(AddFeature);
+  });
+
+  it("tekent niets zolang niemand het tekenen start", () => {
+    expect(drawInteraction()).toBeUndefined();
+  });
+
+  it.each(shapes)(
+    "start met $event het tekenen van een $shape",
+    async ({ event, expected }) => {
+      await emit(event);
+      expect(drawInteraction()!.props("type")).toBe(expected.type);
+    },
+  );
+
+  it.each(shapes)(
+    "zet een getekende $shape in lengte- en breedtegraad in het concept",
+    async ({ event, geometry, expected }) => {
+      await emit(event);
+      await finishDrawing(geometry);
+      expect(draft.value!.geometry!.type).toBe(expected.type);
+      expect(roundCoordinates(draft.value!.geometry!.coordinates)).toEqual(
+        expected.coordinates,
+      );
+    },
+  );
+
+  it("stopt met tekenen zodra de vorm af is", async () => {
+    await emit("startPoint");
+    await finishDrawing(new Point(toMap(EAST)));
+    expect(drawInteraction()).toBeUndefined();
+  });
+
+  it("stopt met tekenen bij clearFeature", async () => {
+    await emit("startPoint");
+    await emit("clearFeature");
+    expect(drawInteraction()).toBeUndefined();
+  });
 });
-it("toggles drawing tools and asks before replacing an existing geometry", async () => {
-  const events: string[] = [];
-  bus.on("*", (type) => events.push(type));
-  const wrapper = keep(mount(Toolbar, { global: { stubs } }));
-  const point = wrapper.get('button[aria-label="Teken punt"]');
-  await point.trigger("click");
-  expect(events).toEqual(["clearFeature", "startPoint"]);
-  await point.trigger("click");
-  expect(events.at(-1)).toBe("clearFeature");
-  for (const label of ["Teken lijn", "Teken vlak"])
+
+describe("Werkbalk (Toolbar)", () => {
+  // De werkbalk stuurt events naar AddFeature; de test vangt ze op.
+  let wrapper: VueWrapper;
+  let events: string[];
+
+  async function clickTool(label: string) {
     await wrapper.get(`button[aria-label="${label}"]`).trigger("click");
-  selectedId.value = 1;
-  issue.value!.geometry = { type: "Point", coordinates: [6, 52] };
-  vi.mocked(globalThis.confirm).mockReturnValueOnce(false);
-  await point.trigger("click");
-  expect(issue.value!.geometry).not.toBeNull();
-  await point.trigger("click");
-  expect(issue.value!.geometry).toBeNull();
+  }
+
+  /** Een geselecteerd onderwerp dat al een vorm heeft. */
+  function selectIssueWithShape() {
+    selectedId.value = 1;
+    draft.value!.geometry = { type: "Point", coordinates: [6, 52] };
+  }
+
+  beforeEach(() => {
+    events = [];
+    bus.on("*", (type) => events.push(type));
+    wrapper = mountComponent(Toolbar);
+  });
+
+  // Elk gereedschap wist eerst een eventuele vorige tekening.
+  it.each([
+    { label: "Teken punt", event: "startPoint" },
+    { label: "Teken lijn", event: "startLine" },
+    { label: "Teken vlak", event: "startPolygon" },
+  ])("start met '$label' het event $event", async ({ label, event }) => {
+    await clickTool(label);
+    expect(events).toEqual(["clearFeature", event]);
+  });
+
+  it("stopt met tekenen bij een tweede klik op hetzelfde gereedschap", async () => {
+    await clickTool("Teken punt");
+    events.length = 0;
+    await clickTool("Teken punt");
+    expect(events).toEqual(["clearFeature"]);
+  });
+
+  it("houdt de bestaande vorm als de gebruiker het vervangen afbreekt", async () => {
+    selectIssueWithShape();
+    vi.mocked(globalThis.confirm).mockReturnValueOnce(false);
+    await clickTool("Teken punt");
+    expect(draft.value!.geometry).toEqual({
+      type: "Point",
+      coordinates: [6, 52],
+    });
+  });
+
+  it("wist de bestaande vorm als de gebruiker het vervangen bevestigt", async () => {
+    selectIssueWithShape();
+    await clickTool("Teken punt");
+    expect(draft.value!.geometry).toBeNull();
+  });
 });
-it("renders category/tag counts, supports keyboard toggles and keeps an active zero-count tag removable", async () => {
-  const toggleCategoryVisibility = vi.fn(),
-    toggleTag = vi.fn();
-  const selected = ref([{ legend_id: 1, tags: ["bike"] }]);
-  vi.stubGlobal("useCategoryFilters", () => ({
-    usedCategories: ref([
-      { id: 1, name: "Routes", description: "Roads" },
-      { id: 2, name: "Parking" },
-    ]),
-    toggleCategoryVisibility,
-    isCategoryVisible: (id: number) => id === 1,
-  }));
-  vi.stubGlobal("useIssues", () => ({
-    issues: ref([{ tags: ["bike", "safe"] }]),
-  }));
-  vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: selected }));
-  vi.stubGlobal("useTagFilters", () => ({
-    hasTag: (tag: string) => tag === "safe",
-    toggleTag,
-  }));
-  vi.stubGlobal("useTagsApi", () => ({
-    getTag: (tag: string) => ({ tag, label: tag }),
-  }));
-  const wrapper = keep(mount(Legend, { global: { stubs } }));
-  const rows = wrapper.findAll("tr");
-  await rows[0]!.trigger("click");
-  await rows[0]!.trigger("keydown", { key: "Enter" });
-  await rows[0]!.trigger("keydown", { key: " " });
-  expect(toggleCategoryVisibility).toHaveBeenCalledTimes(3);
-  await rows[2]!.trigger("click");
-  await rows[3]!.trigger("keydown", { key: "Enter" });
-  expect(toggleTag.mock.calls.map((call) => call[0])).toEqual(["bike", "safe"]);
-  selected.value = [];
-  await flushPromises();
-  await rows[2]!.trigger("click");
-  expect(toggleTag).toHaveBeenCalledTimes(2);
-});
-it("shows legend descriptions behind an info button that does not toggle the row", async () => {
+
+describe("Legenda (Legend)", () => {
+  // Twee categorieën: Routes (met toelichting) en Parking. Over alle
+  // onderwerpen komen de tags "bike" en "safe" voor. Na filteren is er één
+  // onderwerp over: Routes met de tag "bike". De tag "safe" is aangezet.
+  // Rijen: 0 = Routes, 1 = Parking, 2 = bike, 3 = safe.
   const toggleCategoryVisibility = vi.fn();
-  vi.stubGlobal("useCategoryFilters", () => ({
-    usedCategories: ref([
-      { id: 1, name: "Routes", description: "<p>Roads</p>" },
-      { id: 2, name: "Parking" },
-    ]),
-    toggleCategoryVisibility,
-    isCategoryVisible: () => true,
-  }));
-  vi.stubGlobal("useIssues", () => ({ issues: ref([]) }));
-  vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: ref([]) }));
-  vi.stubGlobal("useTagFilters", () => ({ hasTag: () => false }));
-  vi.stubGlobal("useTagsApi", () => ({ getTag: vi.fn() }));
+  const toggleTag = vi.fn();
+  const selectedIssues = ref<{ legend_id: number; tags: string[] }[]>([]);
+  let wrapper: VueWrapper;
+
+  const rows = () => wrapper.findAll("tr");
+  const routesRow = () => rows()[0]!;
+  const bikeRow = () => rows()[2]!;
+  const safeRow = () => rows()[3]!;
+
+  /** De getallen in de laatste kolom van elke rij. */
+  function counters() {
+    return wrapper.findAll(".counter").map((cell) => cell.text());
+  }
+
+  beforeEach(() => {
+    toggleCategoryVisibility.mockClear();
+    toggleTag.mockClear();
+    selectedIssues.value = [{ legend_id: 1, tags: ["bike"] }];
+    vi.stubGlobal("useCategoryFilters", () => ({
+      usedCategories: ref([
+        { id: 1, name: "Routes", description: "Roads" },
+        { id: 2, name: "Parking" },
+      ]),
+      toggleCategoryVisibility,
+      isCategoryVisible: (id: number) => id === 1,
+    }));
+    vi.stubGlobal("useIssues", () => ({
+      issues: ref([{ tags: ["bike", "safe"] }]),
+    }));
+    vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues }));
+    vi.stubGlobal("useTagFilters", () => ({
+      hasTag: (tag: string) => tag === "safe",
+      toggleTag,
+    }));
+    vi.stubGlobal("useTagsApi", () => ({
+      getTag: (tag: string) => ({ tag, label: tag }),
+    }));
+    wrapper = mountComponent(Legend);
+  });
+
+  it("telt per categorie en per tag de onderwerpen die na filteren over zijn", () => {
+    // Parking heeft geen onderwerpen en dus geen getal; een tag toont 0.
+    expect(counters()).toEqual(["1", "", "1", "0"]);
+  });
+
+  it.each([
+    { action: "een klik", trigger: { event: "click" } },
+    { action: "Enter", trigger: { event: "keydown", key: "Enter" } },
+    { action: "de spatiebalk", trigger: { event: "keydown", key: " " } },
+  ])("zet een categorie aan of uit met $action", async ({ trigger }) => {
+    await routesRow().trigger(trigger.event, { key: trigger.key });
+    expect(toggleCategoryVisibility).toHaveBeenCalledWith(1);
+  });
+
+  it("zet een tag met resultaten aan of uit met een klik", async () => {
+    await bikeRow().trigger("click");
+    expect(toggleTag).toHaveBeenCalledWith("bike");
+  });
+
+  it("laat een aangezette tag zonder resultaten nog uitzetten (met Enter)", async () => {
+    await safeRow().trigger("keydown", { key: "Enter" });
+    expect(toggleTag).toHaveBeenCalledWith("safe");
+  });
+
+  it("negeert een klik op een tag zonder resultaten die niet aan staat", async () => {
+    selectedIssues.value = [];
+    await flushPromises();
+    await bikeRow().trigger("click");
+    expect(toggleTag).not.toHaveBeenCalled();
+  });
+});
+
+describe("Legenda: toelichting (LegendDescription)", () => {
+  // Zelfde categorieën als hierboven; alleen Routes heeft een toelichting.
+  // VMenu toont hier zowel de knop (activator) als de inhoud.
+  const toggleCategoryVisibility = vi.fn();
+  let wrapper: VueWrapper;
+
   const VMenu = defineComponent({
     template: '<div><slot name="activator" :props="{}" /><slot /></div>',
   });
-  const wrapper = keep(
-    mount(Legend, {
+
+  const infoButton = () => wrapper.get("button");
+
+  beforeEach(() => {
+    toggleCategoryVisibility.mockClear();
+    vi.stubGlobal("useCategoryFilters", () => ({
+      usedCategories: ref([
+        { id: 1, name: "Routes", description: "<p>Roads</p>" },
+        { id: 2, name: "Parking" },
+      ]),
+      toggleCategoryVisibility,
+      isCategoryVisible: () => true,
+    }));
+    vi.stubGlobal("useIssues", () => ({ issues: ref([]) }));
+    vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: ref([]) }));
+    vi.stubGlobal("useTagFilters", () => ({ hasTag: () => false }));
+    vi.stubGlobal("useTagsApi", () => ({ getTag: vi.fn() }));
+    wrapper = mountComponent(Legend, {
       global: {
         stubs: {
           ...stubs,
@@ -240,270 +416,504 @@ it("shows legend descriptions behind an info button that does not toggle the row
           MapLegendDescription: LegendDescription,
         },
       },
-    }),
+    });
+  });
+
+  it("toont alleen een infoknop bij categorieën met een toelichting", () => {
+    expect(
+      wrapper
+        .findAll("button")
+        .map((button) => button.attributes("aria-label")),
+    ).toEqual(["Toelichting Routes"]);
+  });
+
+  it("toont de toelichting als HTML", () => {
+    expect(wrapper.get(".tooltip-content").html()).toContain("<p>Roads</p>");
+  });
+
+  it.each([
+    { action: "een klik", trigger: { event: "click" } },
+    { action: "Enter", trigger: { event: "keydown", key: "Enter" } },
+    { action: "de spatiebalk", trigger: { event: "keydown", key: " " } },
+  ])(
+    "zet de categorie niet aan of uit bij $action op de infoknop",
+    async ({ trigger }) => {
+      await infoButton().trigger(trigger.event, { key: trigger.key });
+      expect(toggleCategoryVisibility).not.toHaveBeenCalled();
+    },
   );
-  const infoButtons = wrapper.findAll("button");
-  expect(infoButtons.map((button) => button.attributes("aria-label"))).toEqual([
-    "Toelichting Routes",
-  ]);
-  expect(wrapper.find(".tooltip-content").html()).toContain("<p>Roads</p>");
-  await infoButtons[0]!.trigger("click");
-  await infoButtons[0]!.trigger("keydown", { key: "Enter" });
-  await infoButtons[0]!.trigger("keydown", { key: " " });
-  expect(toggleCategoryVisibility).not.toHaveBeenCalled();
 });
-it("resets both filter groups and exposes the correct result count", async () => {
+
+describe("Filteroverzicht op de kaart (MapFilterSummary)", () => {
+  // Er is een tagfilter actief en er is na filteren één onderwerp over.
   const resetFilters = vi.fn();
-  vi.stubGlobal("useResetFilters", () => resetFilters);
-  vi.stubGlobal("useCategoryFilters", () => ({
-    isShowingAllCategories: ref(false),
-  }));
-  vi.stubGlobal("useTagFilters", () => ({
-    selectedTags: ref(["bike"]),
-  }));
-  vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: ref([{}]) }));
-  const wrapper = keep(mount(Summary, { global: { stubs } }));
-  expect(wrapper.text()).toContain("1 plek op de kaart");
-  await wrapper.get("button").trigger("click");
-  await flushPromises();
-  expect(resetFilters).toHaveBeenCalledTimes(1);
-  vi.stubGlobal("useRoute", () => ({ query: { tag: "bike" } }));
+  let wrapper: VueWrapper;
+
+  beforeEach(() => {
+    resetFilters.mockClear();
+    vi.stubGlobal("useResetFilters", () => resetFilters);
+    vi.stubGlobal("useCategoryFilters", () => ({
+      isShowingAllCategories: ref(false),
+    }));
+    vi.stubGlobal("useTagFilters", () => ({ selectedTags: ref(["bike"]) }));
+    vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: ref([{}]) }));
+    wrapper = mountComponent(Summary);
+  });
+
+  it("toont hoeveel plekken er na filteren op de kaart staan", () => {
+    expect(wrapper.text()).toContain("1 plek op de kaart");
+  });
+
+  it("wist alle filters met een klik", async () => {
+    await wrapper.get("button").trigger("click");
+    expect(resetFilters).toHaveBeenCalled();
+  });
+});
+
+describe("Filterdialoog (IssueFilter)", () => {
+  // De URL filtert op ?tag=bike. Over alle onderwerpen komen de tags "safe",
+  // "bike" en "night" voor; na filteren is er één onderwerp over, met de tags
+  // "safe" en "bike". De onderwerpen zijn nog niet allemaal geladen.
+  const resetFilters = vi.fn();
   const load = vi.fn();
-  vi.stubGlobal("useIssues", () => ({
-    isLoaded: false,
-    load,
-    issues: ref([{ tags: ["safe", "bike"] }, { tags: ["night"] }]),
-  }));
-  vi.stubGlobal("useCategoryFilters", () => ({
-    usedCategories: ref([{ id: 1, name: "Routes" }]),
-  }));
-  vi.stubGlobal("useTagFilters", () => ({
-    hasTag: (tag: string) => tag === "bike",
-  }));
-  vi.stubGlobal("useSelectedIssues", () => ({
-    selectedIssues: ref([{ tags: ["safe", "bike"] }]),
-  }));
-  vi.stubGlobal("useTagsApi", () => ({
-    getTag: (tag: string) => ({ tag, label: tag }),
-  }));
-  const filter = keep(
-    mount(IssueFilter, {
+  let wrapper: VueWrapper;
+
+  const TagStub = defineComponent({
+    name: "IssueTag",
+    props: ["tag", "disabled"],
+    template: "<span />",
+  });
+
+  /** Elke tag in de dialoog, met of hij uitgeschakeld is. */
+  function tagStates() {
+    return wrapper.findAllComponents(TagStub).map((tag) => ({
+      tag: tag.props("tag").tag,
+      disabled: tag.props("disabled"),
+    }));
+  }
+
+  const showAllButton = () =>
+    wrapper.findAll("button").find((button) => button.text() === "Toon alles")!;
+
+  beforeEach(() => {
+    resetFilters.mockClear();
+    load.mockClear();
+    vi.stubGlobal("useResetFilters", () => resetFilters);
+    vi.stubGlobal("useRoute", () => ({ query: { tag: "bike" } }));
+    vi.stubGlobal("useIssues", () => ({
+      isLoaded: false,
+      load,
+      issues: ref([{ tags: ["safe", "bike"] }, { tags: ["night"] }]),
+    }));
+    vi.stubGlobal("useCategoryFilters", () => ({
+      usedCategories: ref([{ id: 1, name: "Routes" }]),
+    }));
+    vi.stubGlobal("useTagFilters", () => ({
+      hasTag: (tag: string) => tag === "bike",
+    }));
+    vi.stubGlobal("useSelectedIssues", () => ({
+      selectedIssues: ref([{ tags: ["safe", "bike"] }]),
+    }));
+    vi.stubGlobal("useTagsApi", () => ({
+      getTag: (tag: string) => ({ tag, label: tag }),
+    }));
+    wrapper = mountComponent(IssueFilter, {
+      global: {
+        stubs: { ...stubs, VBadge: Slot, CategoryChip: true, Tag: TagStub },
+        directives: { tooltip: () => {} },
+      },
+    });
+  });
+
+  it("laadt alle onderwerpen als die nog niet geladen zijn", () => {
+    expect(load).toHaveBeenCalled();
+  });
+
+  it("toont een chip per gebruikte categorie", () => {
+    expect(wrapper.findAll("category-chip-stub")).toHaveLength(1);
+  });
+
+  it("toont alle tags op alfabetische volgorde", () => {
+    expect(tagStates().map(({ tag }) => tag)).toEqual([
+      "bike",
+      "night",
+      "safe",
+    ]);
+  });
+
+  it("schakelt alleen tags zonder resultaten uit", () => {
+    expect(tagStates()).toEqual([
+      { tag: "bike", disabled: false },
+      { tag: "night", disabled: true },
+      { tag: "safe", disabled: false },
+    ]);
+  });
+
+  it("maakt 'Toon alles' bruikbaar als de URL een filter bevat", () => {
+    expect(showAllButton().attributes("disabled")).toBeUndefined();
+  });
+
+  it("wist met 'Toon alles' alle filters", async () => {
+    await showAllButton().trigger("click");
+    expect(resetFilters).toHaveBeenCalled();
+  });
+});
+
+describe("Knop voor het overzicht (ResetExtentControl)", () => {
+  it("meldt een klik als reset", async () => {
+    const wrapper = mountComponent(Reset);
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.emitted("reset")).toHaveLength(1);
+  });
+});
+
+describe("Zijpaneel (SidePanel)", () => {
+  it("sluit het paneel met de sluitknop", async () => {
+    const wrapper = mountComponent(SidePanel);
+    await wrapper.get("button").trigger("click");
+    expect(menuOpen.value).toBe(false);
+  });
+});
+
+describe("Losse kaartvormen (MapMarker, MapPolyline, MapPolygon)", () => {
+  // Elk component tekent één OlFeature met daarin een geometrie.
+  const shapes = [
+    {
+      name: "MapMarker",
+      component: Marker,
+      coordinates: EAST,
+      expected: toMap(EAST),
+    },
+    {
+      name: "MapPolyline",
+      component: Polyline,
+      coordinates: [ORIGIN, EAST],
+      expected: [toMap(ORIGIN), toMap(EAST)],
+    },
+    {
+      name: "MapPolygon",
+      component: Polygon,
+      coordinates: [[ORIGIN, EAST, NORTH_EAST, ORIGIN]],
+      expected: [[ORIGIN, EAST, NORTH_EAST, ORIGIN].map(toMap)],
+    },
+  ];
+
+  function mountShape(component: Component, coordinates: unknown) {
+    return mountComponent(component, {
+      props: { coordinates, color: "#123456", selected: true },
+    });
+  }
+
+  it.each(shapes)(
+    "$name zet de coördinaten om naar kaartcoördinaten",
+    ({ component, coordinates, expected }) => {
+      const wrapper = mountShape(component, coordinates);
+      const [, geometry] = wrapper.findAllComponents(OlStub);
+      expect(roundCoordinates(geometry!.props("coordinates"))).toEqual(
+        roundCoordinates(expected),
+      );
+    },
+  );
+
+  it.each(shapes)(
+    "$name meldt een klik op de vorm",
+    async ({ component, coordinates }) => {
+      const wrapper = mountShape(component, coordinates);
+      const [feature] = wrapper.findAllComponents(OlStub);
+      feature!.vm.$emit("click");
+      await flushPromises();
+      expect(wrapper.emitted("click")).toHaveLength(1);
+    },
+  );
+});
+
+describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
+  const PreviewView = defineComponent({
+    props: ["center", "zoom", "rotation"],
+    template: "<div />",
+  });
+  const TileSource = defineComponent({
+    props: ["url", "layers"],
+    template: "<div />",
+  });
+
+  function mountPreview(name: string) {
+    return mountComponent(LayerPreview, {
+      props: { name, center: [100, 200], zoom: 10, rotation: 0.5 },
       global: {
         stubs: {
           ...stubs,
-          VBadge: Slot,
-          CategoryChip: true,
-          Tag: defineComponent({
-            name: "IssueTag",
-            props: ["tag", "disabled"],
-            template: "<span />",
-          }),
+          OlView: PreviewView,
+          OlSourceXYZ: TileSource,
+          OlSourceTileWMS: TileSource,
         },
-        directives: { tooltip: () => {} },
       },
-    }),
-  );
-  expect(load).toHaveBeenCalledTimes(1);
-  expect(filter.findAll("category-chip-stub")).toHaveLength(1);
-  // tags sorted; a tag without results can't be chosen
-  const tags = filter.findAllComponents({ name: "IssueTag" });
-  expect(
-    tags.map((tag) => [tag.props("tag").tag, tag.props("disabled")]),
-  ).toEqual([
-    ["bike", false],
-    ["night", true],
-    ["safe", false],
-  ]);
-  const resetButton = filter
-    .findAll("button")
-    .find((button) => button.text() === "Toon alles")!;
-  expect(resetButton.attributes("disabled")).toBeUndefined();
-  await resetButton.trigger("click");
-  await flushPromises();
-  expect(resetFilters).toHaveBeenCalledTimes(2);
-  const reset = keep(mount(Reset, { global: { stubs } }));
-  await reset.get("button").trigger("click");
-  expect(reset.emitted("reset")).toHaveLength(1);
-  open.value = true;
-  const panel = keep(mount(SidePanel, { global: { stubs } }));
-  await panel.get("button").trigger("click");
-  expect(open.value).toBe(false);
-});
-it("transforms rendered geometries and exposes click selection", async () => {
-  // Independently known EPSG:3857 coordinates for 10°E on the equator.
-  const projected = [1113194.9079327357, 0];
-  for (const [component, coordinates, expected] of [
-    [Marker, [10, 0], projected],
-    [
-      Polyline,
-      [
-        [0, 0],
-        [10, 0],
-      ],
-      [[0, 0], projected],
-    ],
-    [
-      Polygon,
-      [
-        [
-          [0, 0],
-          [10, 0],
-          [10, 10],
-          [0, 0],
-        ],
-      ],
-      [[[0, 0], projected, [1113194.9079327357, 1118889.9748579594], [0, 0]]],
-    ],
-  ] as const) {
-    const wrapper = keep(
-      mount(component, {
-        props: { coordinates, color: "#123456", selected: true } as never,
-        global: { stubs },
-      }),
-    );
-    const feature = wrapper.findAllComponents(Boundary)[0]!;
-    feature.vm.$emit("click");
-    await flushPromises();
-    expect(wrapper.emitted("click")).toHaveLength(1);
-    const actual = wrapper.findAllComponents(Boundary)[1]!.props("coordinates");
-    expect(roundCoordinates(actual)).toEqual(roundCoordinates(expected));
+    });
   }
-});
-it.each([
-  ["Licht", "cartodb-basemaps"],
-  ["Fiets", "tile-cyclosm.openstreetmap.fr"],
-  ["Foto", "service.pdok.nl"],
-])(
-  "previews %s with the matching tile provider and a wider view",
-  (name, provider) => {
-    const PreviewView = defineComponent({
-      props: ["center", "zoom", "rotation"],
-      template: "<div />",
-    });
-    const TileSource = defineComponent({
-      props: ["url", "layers"],
-      template: "<div />",
-    });
-    const preview = keep(
-      mount(LayerPreview, {
-        props: { name, center: [100, 200], zoom: 10, rotation: 0.5 },
-        global: {
-          stubs: {
-            ...stubs,
-            OlView: PreviewView,
-            OlSourceXYZ: TileSource,
-            OlSourceTileWMS: TileSource,
-          },
-        },
-      }),
-    );
-    expect(preview.getComponent(PreviewView).props()).toEqual({
+
+  // Elke laag heeft één bron, bij de aanbieder van die laag.
+  it.each([
+    { name: "Licht", provider: "cartodb-basemaps" },
+    { name: "Fiets", provider: "tile-cyclosm.openstreetmap.fr" },
+    { name: "Foto", provider: "service.pdok.nl" },
+  ])("haalt $name bij $provider", ({ name, provider }) => {
+    const urls = mountPreview(name)
+      .findAllComponents(TileSource)
+      .map((source) => source.props("url"));
+    expect(urls).toEqual([expect.stringContaining(provider)]);
+  });
+
+  it("toont van de luchtfoto de laag Actueel_ortho25", () => {
+    const source = mountPreview("Foto").getComponent(TileSource);
+    expect(source.props("layers")).toBe("Actueel_ortho25");
+  });
+
+  it("toont dezelfde plek en draaiing als de kaart, 3 zoomniveaus verder uit", () => {
+    const view = mountPreview("Licht").getComponent(PreviewView);
+    expect(view.props()).toEqual({
       center: [100, 200],
-      zoom: 7,
+      zoom: 10 - 3,
       rotation: 0.5,
     });
-    const sources = preview.findAllComponents(TileSource);
-    expect(sources).toHaveLength(1);
-    expect(sources[0]!.props("url")).toContain(provider);
-    if (name === "Foto")
-      expect(sources[0]!.props("layers")).toBe("Actueel_ortho25");
-  },
-);
-it("prioritizes issues over area tooltips, manages hover state and removes map listeners", async () => {
-  const listeners = new Map<string, (event: unknown) => void>();
-  const viewport = document.createElement("div");
+  });
+});
+
+describe("Gebieden (AreaTooltip en Areas)", () => {
+  // Nepkaart: houdt de listeners per event bij en geeft bij
+  // `getFeaturesAtPixel` de features in `hits` terug.
+  type Listener = (event: unknown) => void;
+  const listeners = new Map<string, Set<Listener>>();
   let hits: Feature[] = [];
+  const viewport = document.createElement("div");
   const map = {
-    on: vi.fn((name, fn) => listeners.set(name, fn)),
-    un: vi.fn(),
+    on: (name: string, listener: Listener) => {
+      if (!listeners.has(name)) listeners.set(name, new Set());
+      listeners.get(name)!.add(listener);
+    },
+    un: (name: string, listener: Listener) =>
+      listeners.get(name)?.delete(listener),
     getViewport: () => viewport,
     getFeaturesAtPixel: () => hits,
   };
-  const tooltip = keep(
-    mount(AreaTooltip, { global: { stubs, provide: { map } } }),
-  );
-  const area = new Feature();
-  area.setProperties({ name: "Other area", areaUrl: "https://example.test" });
-  hits = [area];
-  listeners.get("pointermove")!({ pixel: [0, 0], coordinate: [1, 2] });
-  await flushPromises();
-  expect(tooltip.text()).toContain("Other area");
-  expect(viewport.style.cursor).toBe("pointer");
-  hits = [area, new Feature()];
-  listeners.get("pointermove")!({ pixel: [0, 0], coordinate: [1, 2] });
-  await flushPromises();
-  expect(tooltip.text()).toBe("");
-  vi.stubGlobal("useCurrentArea", () => ({
-    hostname: "deventer.kaart.fietsersbond.nl",
-    area: {
-      type: "Feature",
-      geometry: {
-        type: "Polygon",
-        coordinates: [
-          [
-            [6, 52],
-            [7, 52],
-            [7, 53],
-            [6, 52],
-          ],
-        ],
-      },
-    },
-  }));
-  const areas = keep(mount(Areas, { global: { stubs, provide: { map } } }));
-  expect(
-    areas
-      .findAllComponents(Boundary)
-      .some((c) => c.props("features")?.length === 1),
-  ).toBe(true);
-  hits = [];
-  listeners.get("pointermove")!({ pixel: [0, 0] });
-  listeners.get("singleclick")!({ pixel: [0, 0] });
-  areas.unmount();
-  tooltip.unmount();
-  expect(map.un).toHaveBeenCalledWith("pointermove", expect.any(Function));
-  expect(viewport.style.cursor).toBe("");
-});
-it("registers actual OpenLayers controls and removes them on unmount", () => {
-  const map = { addControl: vi.fn(), removeControl: vi.fn() };
-  for (const component of [ControlContainer, CustomControl]) {
-    const wrapper = keep(
-      mount(component, {
-        props: { position: "top-left" },
-        slots: { default: "Control content" },
-        global: { provide: { map } },
-      }),
-    );
-    expect(wrapper.text()).toContain("Control content");
-    wrapper.unmount();
+
+  /** Een ander gebied, met een link naar zijn eigen kaart. */
+  function areaFeature(name = "Ander gebied") {
+    return new Feature({ name, areaUrl: "https://example.test" });
   }
-  expect(map.addControl).toHaveBeenCalledTimes(2);
-  expect(map.removeControl).toHaveBeenCalledTimes(2);
+
+  /** Laat de kaart een event uitsturen naar alle listeners. */
+  function emit(name: string, features: Feature[]) {
+    hits = features;
+    listeners
+      .get(name)
+      ?.forEach((listener) => listener({ pixel: [0, 0], coordinate: [1, 2] }));
+  }
+
+  function listenerCount() {
+    return [...listeners.values()].reduce((sum, set) => sum + set.size, 0);
+  }
+
+  beforeEach(() => {
+    listeners.clear();
+    hits = [];
+    viewport.style.cursor = "";
+  });
+
+  describe("naam van het gebied onder de muis (AreaTooltip)", () => {
+    let tooltip: VueWrapper;
+
+    beforeEach(() => {
+      tooltip = mountComponent(AreaTooltip, { global: { provide: { map } } });
+    });
+
+    it("toont de naam van het gebied onder de muis", async () => {
+      emit("pointermove", [areaFeature()]);
+      await flushPromises();
+      expect(tooltip.text()).toBe("Ander gebied");
+    });
+
+    it("toont een handje als cursor boven een gebied", () => {
+      emit("pointermove", [areaFeature()]);
+      expect(viewport.style.cursor).toBe("pointer");
+    });
+
+    it("toont geen naam als er een onderwerp boven het gebied ligt", async () => {
+      emit("pointermove", [areaFeature()]);
+      emit("pointermove", [areaFeature(), new Feature()]);
+      await flushPromises();
+      expect(tooltip.text()).toBe("");
+    });
+
+    it("stopt met luisteren als het component verdwijnt", () => {
+      tooltip.unmount();
+      expect(listenerCount()).toBe(0);
+    });
+
+    it("zet de cursor terug als het component verdwijnt", () => {
+      emit("pointermove", [areaFeature()]);
+      tooltip.unmount();
+      expect(viewport.style.cursor).toBe("");
+    });
+  });
+
+  describe("andere gebieden en masker (Areas)", () => {
+    // De huidige instantie is Deventer, met een driehoek als gebied. Echte
+    // gebieden komen uit assets/gebieden.geojson.
+    let areas: VueWrapper;
+
+    /** De features in de twee lagen: andere gebieden en het masker. */
+    function layerFeatures() {
+      const [otherAreas, mask] = areas
+        .findAllComponents(OlStub)
+        .filter((component) => component.props("features"));
+      return {
+        otherAreas: otherAreas!.props("features") as Feature[],
+        mask: mask!.props("features") as Feature[],
+      };
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal("useCurrentArea", () => ({
+        hostname: "deventer.kaart.fietsersbond.nl",
+        area: {
+          type: "Feature",
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [
+                [6, 52],
+                [7, 52],
+                [7, 53],
+                [6, 52],
+              ],
+            ],
+          },
+        },
+      }));
+      areas = mountComponent(Areas, { global: { provide: { map } } });
+    });
+
+    it("dekt alles buiten het huidige gebied af met één masker", () => {
+      const { mask } = layerFeatures();
+      expect(mask).toHaveLength(1);
+      expect(mask[0]!.get("current")).toBe(true);
+    });
+
+    it("toont de andere gebieden, maar niet het huidige", () => {
+      const urls = layerFeatures().otherAreas.map(
+        (area) => new URL(area.get("areaUrl")).hostname,
+      );
+      expect(urls.length).toBeGreaterThan(0);
+      expect(urls).not.toContain("deventer.kaart.fietsersbond.nl");
+    });
+
+    it("markeert het gebied onder de muis", () => {
+      const [area] = layerFeatures().otherAreas;
+      emit("pointermove", [area!]);
+      expect(area!.get("hover")).toBe(true);
+    });
+
+    it("gaat nergens heen bij een klik naast een gebied", () => {
+      const before = location.href;
+      emit("singleclick", []);
+      expect(location.href).toBe(before);
+    });
+
+    it("stopt met luisteren als het component verdwijnt", () => {
+      areas.unmount();
+      expect(listenerCount()).toBe(0);
+    });
+  });
 });
-it("wraps raw geometry as an editable feature and computes its bounds", () => {
-  const feature = new ReactiveFeature();
-  expect(feature.bounds).toBeNull();
-  expect(feature.coordinates).toBeNull();
-  feature.setFeature(
-    {
-      type: "LineString",
-      coordinates: [
-        [6, 52],
-        [7, 53],
-      ],
-    },
-    true,
-  );
-  expect(feature.editable.value).toBe(true);
-  expect(feature.bounds).toEqual({ west: 6, east: 7, south: 52, north: 53 });
-  feature.clearFeature();
-  expect(feature.feature.value).toBeNull();
-  expect(feature.editable.value).toBe(false);
-  expect(() =>
-    feature.setFeature({
-      type: "Feature",
-      properties: {},
-      geometry: { type: "MultiPoint", coordinates: [] },
-    }),
-  ).toThrow("not supported");
+
+describe("Kaartbediening (ControlContainer en ol-custom-control)", () => {
+  // Nepkaart: houdt de OpenLayers-controls bij die erop staan.
+  const controls: Control[] = [];
+  const map = {
+    addControl: (control: Control) => controls.push(control),
+    removeControl: (control: Control) =>
+      controls.splice(controls.indexOf(control), 1),
+  };
+
+  beforeEach(() => {
+    controls.length = 0;
+  });
+
+  function mountControl(component: Component) {
+    return mountComponent(component, {
+      props: { position: "top-left" },
+      slots: { default: "Inhoud" },
+      global: { provide: { map } },
+    });
+  }
+
+  describe.each([
+    { name: "ControlContainer", component: ControlContainer },
+    { name: "ol-custom-control", component: CustomControl },
+  ])("$name", ({ component }) => {
+    it("zet zijn inhoud als OpenLayers-control op de kaart", () => {
+      mountControl(component);
+      expect(controls.map((control) => control.element.textContent)).toEqual([
+        "Inhoud",
+      ]);
+    });
+
+    it("haalt de control weg als het component verdwijnt", () => {
+      mountControl(component).unmount();
+      expect(controls).toEqual([]);
+    });
+  });
+});
+
+describe("Bewerkbare vorm (ReactiveFeature)", () => {
+  const line = {
+    type: "LineString" as const,
+    coordinates: [
+      [6, 52],
+      [7, 53],
+    ],
+  };
+
+  it("is leeg bij het aanmaken", () => {
+    const feature = new ReactiveFeature();
+    expect(feature.coordinates).toBeNull();
+    expect(feature.bounds).toBeNull();
+  });
+
+  it("maakt van een losse geometrie een feature", () => {
+    const feature = new ReactiveFeature();
+    feature.setFeature(line);
+    expect(feature.feature.value?.geometry).toEqual(line);
+  });
+
+  it("onthoudt of de vorm bewerkbaar is", () => {
+    const feature = new ReactiveFeature();
+    feature.setFeature(line, true);
+    expect(feature.editable.value).toBe(true);
+  });
+
+  it("berekent de omsluitende rechthoek", () => {
+    const feature = new ReactiveFeature();
+    feature.setFeature(line);
+    expect(feature.bounds).toEqual({ west: 6, east: 7, south: 52, north: 53 });
+  });
+
+  it("is na clearFeature weer leeg en niet bewerkbaar", () => {
+    const feature = new ReactiveFeature();
+    feature.setFeature(line, true);
+    feature.clearFeature();
+    expect(feature.feature.value).toBeNull();
+    expect(feature.editable.value).toBe(false);
+  });
+
+  it("weigert een geometrietype dat niet ondersteund wordt", () => {
+    const feature = new ReactiveFeature();
+    expect(() =>
+      feature.setFeature({
+        type: "Feature",
+        properties: {},
+        geometry: { type: "MultiPoint", coordinates: [] },
+      }),
+    ).toThrow("not supported");
+  });
 });

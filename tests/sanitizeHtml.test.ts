@@ -1,323 +1,206 @@
+// Tests voor sanitizeHtml: de opschoning op de server van HTML uit de
+// Quill-editor. Toegestaan is alleen wat de editor kan maken, plus iframes
+// van Google Maps en het Street View-blok. Alles is echt; er is niets nep.
 import { describe, it, expect } from "vitest";
+import { sanitizeHtml } from "../server/utils/sanitizeHtml";
 
-// Import the sanitizeHtml function
-const { sanitizeHtml } = await import("../server/utils/sanitizeHtml");
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
 
-describe("HTML Sanitization Security Tests", () => {
-  describe("Basic sanitization", () => {
-    it("should allow basic HTML tags from Quill editor", () => {
-      const input =
+const MAPS_EMBED = "https://www.google.com/maps/embed?pb=123";
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("sanitizeHtml", () => {
+  describe("opmaak uit de editor", () => {
+    it("behoudt koppen, alinea's, vet en cursief", () => {
+      const html =
         "<h2>Title</h2><p>Content with <strong>bold</strong> and <em>italic</em> text</p>";
-      const result = sanitizeHtml(input);
-      expect(result).toBe(
-        "<h2>Title</h2><p>Content with <strong>bold</strong> and <em>italic</em> text</p>",
-      );
+      expect(sanitizeHtml(html)).toBe(html);
     });
 
-    it("should allow lists", () => {
-      const input =
+    it("behoudt lijsten", () => {
+      const html =
         "<ul><li>Item 1</li><li>Item 2</li></ul><ol><li>First</li><li>Second</li></ol>";
-      const result = sanitizeHtml(input);
+      expect(sanitizeHtml(html)).toBe(html);
+    });
+
+    it("behoudt een afbeelding met src, alt en afmetingen", () => {
+      const result = sanitizeHtml(
+        '<img src="https://example.com/image.jpg" alt="Description" width="100" height="100">',
+      );
       expect(result).toBe(
-        "<ul><li>Item 1</li><li>Item 2</li></ul><ol><li>First</li><li>Second</li></ol>",
+        '<img src="https://example.com/image.jpg" alt="Description" width="100" height="100" />',
       );
     });
 
-    it("should allow links with safe attributes", () => {
-      const input =
-        '<a href="https://example.com" target="_blank" rel="noopener">Link</a>';
-      const result = sanitizeHtml(input);
-      expect(result).toContain('<a href="https://example.com"');
-      expect(result).toContain('target="_blank"');
-      expect(result).toContain('rel="noopener noreferrer"');
-    });
-
-    it("should enforce rel='noopener noreferrer' on links with target to prevent reverse tabnabbing", () => {
-      const input = '<a href="https://example.com" target="_blank">Link</a>';
-      const result = sanitizeHtml(input);
-      expect(result).toContain('<a href="https://example.com"');
-      expect(result).toContain('target="_blank"');
-      expect(result).toContain('rel="noopener noreferrer"');
-    });
-
-    it("should enforce rel='noopener noreferrer' even if another rel value is provided", () => {
-      const input =
-        '<a href="https://example.com" target="_blank" rel="external">Link</a>';
-      const result = sanitizeHtml(input);
-      expect(result).toContain('rel="noopener noreferrer"');
-      expect(result).not.toContain('rel="external"');
-    });
-
-    it("should not add rel to links without target attribute", () => {
-      const input = '<a href="https://example.com">Link</a>';
-      const result = sanitizeHtml(input);
-      expect(result).toBe('<a href="https://example.com">Link</a>');
-      expect(result).not.toContain("rel=");
-    });
-
-    it("should allow images with safe attributes", () => {
-      const input =
-        '<img src="https://example.com/image.jpg" alt="Description" width="100" height="100">';
-      const result = sanitizeHtml(input);
-      expect(result).toContain('<img src="https://example.com/image.jpg"');
-      expect(result).toContain('alt="Description"');
-      expect(result).toContain('width="100"');
-      expect(result).toContain('height="100"');
-    });
-  });
-
-  describe("XSS Prevention Tests", () => {
-    it("should remove script tags", () => {
-      const input =
-        '<p>Safe content</p><script>alert("XSS")</script><p>More content</p>';
-      const result = sanitizeHtml(input);
-      expect(result).toBe("<p>Safe content</p><p>More content</p>");
-      expect(result).not.toContain("script");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should remove onclick and other event handlers", () => {
-      const input = "<p onclick=\"alert('XSS')\">Click me</p>";
-      const result = sanitizeHtml(input);
-      expect(result).toBe("<p>Click me</p>");
-      expect(result).not.toContain("onclick");
-    });
-
-    it("should remove dangerous event attributes", () => {
-      const input =
-        '<img src="x" onerror="alert(\'XSS\')" onload="alert(\'XSS2\')">';
-      const result = sanitizeHtml(input);
-      expect(result).toContain('<img src="x" />');
-      expect(result).not.toContain("onerror");
-      expect(result).not.toContain("onload");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should remove javascript: URLs", () => {
-      const input = "<a href=\"javascript:alert('XSS')\">Click me</a>";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("javascript:");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should remove data: URLs with script content", () => {
-      const input =
-        "<a href=\"data:text/html,<script>alert('XSS')</script>\">Click me</a>";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("data:text/html");
-      expect(result).not.toContain("script");
-    });
-
-    it("should remove dangerous style attributes", () => {
-      const input =
-        "<p style=\"background-image: url(javascript:alert('XSS'))\">Text</p>";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("javascript:");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should remove object and embed tags", () => {
-      const input =
-        '<object data="malicious.swf"></object><embed src="malicious.swf">';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("object");
-      expect(result).not.toContain("embed");
-    });
-
-    it("should remove form elements", () => {
-      const input =
-        '<form><input type="text" name="hack"><button>Submit</button></form>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("form");
-      expect(result).not.toContain("input");
-      expect(result).not.toContain("button");
-    });
-  });
-
-  describe("Advanced XSS Attack Vectors", () => {
-    it("should handle SVG-based XSS attempts", () => {
-      const input = '<svg onload="alert(\'XSS\')"><circle r="50"/></svg>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("svg");
-      expect(result).not.toContain("onload");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should handle CSS expression attacks", () => {
-      const input = "<p style=\"width: expression(alert('XSS'))\">Text</p>";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("expression");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should handle iframe injection with a javascript: URL", () => {
-      const input = "<iframe src=\"javascript:alert('XSS')\"></iframe>";
-      const result = sanitizeHtml(input);
-      // Disallowed iframe src is stripped down to an empty span, not left as an iframe
-      expect(result).not.toContain("<iframe");
-      expect(result).not.toContain("javascript:");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should strip iframes pointing to arbitrary/untrusted domains", () => {
-      const input = '<iframe src="https://evil.example.com/phishing"></iframe>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("<iframe");
-      expect(result).not.toContain("evil.example.com");
-    });
-
-    it("should handle meta tag injection", () => {
-      const input =
-        '<meta http-equiv="refresh" content="0;url=javascript:alert(\'XSS\')">';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("meta");
-      expect(result).not.toContain("javascript:");
-    });
-
-    it("should handle base tag injection", () => {
-      const input = "<base href=\"javascript:alert('XSS')\">";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("base");
-      expect(result).not.toContain("javascript:");
-    });
-
-    it("should handle nested script attempts", () => {
-      const input = '<div><script>alert("XSS")</script></div>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("script");
-      expect(result).not.toContain("alert");
-    });
-
-    it("should handle HTML entity encoding bypasses", () => {
-      const input =
-        '<img src="x" onerror="&#97;&#108;&#101;&#114;&#116;&#40;&#39;&#88;&#83;&#83;&#39;&#41;">';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("onerror");
-      expect(result).not.toContain("alert");
-    });
-  });
-
-  describe("Edge Cases", () => {
-    it("should handle empty input", () => {
-      expect(sanitizeHtml("")).toBe("");
-    });
-
-    it("should handle null input", () => {
-      expect(sanitizeHtml(null as unknown as string)).toBe("");
-    });
-
-    it("should handle undefined input", () => {
-      expect(sanitizeHtml(undefined as unknown as string)).toBe("");
-    });
-
-    it("should handle non-string input", () => {
-      expect(sanitizeHtml(123 as unknown as string)).toBe("");
-    });
-
-    it("should handle malformed HTML", () => {
-      const input = "<p>Unclosed paragraph<div>Nested div</p></div>";
-      const result = sanitizeHtml(input);
-      expect(result).toContain("Unclosed paragraph");
-      expect(result).toContain("Nested div");
-    });
-
-    it("should preserve safe HTML entities", () => {
-      const input =
-        "<p>&lt;script&gt;alert(&quot;safe&quot;)&lt;/script&gt;</p>";
-      const result = sanitizeHtml(input);
-      expect(result).toContain("&lt;script&gt;");
-      expect(result).toContain('alert("safe")');
-    });
-  });
-
-  describe("Quill Editor Specific Tests", () => {
-    it("should allow all Quill toolbar elements", () => {
-      const input = `
-        <h2>Header 2</h2>
-        <h3>Header 3</h3>
-        <h4>Header 4</h4>
-        <p><strong>Bold text</strong></p>
-        <p><em>Italic text</em></p>
-        <p><a href="https://example.com">Link</a></p>
-        <p><img src="https://example.com/image.jpg" alt="Image"></p>
-        <ol><li>Ordered list item</li></ol>
-        <ul><li>Unordered list item</li></ul>
-        <blockquote>Indented content</blockquote>
-      `;
-      const result = sanitizeHtml(input);
-
-      expect(result).toContain("<h2>Header 2</h2>");
-      expect(result).toContain("<h3>Header 3</h3>");
-      expect(result).toContain("<h4>Header 4</h4>");
-      expect(result).toContain("<strong>Bold text</strong>");
-      expect(result).toContain("<em>Italic text</em>");
-      expect(result).toContain('<a href="https://example.com">Link</a>');
-      expect(result).toContain(
+    it("behoudt alle elementen van de werkbalk van de editor", () => {
+      // Elke regel is één knop van de werkbalk; inspringen wordt een blockquote.
+      const toolbarElements = [
+        "<h2>Header 2</h2>",
+        "<h3>Header 3</h3>",
+        "<h4>Header 4</h4>",
+        "<strong>Bold text</strong>",
+        "<em>Italic text</em>",
+        '<a href="https://example.com">Link</a>',
         '<img src="https://example.com/image.jpg" alt="Image" />',
-      );
-      expect(result).toContain("<ol><li>Ordered list item</li></ol>");
-      expect(result).toContain("<ul><li>Unordered list item</li></ul>");
-      expect(result).toContain("<blockquote>Indented content</blockquote>");
+        "<ol><li>Ordered list item</li></ol>",
+        "<ul><li>Unordered list item</li></ul>",
+        "<blockquote>Indented content</blockquote>",
+      ];
+      const result = sanitizeHtml(toolbarElements.join("\n"));
+      for (const element of toolbarElements) {
+        expect(result).toContain(element);
+      }
     });
 
-    it("should remove disallowed HTML elements", () => {
-      const input = `
+    it("verwijdert elementen die de editor niet maakt", () => {
+      const result = sanitizeHtml(`
         <h5>Not allowed header</h5>
         <table><tr><td>Table content</td></tr></table>
         <video controls><source src="movie.mp4" type="video/mp4"></video>
         <audio controls><source src="audio.mp3" type="audio/mpeg"></audio>
-      `;
-      const result = sanitizeHtml(input);
-
-      expect(result).not.toContain("<h5>");
-      expect(result).not.toContain("<table>");
-      expect(result).not.toContain("<video>");
-      expect(result).not.toContain("<audio>");
+      `);
+      for (const tag of ["<h5>", "<table>", "<video>", "<audio>"]) {
+        expect(result).not.toContain(tag);
+      }
     });
   });
 
-  describe("Iframe Embed Allowlist", () => {
-    it("should allow a Google Maps embed iframe", () => {
-      const input =
-        '<iframe src="https://www.google.com/maps/embed?pb=!4v1789804577588!6m8!1m7!1sGHINSMl0_mS34ThUp_G7Dg" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
-      const result = sanitizeHtml(input);
+  describe("links", () => {
+    it("laat een link zonder target ongewijzigd", () => {
+      const html = '<a href="https://example.com">Link</a>';
+      expect(sanitizeHtml(html)).toBe(html);
+    });
 
-      expect(result).toContain("<iframe");
-      expect(result).toContain(
-        'src="https://www.google.com/maps/embed?pb=!4v1789804577588!6m8!1m7!1sGHINSMl0_mS34ThUp_G7Dg"',
+    // Een link die in een nieuw venster opent, krijgt altijd
+    // rel="noopener noreferrer" (tegen reverse tabnabbing).
+    it.each([
+      { situation: "zonder rel", rel: "" },
+      { situation: 'met rel="noopener"', rel: ' rel="noopener"' },
+      { situation: 'met rel="external"', rel: ' rel="external"' },
+    ])(
+      'zet rel="noopener noreferrer" op een link met target $situation',
+      ({ rel }) => {
+        expect(
+          sanitizeHtml(
+            `<a href="https://example.com" target="_blank"${rel}>Link</a>`,
+          ),
+        ).toBe(
+          '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Link</a>',
+        );
+      },
+    );
+  });
+
+  describe("aanvallen met scripts (XSS)", () => {
+    it("verwijdert een script maar behoudt de tekst eromheen", () => {
+      expect(
+        sanitizeHtml(
+          '<p>Safe content</p><script>alert("XSS")</script><p>More content</p>',
+        ),
+      ).toBe("<p>Safe content</p><p>More content</p>");
+    });
+
+    it("verwijdert een onclick maar behoudt het element", () => {
+      expect(sanitizeHtml("<p onclick=\"alert('XSS')\">Click me</p>")).toBe(
+        "<p>Click me</p>",
       );
+    });
+
+    it("verwijdert onerror en onload maar behoudt de afbeelding", () => {
+      expect(
+        sanitizeHtml(
+          '<img src="x" onerror="alert(\'XSS\')" onload="alert(\'XSS2\')">',
+        ),
+      ).toBe('<img src="x" />');
+    });
+
+    // In elke regel mag geen van de woorden in `forbidden` overblijven.
+    it.each([
+      {
+        attack: "javascript:-link",
+        html: "<a href=\"javascript:alert('XSS')\">Click me</a>",
+        forbidden: ["javascript:", "alert"],
+      },
+      {
+        attack: "data:-link met een script",
+        html: "<a href=\"data:text/html,<script>alert('XSS')</script>\">Click me</a>",
+        forbidden: ["data:text/html", "script"],
+      },
+      {
+        attack: "javascript: in een stijl",
+        html: "<p style=\"background-image: url(javascript:alert('XSS'))\">Text</p>",
+        forbidden: ["javascript:", "alert"],
+      },
+      {
+        attack: "CSS-expressie",
+        html: "<p style=\"width: expression(alert('XSS'))\">Text</p>",
+        forbidden: ["expression", "alert"],
+      },
+      {
+        attack: "object en embed",
+        html: '<object data="malicious.swf"></object><embed src="malicious.swf">',
+        forbidden: ["object", "embed"],
+      },
+      {
+        attack: "formulier",
+        html: '<form><input type="text" name="hack"><button>Submit</button></form>',
+        forbidden: ["form", "input", "button"],
+      },
+      {
+        attack: "SVG met onload",
+        html: '<svg onload="alert(\'XSS\')"><circle r="50"/></svg>',
+        forbidden: ["svg", "onload", "alert"],
+      },
+      {
+        attack: "meta-refresh",
+        html: '<meta http-equiv="refresh" content="0;url=javascript:alert(\'XSS\')">',
+        forbidden: ["meta", "javascript:"],
+      },
+      {
+        attack: "base-element",
+        html: "<base href=\"javascript:alert('XSS')\">",
+        forbidden: ["base", "javascript:"],
+      },
+      {
+        attack: "script in een div",
+        html: '<div><script>alert("XSS")</script></div>',
+        forbidden: ["script", "alert"],
+      },
+      {
+        attack: "onerror met HTML-entiteiten",
+        // De entiteiten spellen alert('XSS').
+        html: '<img src="x" onerror="&#97;&#108;&#101;&#114;&#116;&#40;&#39;&#88;&#83;&#83;&#39;&#41;">',
+        forbidden: ["onerror", "alert"],
+      },
+    ])("verwijdert een $attack", ({ html, forbidden }) => {
+      const result = sanitizeHtml(html);
+      for (const word of forbidden) {
+        expect(result).not.toContain(word);
+      }
+    });
+  });
+
+  describe("iframes", () => {
+    it("behoudt een iframe van Google Maps met zijn attributen", () => {
+      const src =
+        "https://www.google.com/maps/embed?pb=!4v1789804577588!6m8!1m7!1sGHINSMl0_mS34ThUp_G7Dg";
+      const result = sanitizeHtml(
+        `<iframe src="${src}" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>`,
+      );
+      expect(result).toContain(`src="${src}"`);
       expect(result).toContain('width="600"');
       expect(result).toContain('height="450"');
       expect(result).toContain('style="border:0"');
       expect(result).toContain('loading="lazy"');
     });
 
-    it("should strip an iframe with no src attribute", () => {
-      const input = "<iframe></iframe>";
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("<iframe");
-    });
-
-    it("should strip an insecure (http) iframe even if the host would otherwise be allowed", () => {
-      const input =
-        '<iframe src="http://www.google.com/maps/embed?pb=123"></iframe>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("<iframe");
-    });
-
-    it("should strip an iframe whose src merely contains an allowed prefix as a substring elsewhere", () => {
-      const input =
-        '<iframe src="https://evil.example.com/?redirect=https://www.google.com/maps/embed"></iframe>';
-      const result = sanitizeHtml(input);
-      expect(result).not.toContain("<iframe");
-      expect(result).not.toContain("evil.example.com");
-    });
-
-    it("should fill in safe defaults for missing iframe attributes", () => {
-      const input =
-        '<iframe src="https://www.google.com/maps/embed?pb=123"></iframe>';
-      const result = sanitizeHtml(input);
-
+    it("vult ontbrekende attributen aan met veilige standaardwaarden", () => {
+      const result = sanitizeHtml(`<iframe src="${MAPS_EMBED}"></iframe>`);
       expect(result).toContain('width="600"');
       expect(result).toContain('height="450"');
       expect(result).toContain('frameborder="0"');
@@ -326,21 +209,48 @@ describe("HTML Sanitization Security Tests", () => {
       expect(result).toContain('referrerpolicy="no-referrer-when-downgrade"');
     });
 
-    it("should drop unsafe style values on an otherwise-allowed iframe", () => {
-      const input =
-        '<iframe src="https://www.google.com/maps/embed?pb=123" style="background:url(javascript:alert(1))"></iframe>';
-      const result = sanitizeHtml(input);
+    // Alleen https-adressen die beginnen met een toegestane Google Maps-URL.
+    it.each([
+      {
+        situation: "zonder src",
+        html: "<iframe></iframe>",
+      },
+      {
+        situation: "met een javascript:-adres",
+        html: "<iframe src=\"javascript:alert('XSS')\"></iframe>",
+      },
+      {
+        situation: "van een ander domein",
+        html: '<iframe src="https://evil.example.com/phishing"></iframe>',
+      },
+      {
+        situation: "via http in plaats van https",
+        html: '<iframe src="http://www.google.com/maps/embed?pb=123"></iframe>',
+      },
+      {
+        situation: "met de Google-URL alleen ergens in het adres",
+        html: '<iframe src="https://evil.example.com/?redirect=https://www.google.com/maps/embed"></iframe>',
+      },
+    ])("verwijdert een iframe $situation, met zijn adres", ({ html }) => {
+      const result = sanitizeHtml(html);
+      expect(result).not.toContain("<iframe");
+      expect(result).not.toContain("javascript:");
+      expect(result).not.toContain("evil.example.com");
+    });
 
+    it("verwijdert een onveilige stijl van een toegestane iframe", () => {
+      const result = sanitizeHtml(
+        `<iframe src="${MAPS_EMBED}" style="background:url(javascript:alert(1))"></iframe>`,
+      );
       expect(result).toContain("<iframe");
       expect(result).not.toContain("javascript:");
       expect(result).not.toContain("alert");
     });
 
-    it("should not allow iframe attributes outside the safe subset (e.g. srcdoc, sandbox bypass)", () => {
-      const input =
-        '<iframe src="https://www.google.com/maps/embed?pb=123" srcdoc="<script>alert(1)</script>" onload="alert(2)"></iframe>';
-      const result = sanitizeHtml(input);
-
+    it("verwijdert attributen buiten de veilige lijst, zoals srcdoc en onload", () => {
+      const result = sanitizeHtml(
+        `<iframe src="${MAPS_EMBED}" srcdoc="<script>alert(1)</script>" onload="alert(2)"></iframe>`,
+      );
       expect(result).toContain("<iframe");
       expect(result).not.toContain("srcdoc");
       expect(result).not.toContain("onload");
@@ -348,8 +258,8 @@ describe("HTML Sanitization Security Tests", () => {
     });
   });
 
-  describe("Street View Embed Placeholder", () => {
-    const validAttribs = {
+  describe("Street View-blok", () => {
+    const validAttributes = {
       "data-lat": "52.1833412",
       "data-lng": "6.0548965",
       "data-heading": "49.61",
@@ -359,16 +269,17 @@ describe("HTML Sanitization Security Tests", () => {
       "data-embed-src":
         "https://www.google.com/maps/embed?pb=!1m0!3m2!1sen!2sus!4v0!6m8!1m7!1sBjdrQCpk2ioh8cKo77VL8A!2m2!1d52.1833412!2d6.0548965!3f49.61!4f0!5f75",
     };
-    function buildDiv(overrides: Partial<typeof validAttribs> = {}) {
-      const attribs = { ...validAttribs, ...overrides };
-      const attrString = Object.entries(attribs)
+
+    /** Een Street View-blok zoals de editor het opslaat, met eventueel andere attributen. */
+    function streetViewBlock(overrides: Partial<typeof validAttributes> = {}) {
+      const attributes = Object.entries({ ...validAttributes, ...overrides })
         .map(([key, value]) => `${key}="${value}"`)
         .join(" ");
-      return `<div class="streetview-embed" ${attrString}><img src="data:image/jpeg;base64,abc" alt="Street View voorvertoning" /></div>`;
+      return `<div class="streetview-embed" ${attributes}><img src="data:image/jpeg;base64,abc" alt="Street View voorvertoning" /></div>`;
     }
 
-    it("should allow a well-formed streetview-embed div with all data attributes", () => {
-      const result = sanitizeHtml(buildDiv());
+    it("behoudt een geldig blok met alle gegevens en de voorvertoning", () => {
+      const result = sanitizeHtml(streetViewBlock());
       expect(result).toContain('class="streetview-embed"');
       expect(result).toContain('data-lat="52.1833412"');
       expect(result).toContain('data-pano-id="BjdrQCpk2ioh8cKo77VL8A"');
@@ -378,28 +289,54 @@ describe("HTML Sanitization Security Tests", () => {
       expect(result).toContain('<img src="data:image/jpeg;base64,abc"');
     });
 
-    it("should downgrade to a span if a numeric attribute is not numeric", () => {
-      const result = sanitizeHtml(buildDiv({ "data-lat": "not-a-number" }));
+    it("maakt er een kale span van als een getal geen getal is", () => {
+      const result = sanitizeHtml(
+        streetViewBlock({ "data-lat": "not-a-number" }),
+      );
       expect(result).not.toContain("streetview-embed");
       expect(result).not.toContain("<div");
     });
 
-    it("should downgrade to a span if data-embed-src is not a Maps embed URL", () => {
+    it("maakt er een kale span van als het adres geen Google Maps-embed is", () => {
       const result = sanitizeHtml(
-        buildDiv({ "data-embed-src": "https://evil.example.com/x" }),
+        streetViewBlock({ "data-embed-src": "https://evil.example.com/x" }),
       );
       expect(result).not.toContain("streetview-embed");
       expect(result).not.toContain("evil.example.com");
     });
 
-    it("should strip all attributes except class from an unrelated div", () => {
+    it("laat van een andere div alleen de class over", () => {
       const result = sanitizeHtml(
         '<div class="something-else" data-lat="1" onclick="alert(1)">text</div>',
       );
-      expect(result).toContain('class="something-else"');
-      expect(result).not.toContain("data-lat");
-      expect(result).not.toContain("onclick");
-      expect(result).not.toContain("alert");
+      expect(result).toBe('<div class="something-else">text</div>');
+    });
+  });
+
+  describe("bijzondere invoer", () => {
+    it.each([
+      { description: "een lege tekst", input: "" },
+      { description: "null", input: null },
+      { description: "undefined", input: undefined },
+      { description: "een getal", input: 123 },
+    ])("geeft een lege tekst voor $description", ({ input }) => {
+      expect(sanitizeHtml(input as unknown as string)).toBe("");
+    });
+
+    it("behoudt de tekst van onjuist geneste HTML", () => {
+      const result = sanitizeHtml(
+        "<p>Unclosed paragraph<div>Nested div</p></div>",
+      );
+      expect(result).toContain("Unclosed paragraph");
+      expect(result).toContain("Nested div");
+    });
+
+    it("behoudt ge-escapete tekens als tekst", () => {
+      const result = sanitizeHtml(
+        "<p>&lt;script&gt;alert(&quot;safe&quot;)&lt;/script&gt;</p>",
+      );
+      expect(result).toContain("&lt;script&gt;");
+      expect(result).toContain('alert("safe")');
     });
   });
 });

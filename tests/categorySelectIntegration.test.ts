@@ -1,36 +1,41 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+//
+// CategorySelect met de echte Vuetify-VSelect, om te controleren dat de
+// slot-templates passen bij wat Vuetify werkelijk aan de slots meegeeft.
+//
+// Nep: LegendIndicator (toont alleen de naam, met klasse `.indicator`) en
+// ResizeObserver, die jsdom niet kent en VSelect wel nodig heeft.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { createVuetify } from "vuetify";
 import { VListItem } from "vuetify/components/VList";
 import CategorySelect from "../app/components/CategorySelect.vue";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
 
-it("renders the selected category using the real Vuetify slot contract", async () => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  const vuetify = createVuetify({ components: { VListItem } });
-  const legend = {
-    id: 1,
-    name: "Fietspad",
-    description: "Veilige routes",
-    color: "#123456",
-    created_at: "2026-01-01",
-  };
-  const wrapper = mount(CategorySelect, {
-    props: { modelValue: 1, legends: [legend] },
+const cyclePath = {
+  id: 1,
+  name: "Fietspad",
+  description: "Veilige routes",
+  color: "#123456",
+  created_at: "2026-01-01",
+};
+const parking = { ...cyclePath, id: 2, name: "Parkeren" };
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+let wrapper: VueWrapper;
+
+async function mountSelect() {
+  wrapper = mount(CategorySelect, {
+    props: { modelValue: cyclePath.id, legends: [cyclePath] },
     global: {
-      plugins: [vuetify],
+      plugins: [createVuetify({ components: { VListItem } })],
       stubs: {
         LegendIndicator: defineComponent({
           props: ["legend"],
@@ -39,17 +44,56 @@ it("renders the selected category using the real Vuetify slot contract", async (
       },
     },
   });
-  try {
-    await flushPromises();
-    expect(wrapper.get(".v-select__selection").text()).toContain("Fietspad");
-    expect(wrapper.get(".indicator").text()).toBe("Fietspad");
+  await flushPromises();
+}
+
+/** De tekst die VSelect toont voor de gekozen categorie. */
+function selectionText() {
+  return wrapper.get(".v-select__selection").text();
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => {
+  wrapper.unmount();
+  vi.unstubAllGlobals();
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("categorieselectie met echte Vuetify", () => {
+  it("toont de naam van de gekozen categorie", async () => {
+    await mountSelect();
+
+    expect(selectionText()).toContain(cyclePath.name);
+  });
+
+  it("toont de kleurindicator van de gekozen categorie", async () => {
+    await mountSelect();
+
+    expect(wrapper.get(".indicator").text()).toBe(cyclePath.name);
+  });
+
+  it("toont een andere categorie zodra die gekozen wordt", async () => {
+    await mountSelect();
+
     await wrapper.setProps({
-      legends: [legend, { ...legend, id: 2, name: "Parkeren" }],
-      modelValue: 2,
+      legends: [cyclePath, parking],
+      modelValue: parking.id,
     });
     await flushPromises();
-    expect(wrapper.get(".v-select__selection").text()).toContain("Parkeren");
-  } finally {
-    wrapper.unmount();
-  }
+
+    expect(selectionText()).toContain(parking.name);
+  });
 });

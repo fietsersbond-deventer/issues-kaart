@@ -1,21 +1,76 @@
+// De websocketroute /ws met alle gateways, zoals Nitro die bij het opstarten
+// registreert.
+//
+// Echt: de route, de gateways (issues, reacties, categorieën en tags, locks,
+// aanwezigheid) en de server-events. Nep: de websocketverbindingen en de
+// tokencontrole. Een nep-peer heeft een naam, request-headers (host localhost)
+// en vangt verstuurde berichten op in `send`. verifyToken accepteert standaard
+// elk token en geeft `testUser` terug. De klok is nep, zodat de opruimtijd na
+// het sluiten zonder wachten verstrijkt.
 import type { Peer } from "crossws";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { getEmitter } from "../server/utils/getEmitter";
-const verify = vi.hoisted(() => vi.fn());
-vi.mock("../server/utils/verifyToken", () => ({ verifyToken: verify }));
+
+const verifyTokenMock = vi.hoisted(() => vi.fn());
+vi.mock("../server/utils/verifyToken", () => ({
+  verifyToken: verifyTokenMock,
+}));
+
 type Handlers = {
   open(peer: Peer): unknown;
   close(peer: Peer): unknown;
-  message(
-    peer: Peer,
-    message: {
-      toString(): string;
-    },
-  ): unknown;
+  message(peer: Peer, message: { toString(): string }): unknown;
   error(peer: Peer, error: Error): unknown;
 };
 let ws: Handlers;
-function peer(
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const testUser = { id: 1, username: "test", name: "Test", role: "user" };
+
+/** Na het sluiten wachten locks en aanwezigheid maximaal 1 s op herverbinding. */
+const CLEANUP_DELAY_MS = 1000;
+
+/** Server-events die naar iedereen gaan, met het websocketbericht dat ze worden. */
+const publicEvents = [
+  { event: "issue:created", type: "issue-created" },
+  { event: "issue:modified", type: "issue-modified" },
+  { event: "issue:deleted", type: "issue-deleted" },
+  { event: "issues:imported", type: "issues-imported" },
+  { event: "issues:deleted", type: "issues-deleted" },
+  { event: "categories:changed", type: "categories-changed" },
+  { event: "tags:changed", type: "tags-changed" },
+];
+
+/** Server-events over reacties: alleen voor ingelogde gebruikers. */
+const commentEvents = [
+  { event: "comment:created", type: "comment-created" },
+  { event: "comment:modified", type: "comment-modified" },
+  { event: "comment:deleted", type: "comment-deleted" },
+];
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+type FakePeer = ReturnType<typeof fakePeer>;
+
+/**
+ * Een nep-peer. Standaard een ingelogde browser op localhost: met auth-cookie
+ * "valid" en origin http://localhost. Geef een lege string mee om de cookie of
+ * origin weg te laten.
+ */
+function fakePeer(
   id: string,
   { token = "valid", origin = "http://localhost" } = {},
 ) {
@@ -29,162 +84,293 @@ function peer(
     request: { url: "http://localhost/ws", headers },
   };
 }
-const cast = (p: ReturnType<typeof peer>) => p as unknown as Peer;
-const sent = (p: ReturnType<typeof peer>) =>
-  p.send.mock.calls.map(([data]) => JSON.parse(data).type);
-const testUser = { id: 1, username: "test", name: "Test", role: "user" };
+
+const asPeer = (peer: FakePeer) => peer as unknown as Peer;
+
+/** Opent een verbinding en vergeet de berichten die bij het openen kwamen. */
+async function connect(peer: FakePeer) {
+  await ws.open(asPeer(peer));
+  peer.send.mockClear();
+}
+
+function sendMessage(peer: FakePeer, text: string) {
+  ws.message(asPeer(peer), { toString: () => text });
+}
+
+function sendJson(peer: FakePeer, data: unknown) {
+  sendMessage(peer, JSON.stringify(data));
+}
+
+/** De types van alle berichten die deze peer heeft ontvangen, op volgorde. */
+function receivedTypes(peer: FakePeer) {
+  return peer.send.mock.calls.map(([data]) => JSON.parse(data).type);
+}
+
+function lastMessage(peer: FakePeer) {
+  return JSON.parse(peer.send.mock.calls.at(-1)![0]);
+}
+
+/** Het websocketbericht zoals de server het verstuurt. */
+function wsMessage(type: string, payload: unknown) {
+  return JSON.stringify({ type, payload });
+}
+
 beforeAll(async () => {
   vi.useFakeTimers();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("defineWebSocketHandler", (handlers: Handlers) => handlers);
   ws = (await import("../server/routes/ws")).default as unknown as Handlers;
-  // Nitro runs the realtime plugin at startup.
+  // Nitro voert de realtime-plugin uit bij het opstarten.
   vi.stubGlobal("defineNitroPlugin", (plugin: () => void) => plugin);
   const plugin = (await import("../server/plugins/realtime"))
     .default as unknown as () => void;
   plugin();
 });
+
 beforeEach(() => {
-  verify.mockReset().mockResolvedValue(testUser);
+  verifyTokenMock.mockReset().mockResolvedValue(testUser);
 });
+
 afterAll(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   getEmitter().removeAllListeners();
 });
-it("identifies users by the auth cookie, initializes their channels and cleans up on close", async () => {
-  const p = peer("authorized");
-  await ws.open(cast(p));
-  expect(verify).toHaveBeenLastCalledWith("valid");
-  // The peer ID comes first; the plugins' snapshots follow in any order.
-  expect(sent(p)[0]).toBe("peer-connected");
-  expect(sent(p).toSorted()).toEqual([
-    "editing-status",
-    "online-users",
-    "peer-connected",
-  ]);
-  // Locks use the user from the cookie, not from the message.
-  const lock = (type: string) =>
-    ws.message(cast(p), {
-      toString: () =>
-        JSON.stringify({ type, payload: { issueId: 1, username: "forged" } }),
-    });
-  lock("lockIssue");
-  const status = JSON.parse(p.send.mock.calls.at(-1)![0]);
-  expect(status.payload[1]).toMatchObject({
-    username: "test",
-    peer: "authorized",
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("verbinding openen", () => {
+  it("controleert het token uit de auth-cookie", async () => {
+    const peer = fakePeer("user");
+
+    await ws.open(asPeer(peer));
+
+    expect(verifyTokenMock).toHaveBeenLastCalledWith("valid");
+    ws.close(asPeer(peer));
   });
-  lock("unlockIssue");
-  ws.message(cast(p), { toString: () => JSON.stringify({ type: "unknown" }) });
-  ws.message(cast(p), { toString: () => "not JSON" });
-  ws.error(cast(p), new Error("socket"));
-  ws.close(cast(p));
-  vi.advanceTimersByTime(1000);
-  const received = p.send.mock.calls.length;
-  getEmitter().emit("comment:created", { id: 1 });
-  expect(p.send).toHaveBeenCalledTimes(received);
-});
-it("treats visitors without a valid cookie or from another origin as anonymous", async () => {
-  verify.mockRejectedValueOnce(new Error("expired"));
-  const visitors = [
-    peer("no-cookie", { token: "" }),
-    peer("expired"),
-    peer("foreign", { origin: "https://evil.test" }),
-    peer("bad-origin", { origin: "not a url" }),
-  ];
-  for (const visitor of visitors) {
-    await ws.open(cast(visitor));
+
+  it("stuurt een ingelogde gebruiker eerst het peer-id en daarna de stand van locks en online gebruikers", async () => {
+    const peer = fakePeer("user");
+
+    await ws.open(asPeer(peer));
+
+    // De volgorde van de standen hangt af van de volgorde van de gateways.
+    expect(receivedTypes(peer)[0]).toBe("peer-connected");
+    expect(receivedTypes(peer).toSorted()).toEqual([
+      "editing-status",
+      "online-users",
+      "peer-connected",
+    ]);
+    ws.close(asPeer(peer));
+  });
+
+  it("accepteert een client zonder origin (geen browser) als ingelogde gebruiker", async () => {
+    const peer = fakePeer("cli", { origin: "" });
+
+    await ws.open(asPeer(peer));
+
+    expect(receivedTypes(peer)).toContain("peer-connected");
+    ws.close(asPeer(peer));
+  });
+
+  // Een bezoeker blijft verbonden en krijgt openbare berichten, maar is niet
+  // ingelogd: hij krijgt geen peer-id en zijn lockverzoeken worden geweigerd.
+  it.each([
+    { visitor: "zonder cookie", options: { token: "" } },
+    {
+      visitor: "van een andere site",
+      options: { origin: "https://evil.test" },
+    },
+    { visitor: "met een ongeldige origin", options: { origin: "not a url" } },
+  ])("behandelt een bezoeker $visitor als anoniem", async ({ options }) => {
+    const visitor = fakePeer("visitor", options);
+
+    await ws.open(asPeer(visitor));
+    sendJson(visitor, { type: "lockIssue", payload: { issueId: 1 } });
+
     expect(visitor.close).not.toHaveBeenCalled();
-    // Lock requests from visitors are refused.
-    ws.message(cast(visitor), {
-      toString: () =>
-        JSON.stringify({ type: "lockIssue", payload: { issueId: 1 } }),
-    });
     expect(visitor.send).not.toHaveBeenCalled();
-  }
-  expect(verify).toHaveBeenCalledTimes(1);
-  visitors.forEach((visitor) => ws.close(cast(visitor)));
-});
-it("ignores a peer that closed while its token was being verified", async () => {
-  let resolve: (user: typeof testUser) => void = () => {};
-  verify.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-  const p = peer("gone");
-  const opening = ws.open(cast(p));
-  ws.close(cast(p));
-  resolve(testUser);
-  await opening;
-  expect(p.send).not.toHaveBeenCalled();
-  getEmitter().emit("issue:created", { id: 3 });
-  expect(p.send).not.toHaveBeenCalled();
-});
-it("accepts non-browser clients without an origin", async () => {
-  const p = peer("cli", { origin: "" });
-  await ws.open(cast(p));
-  expect(sent(p)).toContain("peer-connected");
-  ws.close(cast(p));
-});
-it("broadcasts issue notifications to every peer and never to closed peers", async () => {
-  const a = peer("a"),
-    b = peer("b", { token: "" });
-  await ws.open(cast(a));
-  await ws.open(cast(b));
-  a.send.mockClear();
-  for (const [event, type] of [
-    ["issue:created", "issue-created"],
-    ["issue:modified", "issue-modified"],
-    ["issue:deleted", "issue-deleted"],
-    ["issues:imported", "issues-imported"],
-    ["issues:deleted", "issues-deleted"],
-    ["categories:changed", "categories-changed"],
-    ["tags:changed", "tags-changed"],
-  ]) {
-    const payload = event!.endsWith(":changed")
-      ? {}
-      : { id: 1, title: "Issue", ids: [1] };
-    getEmitter().emit(event!, payload);
-    expect(a.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
-    expect(b.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
-  }
-  ws.close(cast(a));
-  getEmitter().emit("issue:created", { id: 2 });
-  expect(a.send).toHaveBeenCalledTimes(7);
-  expect(b.send).toHaveBeenCalledTimes(8);
-  ws.close(cast(b));
-});
-it("broadcasts comment events only to logged-in peers that are still connected", async () => {
-  const user1 = peer("user-1"),
-    user2 = peer("user-2"),
-    visitor = peer("visitor", { token: "" });
-  for (const p of [user1, user2, visitor]) await ws.open(cast(p));
-  [user1, user2, visitor].forEach((p) => p.send.mockClear());
-
-  const created = { id: 10, issue_id: 1, body: "Comment" };
-  getEmitter().emit("comment:created", created);
-  const createdMessage = JSON.stringify({
-    type: "comment-created",
-    payload: created,
+    // De cookie wordt dan niet eens gecontroleerd.
+    expect(verifyTokenMock).not.toHaveBeenCalled();
+    ws.close(asPeer(visitor));
   });
-  expect(user1.send).toHaveBeenCalledWith(createdMessage);
-  expect(user2.send).toHaveBeenCalledWith(createdMessage);
-  expect(visitor.send).not.toHaveBeenCalled();
 
-  ws.close(cast(user1));
-  user1.send.mockClear();
-  const modified = { id: 10, issue_id: 1, body: "Updated" };
-  getEmitter().emit("comment:modified", modified);
-  const deleted = { id: 10, issue_id: 1, soft: true };
-  getEmitter().emit("comment:deleted", deleted);
-  expect(user1.send).not.toHaveBeenCalled();
-  expect(user2.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-modified", payload: modified }),
+  it("behandelt een bezoeker met een verlopen token als anoniem", async () => {
+    verifyTokenMock.mockRejectedValueOnce(new Error("expired"));
+    const visitor = fakePeer("expired");
+
+    await ws.open(asPeer(visitor));
+    sendJson(visitor, { type: "lockIssue", payload: { issueId: 1 } });
+
+    expect(visitor.close).not.toHaveBeenCalled();
+    expect(visitor.send).not.toHaveBeenCalled();
+    ws.close(asPeer(visitor));
+  });
+
+  it("negeert een peer die sloot terwijl zijn token werd gecontroleerd", async () => {
+    let finishVerification: (user: typeof testUser) => void = () => {};
+    verifyTokenMock.mockReturnValueOnce(
+      new Promise((resolve) => (finishVerification = resolve)),
+    );
+    const peer = fakePeer("gone");
+
+    const opening = ws.open(asPeer(peer));
+    ws.close(asPeer(peer));
+    finishVerification(testUser);
+    await opening;
+    getEmitter().emit("issue:created", { id: 3 });
+
+    expect(peer.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("berichten van de client", () => {
+  it("neemt bij een lock de gebruiker uit de cookie, niet uit het bericht", async () => {
+    const peer = fakePeer("authorized");
+    await connect(peer);
+
+    sendJson(peer, {
+      type: "lockIssue",
+      payload: { issueId: 1, username: "forged" },
+    });
+
+    expect(lastMessage(peer).payload[1]).toMatchObject({
+      username: testUser.username,
+      peer: "authorized",
+    });
+    sendJson(peer, { type: "unlockIssue", payload: { issueId: 1 } });
+    ws.close(asPeer(peer));
+  });
+
+  it.each([
+    {
+      message: "een onbekend berichttype",
+      text: JSON.stringify({ type: "unknown" }),
+    },
+    { message: "een bericht dat geen JSON is", text: "not JSON" },
+  ])("negeert $message", async ({ text }) => {
+    const peer = fakePeer("user");
+    await connect(peer);
+
+    sendMessage(peer, text);
+
+    expect(peer.send).not.toHaveBeenCalled();
+    expect(peer.close).not.toHaveBeenCalled();
+    ws.close(asPeer(peer));
+  });
+
+  it("houdt de verbinding open bij een socketfout", async () => {
+    const peer = fakePeer("user");
+    await connect(peer);
+
+    ws.error(asPeer(peer), new Error("socket"));
+
+    expect(peer.close).not.toHaveBeenCalled();
+    ws.close(asPeer(peer));
+  });
+});
+
+describe("openbare meldingen", () => {
+  const user = fakePeer("user");
+  const visitor = fakePeer("visitor", { token: "" });
+
+  beforeAll(async () => {
+    await ws.open(asPeer(user));
+    await ws.open(asPeer(visitor));
+  });
+
+  afterAll(() => {
+    ws.close(asPeer(user));
+    ws.close(asPeer(visitor));
+  });
+
+  it.each(publicEvents)(
+    "stuurt $event als $type naar ingelogde gebruikers en bezoekers",
+    ({ event, type }) => {
+      const payload = event.endsWith(":changed")
+        ? {}
+        : { id: 1, title: "Issue", ids: [1] };
+
+      getEmitter().emit(event, payload);
+
+      expect(user.send).toHaveBeenLastCalledWith(wsMessage(type, payload));
+      expect(visitor.send).toHaveBeenLastCalledWith(wsMessage(type, payload));
+    },
   );
-  expect(user2.send).toHaveBeenCalledWith(
-    JSON.stringify({ type: "comment-deleted", payload: deleted }),
+});
+
+describe("meldingen over reacties", () => {
+  const user = fakePeer("user");
+  const visitor = fakePeer("visitor", { token: "" });
+
+  beforeAll(async () => {
+    await ws.open(asPeer(user));
+    await ws.open(asPeer(visitor));
+  });
+
+  afterAll(() => {
+    ws.close(asPeer(user));
+    ws.close(asPeer(visitor));
+  });
+
+  beforeEach(() => {
+    user.send.mockClear();
+    visitor.send.mockClear();
+  });
+
+  it.each(commentEvents)(
+    "stuurt $event als $type alleen naar ingelogde gebruikers",
+    ({ event, type }) => {
+      const payload = { id: 10, issue_id: 1, body: "Comment" };
+
+      getEmitter().emit(event, payload);
+
+      expect(user.send).toHaveBeenCalledWith(wsMessage(type, payload));
+      expect(visitor.send).not.toHaveBeenCalled();
+    },
   );
-  expect(visitor.send).not.toHaveBeenCalled();
-  ws.close(cast(user2));
-  ws.close(cast(visitor));
+});
+
+describe("verbinding sluiten", () => {
+  it.each([
+    { kind: "openbare melding", event: "issue:created" },
+    { kind: "melding over een reactie", event: "comment:created" },
+  ])("stuurt een gesloten peer geen $kind meer", async ({ event }) => {
+    const closed = fakePeer("closed");
+    const stillOpen = fakePeer("open");
+    await connect(closed);
+    await connect(stillOpen);
+
+    ws.close(asPeer(closed));
+    vi.advanceTimersByTime(CLEANUP_DELAY_MS);
+    closed.send.mockClear();
+    getEmitter().emit(event, { id: 2, issue_id: 1 });
+
+    expect(closed.send).not.toHaveBeenCalled();
+    expect(stillOpen.send).toHaveBeenCalled();
+    ws.close(asPeer(stillOpen));
+  });
+
+  it("meldt de andere ingelogde gebruikers dat de gebruiker offline is", async () => {
+    const leaving = fakePeer("leaving");
+    const staying = fakePeer("staying");
+    await connect(leaving);
+    await connect(staying);
+
+    ws.close(asPeer(leaving));
+    vi.advanceTimersByTime(CLEANUP_DELAY_MS);
+
+    expect(lastMessage(staying).type).toBe("online-users");
+    expect(
+      lastMessage(staying).payload.map(
+        (user: { peerId: string }) => user.peerId,
+      ),
+    ).not.toContain("leaving");
+    ws.close(asPeer(staying));
+    vi.advanceTimersByTime(CLEANUP_DELAY_MS);
+  });
 });

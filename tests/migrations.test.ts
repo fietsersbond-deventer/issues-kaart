@@ -1,210 +1,287 @@
+// Databasemigraties: de migratierunner en de JS-migraties die bestaande data
+// aanvullen.
+//
+// Echt: runMigrations met alle migraties uit server/database/migrations, op een
+// SQLite-bestand in een tijdelijke map. Nep: dotenv (leest geen .env) en de
+// organisatiegegevens in de omgeving: alleen de naam is gevuld, met tekens
+// die HTML-escaping nodig hebben.
 import { DatabaseSync } from "node:sqlite";
 import fs, { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 vi.mock("dotenv", () => ({ config: () => ({}) }));
-let dir: string, path: string;
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
 const migrationFiles = readdirSync("server/database/migrations").filter(
   (file) => /\.(sql|js)$/.test(file),
 );
+const ORGANIZATION_NAME = "Test <Organization>";
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+let dir: string;
+let dbPath: string;
 let runMigrations: typeof import("../server/database/runMigrations").runMigrations;
+
+/** Opent het migratiebestand, geeft het aan `read` en sluit het weer. */
+function readDatabase<T>(read: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(dbPath);
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** Zelfde als readDatabase, maar met een lege database in het geheugen. */
+function withMemoryDatabase<T>(use: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(":memory:");
+  try {
+    return use(db);
+  } finally {
+    db.close();
+  }
+}
+
+function appliedMigrationCount(db: DatabaseSync) {
+  return db.prepare("SELECT COUNT(*) AS n FROM _hub_migrations").get()!.n;
+}
+
+function columnNames(db: DatabaseSync, table: string) {
+  return db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .map((row) => row.name);
+}
+
+function indexNames(db: DatabaseSync) {
+  return db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
+    .all()
+    .map((row) => row.name);
+}
+
 beforeEach(async () => {
   vi.resetModules();
   dir = mkdtempSync(join(tmpdir(), "issues-migrations-"));
-  path = join(dir, "test.sqlite");
-  vi.stubEnv("NUXT_DB_PATH", path);
-  for (const name of ["NAME", "SHORT_NAME", "WEBSITE", "CONTACT_URL"])
-    vi.stubEnv(
-      `NUXT_PUBLIC_ORGANIZATION_${name}`,
-      name === "NAME" ? "Test <Organization>" : "",
-    );
+  dbPath = join(dir, "test.sqlite");
+  vi.stubEnv("NUXT_DB_PATH", dbPath);
+  vi.stubEnv("NUXT_PUBLIC_ORGANIZATION_NAME", ORGANIZATION_NAME);
+  for (const name of ["SHORT_NAME", "WEBSITE", "CONTACT_URL"])
+    vi.stubEnv(`NUXT_PUBLIC_ORGANIZATION_${name}`, "");
   vi.spyOn(console, "log").mockImplementation(() => {});
   runMigrations = (await import("../server/database/runMigrations"))
     .runMigrations;
 });
+
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
-it("creates the real schema and safely skips every previously applied migration on the next run", async () => {
-  await runMigrations();
-  const db = new DatabaseSync(path);
-  const count = db.prepare("SELECT COUNT(*) AS n FROM _hub_migrations").get()!
-    .n;
-  expect(count).toBe(migrationFiles.length);
-  expect(
-    db.prepare("SELECT text FROM text WHERE key = 'intro.content'").get()!.text,
-  ).toContain("Test &lt;Organization&gt;");
-  db.exec(
-    "INSERT INTO users (username, password_hash) VALUES ('keep@example.test', 'test')",
-  );
-  await runMigrations();
-  expect(db.prepare("SELECT COUNT(*) AS n FROM _hub_migrations").get()!.n).toBe(
-    count,
-  );
-  expect(db.prepare("SELECT username FROM users").all()).toEqual([
-    { username: "keep@example.test" },
-  ]);
-  expect(
-    db
-      .prepare("PRAGMA table_info(issues)")
-      .all()
-      .map((row) => row.name),
-  ).toContain("plain_text");
-  expect(
-    db
-      .prepare("PRAGMA table_info(comments)")
-      .all()
-      .map((row) => row.name),
-  ).toEqual([
-    "id",
-    "issue_id",
-    "author_id",
-    "body",
-    "created_at",
-    "updated_at",
-    "deleted_at",
-  ]);
-  const indexes = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
-    .all()
-    .map((row) => row.name);
-  expect(indexes).toEqual(
-    expect.arrayContaining([
-      "idx_issues_legend_id",
-      "idx_issues_updated_by_user_id",
-      "idx_text_updated_by_user_id",
-    ]),
-  );
-  expect(indexes).not.toContain("idx_refresh_tokens_token");
-  expect(indexes).not.toContain("idx_issue_tags_issue_id");
-  expect(
-    db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'issue_tags_new'",
-      )
-      .get(),
-  ).toBeUndefined();
-  db.close();
-  vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
-  try {
-    const plugin = (await import("../server/plugins/run-migrations")).default;
-    await plugin({} as never);
-  } finally {
-    vi.unstubAllGlobals();
-  }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("migratierunner", () => {
+  it("voert elke migratie uit en registreert die als toegepast", async () => {
+    await runMigrations();
+
+    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+  });
+
+  it("vult de introductietekst met de HTML-geëscapete organisatienaam", async () => {
+    await runMigrations();
+
+    const intro = readDatabase(
+      (db) =>
+        db.prepare("SELECT text FROM text WHERE key = 'intro.content'").get()!
+          .text,
+    );
+    expect(intro).toContain("Test &lt;Organization&gt;");
+  });
+
+  it("maakt de actuele kolommen van issues en reacties aan", async () => {
+    await runMigrations();
+
+    readDatabase((db) => {
+      expect(columnNames(db, "issues")).toContain("plain_text");
+      expect(columnNames(db, "comments")).toEqual([
+        "id",
+        "issue_id",
+        "author_id",
+        "body",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+      ]);
+    });
+  });
+
+  it("maakt de indexen voor veelgebruikte verwijzingen aan", async () => {
+    await runMigrations();
+
+    expect(readDatabase(indexNames)).toEqual(
+      expect.arrayContaining([
+        "idx_issues_legend_id",
+        "idx_issues_updated_by_user_id",
+        "idx_text_updated_by_user_id",
+      ]),
+    );
+  });
+
+  it("laat geen overbodige indexen of tijdelijke tabellen achter", async () => {
+    await runMigrations();
+
+    readDatabase((db) => {
+      // Overbodig naast de UNIQUE- en samengestelde indexen.
+      expect(indexNames(db)).not.toContain("idx_refresh_tokens_token");
+      expect(indexNames(db)).not.toContain("idx_issue_tags_issue_id");
+      // Hulptabel van migratie 0017.
+      expect(
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'issue_tags_new'",
+          )
+          .get(),
+      ).toBeUndefined();
+    });
+  });
+
+  it("slaat bij een volgende run alle toegepaste migraties over en behoudt de data", async () => {
+    await runMigrations();
+    readDatabase((db) =>
+      db.exec(
+        "INSERT INTO users (username, password_hash) VALUES ('keep@example.test', 'test')",
+      ),
+    );
+
+    await runMigrations();
+
+    readDatabase((db) => {
+      expect(appliedMigrationCount(db)).toBe(migrationFiles.length);
+      expect(db.prepare("SELECT username FROM users").all()).toEqual([
+        { username: "keep@example.test" },
+      ]);
+    });
+  });
+
+  it("registreert een mislukte migratie niet als toegepast", async () => {
+    vi.spyOn(fs, "readdirSync").mockReturnValueOnce(["missing.sql"] as never);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(runMigrations()).rejects.toThrow("ENOENT");
+
+    expect(readDatabase(appliedMigrationCount)).toBe(0);
+  });
+
+  it("kan na een mislukte run opnieuw alle migraties uitvoeren", async () => {
+    vi.spyOn(fs, "readdirSync").mockReturnValueOnce(["missing.sql"] as never);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(runMigrations()).rejects.toThrow("ENOENT");
+
+    await runMigrations();
+
+    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+  });
+
+  it("wordt bij het opstarten van de server uitgevoerd door de Nitro-plugin", async () => {
+    vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
+    try {
+      const plugin = (await import("../server/plugins/run-migrations")).default;
+      await plugin({} as never);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+  });
 });
 
-it("backfills searchable text for existing rich descriptions, including empty content", async () => {
-  const db = new DatabaseSync(":memory:");
-  try {
-    db.exec(
-      "CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT, plain_text TEXT)",
-    );
-    db.prepare("INSERT INTO issues (id, description) VALUES (?, ?)").run(
-      1,
-      "<p>First</p><script>unsafe()</script><p>Second</p>",
-    );
-    db.prepare("INSERT INTO issues (id, description) VALUES (?, ?)").run(2, "");
-    db.prepare("INSERT INTO issues (id, description) VALUES (?, ?)").run(
-      3,
-      null,
-    );
-    const { default: populate } =
+describe("aanvullen van bestaande issues", () => {
+  it("vult de doorzoekbare tekst uit de beschrijving, zonder scripts", async () => {
+    const { default: populatePlainText } =
       await import("../server/database/migrations/0014_populate_plain_text.js");
-    populate(db);
-    expect(
-      db.prepare("SELECT id, plain_text FROM issues ORDER BY id").all(),
-    ).toEqual([
+
+    const rows = withMemoryDatabase((db) => {
+      db.exec(
+        "CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT, plain_text TEXT)",
+      );
+      const insert = db.prepare(
+        "INSERT INTO issues (id, description) VALUES (?, ?)",
+      );
+      insert.run(1, "<p>First</p><script>unsafe()</script><p>Second</p>");
+      insert.run(2, "");
+      insert.run(3, null);
+      populatePlainText(db);
+      return db.prepare("SELECT id, plain_text FROM issues ORDER BY id").all();
+    });
+
+    // Een lege of ontbrekende beschrijving levert een lege tekst op.
+    expect(rows).toEqual([
       { id: 1, plain_text: "First Second" },
       { id: 2, plain_text: "" },
       { id: 3, plain_text: "" },
     ]);
-  } finally {
-    db.close();
-  }
-});
+  });
 
-it("backfills unique normalized slugs for existing issues", async () => {
-  const db = new DatabaseSync(":memory:");
-  try {
-    db.exec("CREATE TABLE issues (id INTEGER PRIMARY KEY, title TEXT)");
-    db.exec(
-      "INSERT INTO issues (id, title) VALUES (1, 'De Brink op slot'), (2, 'De Brink op slot'), (3, '123')",
-    );
+  it("geeft elk issue een unieke slug op basis van de titel", async () => {
     const { default: addIssueSlugs } =
       await import("../server/database/migrations/0016_add_issue_slugs.js");
-    addIssueSlugs(db);
-    expect(db.prepare("SELECT id, slug FROM issues ORDER BY id").all()).toEqual(
-      [
-        { id: 1, slug: "de-brink-op-slot" },
-        { id: 2, slug: "de-brink-op-slot-2" },
-        { id: 3, slug: "onderwerp-123" },
-      ],
-    );
-  } finally {
-    db.close();
-  }
-});
 
-it("backfills the image version of existing issues", async () => {
-  const db = new DatabaseSync(":memory:");
-  try {
-    db.exec("CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT)");
-    const insert = db.prepare(
-      "INSERT INTO issues (id, description) VALUES (?, ?)",
-    );
-    const withImage =
-      '<p>Tekst</p><img src="data:image/png;base64,aGVsbG8="><img src="data:image/png;base64,bmV3">';
-    insert.run(1, withImage);
-    insert.run(2, '<p>Geen afbeelding</p><img src="https://img.test/a.png">');
-    insert.run(3, null);
+    const rows = withMemoryDatabase((db) => {
+      db.exec("CREATE TABLE issues (id INTEGER PRIMARY KEY, title TEXT)");
+      db.exec(
+        "INSERT INTO issues (id, title) VALUES (1, 'De Brink op slot'), (2, 'De Brink op slot'), (3, '123')",
+      );
+      addIssueSlugs(db);
+      return db.prepare("SELECT id, slug FROM issues ORDER BY id").all();
+    });
+
+    // Een dubbele titel krijgt een volgnummer; een titel van alleen cijfers
+    // krijgt het voorvoegsel "onderwerp-".
+    expect(rows).toEqual([
+      { id: 1, slug: "de-brink-op-slot" },
+      { id: 2, slug: "de-brink-op-slot-2" },
+      { id: 3, slug: "onderwerp-123" },
+    ]);
+  });
+
+  it("geeft alleen issues met een ingesloten afbeelding een afbeeldingsversie", async () => {
     const { default: addIssueImageVersion } =
       await import("../server/database/migrations/0021_add_issue_image_version.js");
-    addIssueImageVersion(db);
-    // Same version as the server computes on every write.
     const { getImageVersion } = await import("../server/utils/extractImageUrl");
-    expect(
-      db.prepare("SELECT id, image_version FROM issues ORDER BY id").all(),
-    ).toEqual([
-      { id: 1, image_version: getImageVersion(withImage) },
+    const withEmbeddedImages =
+      '<p>Tekst</p><img src="data:image/png;base64,aGVsbG8="><img src="data:image/png;base64,bmV3">';
+
+    const rows = withMemoryDatabase((db) => {
+      db.exec("CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT)");
+      const insert = db.prepare(
+        "INSERT INTO issues (id, description) VALUES (?, ?)",
+      );
+      insert.run(1, withEmbeddedImages);
+      insert.run(2, '<p>Geen afbeelding</p><img src="https://img.test/a.png">');
+      insert.run(3, null);
+      addIssueImageVersion(db);
+      return db
+        .prepare("SELECT id, image_version FROM issues ORDER BY id")
+        .all();
+    });
+
+    // Dezelfde versie als de server bij elke wijziging berekent: een SHA-256-hash.
+    expect(getImageVersion(withEmbeddedImages)).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows).toEqual([
+      { id: 1, image_version: getImageVersion(withEmbeddedImages) },
       { id: 2, image_version: null },
       { id: 3, image_version: null },
     ]);
-    expect(getImageVersion(withImage)).toMatch(/^[0-9a-f]{64}$/);
-  } finally {
-    db.close();
-  }
-});
-
-it("does not mark a failed migration as applied and can retry after a read failure", async () => {
-  const listing = vi
-    .spyOn(fs, "readdirSync")
-    .mockReturnValueOnce(["missing.sql"] as never);
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    await expect(runMigrations()).rejects.toThrow("ENOENT");
-    const failed = new DatabaseSync(path);
-    try {
-      expect(
-        failed.prepare("SELECT COUNT(*) AS n FROM _hub_migrations").get()!.n,
-      ).toBe(0);
-    } finally {
-      failed.close();
-    }
-  } finally {
-    listing.mockRestore();
-    error.mockRestore();
-  }
-  await runMigrations();
-  const recovered = new DatabaseSync(path);
-  try {
-    expect(
-      recovered.prepare("SELECT COUNT(*) AS n FROM _hub_migrations").get()!.n,
-    ).toBe(migrationFiles.length);
-  } finally {
-    recovered.close();
-  }
+  });
 });

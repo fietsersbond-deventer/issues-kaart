@@ -1,10 +1,22 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+//
+// CategorySelect: de keuzelijst voor de categorie van een onderwerp.
+//
+// Echt: CategorySelect en zijn slot-templates. Nep: VSelect, VListItem en
+// LegendIndicator. De nep-VSelect vult beide slots met de eerste categorie en
+// zet de gekozen categorie in `.selection` en de lijstregel in `.item`, zodat
+// de test elk slot apart kan lezen. Een slotitem heeft de vorm van Vuetify 4:
+// `item` is de categorie zelf, `internalItem.raw` ook.
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import CategorySelect from "../app/components/CategorySelect.vue";
 
 vi.mock("vuetify/components/VSelect", () => ({ VSelect: { name: "VSelect" } }));
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
 
 const legend = {
   id: 1,
@@ -13,14 +25,29 @@ const legend = {
   color: "#123456",
   created_at: "2026-01-01",
 };
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
 const SelectStub = defineComponent({
   props: ["items", "modelValue"],
-  template:
-    '<div><slot name="selection" :item="items[0]" :internal-item="{ raw: items[0] }" /><slot name="item" :item="items[0]" :internal-item="{ raw: items[0] }" :props="{}" /></div>',
+  template: `
+    <div>
+      <div class="selection">
+        <slot name="selection" :item="items[0]" :internal-item="{ raw: items[0] }" />
+      </div>
+      <div class="item">
+        <slot name="item" :item="items[0]" :internal-item="{ raw: items[0] }" :props="{}" />
+      </div>
+    </div>`,
 });
+
+let wrapper: VueWrapper;
+
 function mountSelect() {
-  return mount(CategorySelect, {
-    props: { modelValue: 1, legends: [legend] },
+  wrapper = mount(CategorySelect, {
+    props: { modelValue: legend.id, legends: [legend] },
     global: {
       stubs: {
         VSelect: SelectStub,
@@ -31,25 +58,50 @@ function mountSelect() {
         }),
         LegendIndicator: defineComponent({
           props: ["legend"],
-          template: "<span>{{ legend.name }}</span>",
+          template: '<span class="indicator">{{ legend.name }}</span>',
         }),
       },
     },
   });
+  return wrapper;
 }
 
+afterEach(() => wrapper.unmount());
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
 describe("categorieselectie", () => {
-  it("toont de categorie uit Vuetify 4-slotitems", () => {
-    const wrapper = mountSelect();
-    expect(wrapper.text()).toContain("Fietspad");
-    expect(wrapper.text()).toContain("Routes voor fietsers");
-    wrapper.unmount();
+  it("toont de naam van de gekozen categorie", () => {
+    mountSelect();
+
+    expect(wrapper.get(".selection").text()).toContain(legend.name);
   });
 
-  it("geeft de beschikbare categorieën en geselecteerde waarde door", () => {
-    const wrapper = mountSelect();
+  it("toont de beschrijving als ondertitel in de lijst", () => {
+    mountSelect();
+
+    expect(wrapper.get(".item").text()).toContain(legend.description);
+  });
+
+  it("toont de kleurindicator in de lijst", () => {
+    mountSelect();
+
+    expect(wrapper.get(".item .indicator").text()).toBe(legend.name);
+  });
+
+  it("geeft de beschikbare categorieën door aan de keuzelijst", () => {
+    mountSelect();
+
     expect(wrapper.getComponent(SelectStub).props("items")).toEqual([legend]);
-    expect(wrapper.getComponent(SelectStub).props("modelValue")).toBe(1);
-    wrapper.unmount();
+  });
+
+  it("geeft de gekozen categorie door aan de keuzelijst", () => {
+    mountSelect();
+
+    expect(wrapper.getComponent(SelectStub).props("modelValue")).toBe(
+      legend.id,
+    );
   });
 });

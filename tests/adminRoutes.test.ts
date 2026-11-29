@@ -1,326 +1,607 @@
+// Beheerroutes: gebruikers, categorieën (legenda), tags en teksten.
+//
+// Echt: de route-handlers, de SQL en een gemigreerde in-memory database met
+// een beheerder, een gewone gebruiker en twee categorieën (1 "Routes" met de
+// oude kleur #ff0000, 2 "Parking"). Nep: de Nuxt/H3-laag (routeHarness uit
+// helpers/server). De test vult params, query en body zelf in; standaard is
+// de beheerder ingelogd.
 import type { DatabaseSync } from "node:sqlite";
 import type { H3Event } from "h3";
 import bcrypt from "bcryptjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { member, migratedDatabase, routeHarness, seed } from "./helpers/server";
+import {
+  admin,
+  member,
+  migratedDatabase,
+  routeHarness,
+  seed,
+} from "./helpers/server";
 import { getEmitter } from "../server/utils/getEmitter";
+
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
-let h: ReturnType<typeof routeHarness>;
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const STRONG_PASSWORD = "Long!Random!Giraffe!934";
+/** Kleuren uit het categoriepalet. */
+const PALETTE_BLUE = "#0177A9";
+const PALETTE_RED = "#E31E1E";
+const PALETTE_YELLOW = "#FFD503";
+/** Categorie 1 uit de seed heeft deze kleur van vóór het palet. */
+const OLD_COLOR = "#ff0000";
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+let harness: ReturnType<typeof routeHarness>;
+
 const handlers = import.meta.glob<{
   default: (event: H3Event) => unknown;
 }>("../server/api/**/*.ts");
-async function call(path: string) {
-  return (await handlers[`../server/api/${path}.ts`]!()).default(h.event);
+
+/** Roept de route aan met het pad onder server/api, zonder extensie. */
+async function call<T = unknown>(path: string): Promise<T> {
+  const route = await handlers[`../server/api/${path}.ts`]!();
+  return route.default(harness.event) as T;
 }
+
+/** Roept de route aan met deze body. */
+async function callWith<T = unknown>(
+  path: string,
+  body: Record<string, unknown>,
+) {
+  harness.input.body = body;
+  return call<T>(path);
+}
+
+/** Telt hoe vaak een server-event wordt uitgezonden tot het eind van de test. */
+const listeners: [string, () => void][] = [];
+function countEvents(event: "categories:changed" | "tags:changed") {
+  const listener = vi.fn();
+  getEmitter().on(event, listener);
+  listeners.push([event, listener]);
+  return listener;
+}
+
 beforeEach(async () => {
-  h = routeHarness();
+  harness = routeHarness();
   db = await migratedDatabase();
   seed(db);
 });
+
 afterEach(() => {
+  listeners
+    .splice(0)
+    .forEach(([event, listener]) => getEmitter().off(event, listener));
   db.close();
   vi.unstubAllGlobals();
 });
-const protectedRoutes = [
-  "admin/users/index.get",
-  "admin/users/index.post",
-  "admin/users/[id].patch",
-  "admin/users/[id].delete",
-];
-describe("admin boundary and metadata persistence", () => {
-  it.each(protectedRoutes)(
-    "denies anonymous/member access to %s",
-    async (route) => {
-      h.event.context.user = null;
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("toegang", () => {
+  const adminRoutes = [
+    { route: "admin/users/index.get" },
+    { route: "admin/users/index.post" },
+    { route: "admin/users/[id].patch" },
+    { route: "admin/users/[id].delete" },
+  ];
+
+  it.each(adminRoutes)(
+    "weigert een bezoeker op $route met 401",
+    async ({ route }) => {
+      harness.event.context.user = null;
+
       await expect(call(route)).rejects.toMatchObject({ statusCode: 401 });
-      h.event.context.user = member;
+    },
+  );
+
+  it.each(adminRoutes)(
+    "weigert een gewone gebruiker op $route met 403",
+    async ({ route }) => {
+      harness.event.context.user = member;
+
       await expect(call(route)).rejects.toMatchObject({ statusCode: 403 });
     },
   );
-  it("creates, lists, updates and deletes a user without exposing password hashes", async () => {
-    h.input.body = {
+
+  // De sessiecontrole komt vóór elke databasequery.
+  it.each([
+    { route: "legends/index.post" },
+    { route: "legends/[id].patch" },
+    { route: "legends/[id].delete" },
+    { route: "texts/[key].patch" },
+    { route: "tags/index.post" },
+    { route: "tags/[id].patch" },
+    { route: "tags/[id].delete" },
+  ])(
+    "weigert een bezoeker op $route met 401 zonder de database te raken",
+    async ({ route }) => {
+      harness.event.context.user = null;
+      const prepare = vi.spyOn(db, "prepare");
+
+      await expect(call(route)).rejects.toMatchObject({ statusCode: 401 });
+
+      expect(prepare).not.toHaveBeenCalled();
+      prepare.mockRestore();
+    },
+  );
+});
+
+describe("gebruikers", () => {
+  type CreatedUser = { id: number };
+
+  async function createUser() {
+    return callWith<CreatedUser>("admin/users/index.post", {
       username: "new@example.test",
-      password: "Long!Random!Giraffe!934",
-    };
-    const user = (await call("admin/users/index.post")) as {
-      id: number;
-    };
+      password: STRONG_PASSWORD,
+    });
+  }
+
+  function storedPasswordHash(id: number) {
+    return String(
+      db.prepare("SELECT password_hash FROM users WHERE id = ?").get(id)!
+        .password_hash,
+    );
+  }
+
+  it("maakt een gewone gebruiker zonder naam aan en geeft geen wachtwoordhash terug", async () => {
+    const user = await createUser();
+
     expect(user).toMatchObject({
       username: "new@example.test",
       name: null,
       role: "user",
     });
     expect(user).not.toHaveProperty("password_hash");
+  });
+
+  it("slaat het wachtwoord van een nieuwe gebruiker gehasht op", async () => {
+    const user = await createUser();
+
     expect(
-      bcrypt.compareSync(
-        String(h.input.body.password),
-        String(
-          db
-            .prepare("SELECT password_hash FROM users WHERE id = ?")
-            .get(user.id)!.password_hash,
-        ),
-      ),
+      bcrypt.compareSync(STRONG_PASSWORD, storedPasswordHash(user.id)),
     ).toBe(true);
+  });
+
+  it("toont een nieuwe gebruiker in de lijst", async () => {
+    await createUser();
+
+    // De beheerder en de gewone gebruiker uit de seed, plus de nieuwe.
     expect(await call("admin/users/index.get")).toHaveLength(3);
-    h.event.context.params = { id: String(user.id) };
-    h.input.body = {
+  });
+
+  it("wijzigt gebruikersnaam, naam en rol", async () => {
+    const user = await createUser();
+    harness.event.context.params = { id: String(user.id) };
+
+    const changes = {
       username: "changed@example.test",
       name: "Updated",
       role: "admin",
     };
-    expect(await call("admin/users/[id].patch")).toMatchObject({
-      username: "changed@example.test",
-      name: "Updated",
-      role: "admin",
-    });
+    expect(await callWith("admin/users/[id].patch", changes)).toMatchObject(
+      changes,
+    );
+  });
+
+  it("verwijdert een gebruiker uit de lijst", async () => {
+    const user = await createUser();
+    harness.event.context.params = { id: String(user.id) };
+
     expect(await call("admin/users/[id].delete")).toEqual({ success: true });
+
     expect(await call("admin/users/index.get")).toHaveLength(2);
   });
-  it("rejects missing/weak passwords, missing IDs and missing usernames", async () => {
+
+  it("weigert een nieuwe gebruiker zonder gebruikersnaam en wachtwoord met 400", async () => {
     await expect(call("admin/users/index.post")).rejects.toMatchObject({
       statusCode: 400,
-    });
-    h.input.body = { username: "new", password: "123" };
-    await expect(call("admin/users/index.post")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    await expect(call("admin/users/[id].patch")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    await expect(call("admin/users/[id].delete")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    h.event.context.params = { id: "99" };
-    h.input.body = {};
-    await expect(call("admin/users/[id].patch")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    h.input.body = { username: "unknown", role: "user" };
-    await expect(call("admin/users/[id].patch")).rejects.toMatchObject({
-      statusCode: 404,
     });
   });
-  it("creates and retrieves a category, updates its metadata, and deletes unused categories", async () => {
-    const changed = vi.fn();
-    getEmitter().on("categories:changed", changed);
-    h.input.body = {
+
+  it("weigert een nieuwe gebruiker met een zwak wachtwoord met 400", async () => {
+    await expect(
+      callWith("admin/users/index.post", { username: "new", password: "123" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it.each([
+    { route: "admin/users/[id].patch" },
+    { route: "admin/users/[id].delete" },
+  ])("weigert $route zonder gebruikers-id met 400", async ({ route }) => {
+    await expect(
+      callWith(route, { username: "x", role: "user" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("weigert een wijziging zonder gebruikersnaam met 400", async () => {
+    harness.event.context.params = { id: String(member.id) };
+
+    await expect(callWith("admin/users/[id].patch", {})).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("geeft 404 bij het wijzigen van een onbekende gebruiker", async () => {
+    harness.event.context.params = { id: "99" };
+
+    await expect(
+      callWith("admin/users/[id].patch", { username: "unknown", role: "user" }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("categorieën", () => {
+  type Category = { id: number; color: string };
+
+  async function createCategory() {
+    const category = await callWith<Category>("legends/index.post", {
       name: "Lighting",
       description: "Night routes",
-      color: "#0177a9",
+      color: PALETTE_BLUE.toLowerCase(),
       icon: "mdi-bike",
       icon_data_url: "data:image/png;base64,YQ==",
-    };
-    const category = (await call("legends/index.post")) as {
-      id: number;
-      color: string;
-    };
-    expect(category.color).toBe("#0177A9");
-    h.input.params.id = String(category.id);
+    });
+    harness.input.params.id = String(category.id);
+    return category;
+  }
+
+  it("slaat de kleur van een nieuwe categorie op in hoofdletters", async () => {
+    const category = await createCategory();
+
+    expect(category.color).toBe(PALETTE_BLUE);
+  });
+
+  it("haalt een nieuwe categorie op zoals die is aangemaakt", async () => {
+    const category = await createCategory();
+
     expect(await call("legends/[id].get")).toEqual(category);
-    h.input.body = {
+  });
+
+  it("toont een nieuwe categorie in de lijst", async () => {
+    await createCategory();
+
+    // De twee categorieën uit de seed, plus de nieuwe.
+    expect(await call("legends/index.get")).toHaveLength(3);
+  });
+
+  it("wijzigt alle gegevens van een categorie", async () => {
+    await createCategory();
+    const changes = {
       name: "Updated",
       description: "desc",
-      color: "#E31E1E",
+      color: PALETTE_RED,
       icon: "mdi-car",
       icon_data_url: "data:x",
     };
-    expect(await call("legends/[id].patch")).toMatchObject(h.input.body);
-    h.input.body = { name: "Minimal" };
-    expect(await call("legends/[id].patch")).toMatchObject({
-      name: "Minimal",
-      icon: null,
-      icon_data_url: null,
-    });
-    expect(await call("legends/index.get")).toHaveLength(3);
+
+    expect(await callWith("legends/[id].patch", changes)).toMatchObject(
+      changes,
+    );
+  });
+
+  it("wist het icoon als een wijziging geen icoon meestuurt", async () => {
+    await createCategory();
+
+    expect(
+      await callWith("legends/[id].patch", { name: "Minimal" }),
+    ).toMatchObject({ name: "Minimal", icon: null, icon_data_url: null });
+  });
+
+  it("verwijdert een ongebruikte categorie", async () => {
+    await createCategory();
+
     expect(await call("legends/[id].delete")).toEqual({ success: true });
+
     await expect(call("legends/[id].get")).rejects.toMatchObject({
       statusCode: 404,
     });
-    // create, two updates and delete each notify the clients
-    expect(changed).toHaveBeenCalledTimes(4);
-    getEmitter().off("categories:changed", changed);
   });
-  it("protects categories in use and reports usage identities", async () => {
-    db.prepare(
-      "INSERT INTO issues (title, slug, description, geometry, legend_id) VALUES ('Linked', 'linked', 'text', '{}', 1)",
-    ).run();
-    expect(await call("admin/legends/usage.get")).toEqual({
-      1: {
-        usage_count: 1,
-        used_by_issues: [{ id: 1, slug: "linked", title: "Linked" }],
-      },
-      2: { usage_count: 0, used_by_issues: [] },
-    });
-    h.input.params.id = "1";
-    await expect(call("legends/[id].delete")).rejects.toMatchObject({
-      statusCode: 400,
-      data: { issues: [{ id: 1, title: "Linked" }] },
-    });
+
+  it("meldt aanmaken, wijzigen en verwijderen aan de clients", async () => {
+    const changed = countEvents("categories:changed");
+
+    await createCategory();
+    await callWith("legends/[id].patch", { name: "Updated" });
+    await call("legends/[id].delete");
+
+    expect(changed).toHaveBeenCalledTimes(3);
   });
-  it("rejects incomplete category writes and missing or unknown IDs", async () => {
+
+  it("weigert een nieuwe categorie zonder gegevens met 400", async () => {
     await expect(call("legends/index.post")).rejects.toMatchObject({
       statusCode: 400,
     });
-    for (const route of [
-      "legends/[id].get",
-      "legends/[id].patch",
-      "legends/[id].delete",
-    ]) {
+  });
+
+  it("weigert een wijziging zonder velden met 400", async () => {
+    harness.input.params.id = "1";
+
+    await expect(call("legends/[id].patch")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  const routesWithId = [
+    { route: "legends/[id].get" },
+    { route: "legends/[id].patch" },
+    { route: "legends/[id].delete" },
+  ];
+
+  it.each(routesWithId)(
+    "weigert $route zonder id met 400",
+    async ({ route }) => {
       await expect(call(route)).rejects.toMatchObject({ statusCode: 400 });
-      h.input.params.id = "999";
-      h.input.body = { name: "x" };
-      await expect(call(route)).rejects.toMatchObject({ statusCode: 404 });
-      h.input.params = {};
-      h.input.body = {};
-    }
-    h.input.params.id = "1";
-    await expect(call("legends/[id].patch")).rejects.toMatchObject({
-      statusCode: 400,
+    },
+  );
+
+  it.each(routesWithId)(
+    "geeft 404 op $route voor een onbekende categorie",
+    async ({ route }) => {
+      harness.input.params.id = "999";
+
+      await expect(callWith(route, { name: "x" })).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    },
+  );
+
+  describe("gebruik", () => {
+    beforeEach(() => {
+      db.prepare(
+        "INSERT INTO issues (title, slug, description, geometry, legend_id) VALUES ('Linked', 'linked', 'text', '{}', 1)",
+      ).run();
+    });
+
+    it("telt per categorie welke onderwerpen haar gebruiken", async () => {
+      expect(await call("admin/legends/usage.get")).toEqual({
+        1: {
+          usage_count: 1,
+          used_by_issues: [{ id: 1, slug: "linked", title: "Linked" }],
+        },
+        2: { usage_count: 0, used_by_issues: [] },
+      });
+    });
+
+    it("weigert een gebruikte categorie te verwijderen en noemt de onderwerpen", async () => {
+      harness.input.params.id = "1";
+
+      await expect(call("legends/[id].delete")).rejects.toMatchObject({
+        statusCode: 400,
+        data: { issues: [{ id: 1, title: "Linked" }] },
+      });
     });
   });
-  it("only accepts palette colors, but keeps an unchanged older color", async () => {
-    h.input.body = { name: "Lighting", color: "#123456" };
-    await expect(call("legends/index.post")).rejects.toMatchObject({
-      statusCode: 400,
-      message: expect.stringContaining("category palette"),
+
+  describe("kleurenpalet", () => {
+    it("weigert een nieuwe categorie met een kleur buiten het palet", async () => {
+      await expect(
+        callWith("legends/index.post", { name: "Lighting", color: "#123456" }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining("category palette"),
+      });
     });
-    // Seeded category 1 has the pre-palette color #ff0000.
-    h.input.params.id = "1";
-    h.input.body = { name: "Renamed", color: "#ff0000" };
-    await expect(call("legends/[id].patch")).resolves.toMatchObject({
-      name: "Renamed",
-      color: "#ff0000",
+
+    it("laat een oude kleur van buiten het palet staan als die niet verandert", async () => {
+      harness.input.params.id = "1";
+
+      await expect(
+        callWith("legends/[id].patch", { name: "Renamed", color: OLD_COLOR }),
+      ).resolves.toMatchObject({ name: "Renamed", color: OLD_COLOR });
     });
-    h.input.body = { name: "Renamed", color: "#00ff00" };
-    await expect(call("legends/[id].patch")).rejects.toMatchObject({
-      statusCode: 400,
+
+    it("weigert een andere kleur van buiten het palet", async () => {
+      harness.input.params.id = "1";
+
+      await expect(
+        callWith("legends/[id].patch", { name: "Renamed", color: "#00ff00" }),
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
-    h.input.body = { name: "Renamed", color: "#ffd503ff" };
-    await expect(call("legends/[id].patch")).resolves.toMatchObject({
-      color: "#FFD503",
+
+    it("accepteert een paletkleur met alfakanaal en slaat die zonder alfa op", async () => {
+      harness.input.params.id = "1";
+
+      await expect(
+        callWith("legends/[id].patch", { name: "Renamed", color: "#ffd503ff" }),
+      ).resolves.toMatchObject({ color: PALETTE_YELLOW });
     });
   });
-  it("normalizes, lists, searches and updates tag metadata, then removes links on deletion", async () => {
-    h.input.body = {
+});
+
+describe("tags", () => {
+  type Tag = { id: number; tag: string };
+
+  /** Maakt de tag "cafe" aan met label, beschrijving en icoon. */
+  async function createCafeTag() {
+    const tag = await callWith<Tag>("tags/index.post", {
       tag: " Café ",
       label: "Coffee",
       description: "Stop",
       icon: "mdi-coffee",
-    };
-    const tag1 = (await call("tags/index.post")) as { id: number; tag: string };
-    expect(tag1).toMatchObject({
+    });
+    harness.input.params.id = String(tag.id);
+    return tag;
+  }
+
+  function linkTagToNewIssue(tag: string) {
+    db.exec(
+      `INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', 'x', '{}', 1);
+       INSERT INTO issue_tags (issue_id, tag_id) SELECT 1, id FROM tags WHERE tag = '${tag}'`,
+    );
+  }
+
+  it("normaliseert de naam van een nieuwe tag: kleine letters, zonder accenten en spaties", async () => {
+    expect(await createCafeTag()).toMatchObject({
       tag: "cafe",
       label: "Coffee",
       description: "Stop",
       icon: "mdi-coffee",
     });
-    h.input.body = { tag: "bike" };
-    await call("tags/index.post");
+  });
+
+  it("toont alle tags in de lijst", async () => {
+    await createCafeTag();
+    await callWith("tags/index.post", { tag: "bike" });
+
     expect(await call("tags/index.get")).toHaveLength(2);
-    h.input.query = { q: "Café" };
+  });
+
+  it("zoekt tags op de genormaliseerde naam", async () => {
+    await createCafeTag();
+    await callWith("tags/index.post", { tag: "bike" });
+    harness.input.query = { q: "Café" };
+
     expect(await call("tags/index.get")).toEqual([
       expect.objectContaining({ tag: "cafe" }),
     ]);
-    h.input.params.id = String(tag1.id);
-    h.input.body = { description: " New " };
-    expect(await call("tags/[id].patch")).toMatchObject({
+  });
+
+  it("wijzigt alleen de meegestuurde velden en haalt spaties weg", async () => {
+    await createCafeTag();
+
+    expect(
+      await callWith("tags/[id].patch", { description: " New " }),
+    ).toMatchObject({
       tag: "cafe",
       label: "Coffee",
       description: "New",
       icon: "mdi-coffee",
     });
-    h.input.body = { label: null, description: null, icon: null };
-    expect(await call("tags/[id].patch")).toMatchObject({
+  });
+
+  it("wist label, beschrijving en icoon met null; het label wordt dan de tagnaam", async () => {
+    await createCafeTag();
+
+    expect(
+      await callWith("tags/[id].patch", {
+        label: null,
+        description: null,
+        icon: null,
+      }),
+    ).toMatchObject({
       tag: "cafe",
       label: "cafe",
       description: null,
       icon: null,
     });
-    db.exec(
-      "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', 'x', '{}', 1); INSERT INTO issue_tags (issue_id, tag_id) SELECT 1, id FROM tags WHERE tag = 'cafe'",
-    );
+  });
+
+  it("verwijdert een tag samen met de koppelingen aan onderwerpen", async () => {
+    await createCafeTag();
+    linkTagToNewIssue("cafe");
+
     expect(await call("tags/[id].delete")).toEqual({ success: true });
+
     expect(db.prepare("SELECT * FROM issue_tags").all()).toEqual([]);
+  });
+
+  it("geeft 404 bij het verwijderen van een tag die al verwijderd is", async () => {
+    await createCafeTag();
+    await call("tags/[id].delete");
+
     await expect(call("tags/[id].delete")).rejects.toMatchObject({
       statusCode: 404,
     });
   });
-  it.each(["tags/index.post", "tags/[id].patch", "tags/[id].delete"])(
-    "rejects missing tag in %s",
-    async (route) => {
-      await expect(call(route)).rejects.toMatchObject({ statusCode: 400 });
-    },
-  );
-  it("allows ordinary users to create, update and delete tags", async () => {
-    const changed = vi.fn();
-    getEmitter().on("tags:changed", changed);
-    h.event.context.user = member;
-    h.input.body = { tag: "bike" };
-    const tag = (await call("tags/index.post")) as { id: number };
+
+  it.each([
+    { route: "tags/index.post" },
+    { route: "tags/[id].patch" },
+    { route: "tags/[id].delete" },
+  ])("weigert $route zonder tag met 400", async ({ route }) => {
+    await expect(call(route)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("laat een gewone gebruiker tags aanmaken, wijzigen en verwijderen", async () => {
+    harness.event.context.user = member;
+
+    const tag = await callWith<Tag>("tags/index.post", { tag: "bike" });
+    harness.input.params.id = String(tag.id);
+
     expect(tag).toMatchObject({ tag: "bike" });
-    h.input.params.id = String(tag.id);
-    h.input.body = { label: "Bike" };
-    expect(await call("tags/[id].patch")).toMatchObject({
+    expect(await callWith("tags/[id].patch", { label: "Bike" })).toMatchObject({
       tag: "bike",
       label: "Bike",
     });
     expect(await call("tags/[id].delete")).toEqual({ success: true });
-    expect(changed).toHaveBeenCalledTimes(3);
-    getEmitter().off("tags:changed", changed);
   });
-  it("updates text with type-specific validation and records the editor", async () => {
+
+  it("meldt aanmaken, wijzigen en verwijderen aan de clients", async () => {
+    const changed = countEvents("tags:changed");
+
+    await createCafeTag();
+    await callWith("tags/[id].patch", { label: "Bike" });
+    await call("tags/[id].delete");
+
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("teksten", () => {
+  it("toont alle teksten", async () => {
+    // De vier teksten uit migratie 0012.
     expect(await call("texts/index.get")).toHaveLength(4);
-    h.input.params.key = "navbar.header";
-    h.input.body = { text: "Plain title" };
-    expect(await call("texts/[key].patch")).toMatchObject({
+  });
+
+  it("wijzigt een tekst", async () => {
+    harness.input.params.key = "navbar.header";
+
+    expect(
+      await callWith("texts/[key].patch", { text: "Plain title" }),
+    ).toMatchObject({
       key: "navbar.header",
       text: "Plain title",
       text_type: "plain",
     });
+  });
+
+  it("toont in het beheer wie een tekst het laatst wijzigde", async () => {
+    harness.input.params.key = "navbar.header";
+    await callWith("texts/[key].patch", { text: "Plain title" });
+
     expect(await call("admin/texts/index.get")).toContainEqual(
       expect.objectContaining({
         key: "navbar.header",
-        updated_by_name: "Test Admin",
+        updated_by_name: admin.name,
       }),
     );
-    h.input.params.key = "navbar.websiteUrl";
-    h.input.body = { text: "javascript:alert(1)" };
-    await expect(call("texts/[key].patch")).rejects.toMatchObject({
-      statusCode: 400,
-    });
   });
-  it("rejects missing text key, invalid body and absent entry", async () => {
-    await expect(call("texts/[key].patch")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    h.input.params.key = "missing";
-    await expect(call("texts/[key].patch")).rejects.toMatchObject({
-      statusCode: 400,
-    });
-    h.input.body = { text: "valid" };
-    await expect(call("texts/[key].patch")).rejects.toMatchObject({
-      statusCode: 404,
-    });
-  });
-});
 
-// Guard behavior is checked before SQL, independently of the handler's syntax.
-it.each([
-  "legends/index.post",
-  "legends/[id].patch",
-  "legends/[id].delete",
-  "texts/[key].patch",
-  "tags/index.post",
-  "tags/[id].patch",
-  "tags/[id].delete",
-])("denies anonymous writes before touching storage: %s", async (route) => {
-  h.event.context.user = null;
-  const prepare = vi.spyOn(db, "prepare");
-  try {
-    await expect(call(route)).rejects.toMatchObject({ statusCode: 401 });
-    expect(prepare).not.toHaveBeenCalled();
-  } finally {
-    prepare.mockRestore();
-  }
+  it("weigert een ongeldige URL in een URL-tekst met 400", async () => {
+    harness.input.params.key = "navbar.websiteUrl";
+
+    await expect(
+      callWith("texts/[key].patch", { text: "javascript:alert(1)" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("weigert een wijziging zonder sleutel met 400", async () => {
+    await expect(call("texts/[key].patch")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("weigert een wijziging zonder tekst met 400", async () => {
+    harness.input.params.key = "navbar.header";
+
+    await expect(call("texts/[key].patch")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("geeft 404 voor een onbekende sleutel", async () => {
+    harness.input.params.key = "missing";
+
+    await expect(
+      callWith("texts/[key].patch", { text: "valid" }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
 });

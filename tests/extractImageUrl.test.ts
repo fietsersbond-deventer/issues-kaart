@@ -1,3 +1,7 @@
+// Tests voor het vinden van de afbeelding in de beschrijving van een
+// onderwerp (extractImageUrl), de URL met versie waaronder die wordt
+// geserveerd (getIssueImageUrl) en de URL van een verkleinde versie
+// (thumbnailUrl).
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import {
@@ -6,100 +10,112 @@ import {
 } from "../server/utils/extractImageUrl";
 import { thumbnailUrl } from "../app/utils/thumbnailUrl";
 
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const FIRST_IMAGE = "data:image/png;base64,first";
+const SECOND_IMAGE = "data:image/png;base64,second";
+
+/** De versie is de SHA-256-hash van de data-URL van de afbeelding. */
+const versionOf = (dataUrl: string) =>
+  createHash("sha256").update(dataUrl).digest("hex");
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
 describe("extractImageUrl", () => {
-  it("versioneert alleen de eerste afbeelding en niet de omringende tekst", () => {
-    const source = "data:image/png;base64,first";
-    const version = createHash("sha256").update(source).digest("hex");
-    const expected = `/api/issues/7/image?v=${version}`;
-    expect(getIssueImageUrl(7, `<img src="${source}">`)).toBe(expected);
+  // Elke tabelregel bevat één img-tag met een data-URL in een andere schrijfwijze.
+  it.each([
+    {
+      variant: "dubbele aanhalingstekens",
+      html: '<p>Tekst</p><img src="data:image/png;base64,iVBORw0KGgo=" alt="test"><p>Meer</p>',
+      expected: "data:image/png;base64,iVBORw0KGgo=",
+    },
+    {
+      variant: "enkele aanhalingstekens",
+      html: "<p>Tekst</p><img src='data:image/jpeg;base64,/9j/4AAQ' alt='test'><p>Meer</p>",
+      expected: "data:image/jpeg;base64,/9j/4AAQ",
+    },
+    {
+      variant: "andere attributen vóór src",
+      html: '<img class="my-class" id="img-1" src="data:image/gif;base64,R0lGOD" alt="test">',
+      expected: "data:image/gif;base64,R0lGOD",
+    },
+    {
+      variant: "hoofdletters",
+      html: '<IMG SRC="data:image/png;base64,test" ALT="test">',
+      expected: "data:image/png;base64,test",
+    },
+  ])("vindt de data-URL bij $variant", ({ html, expected }) => {
+    expect(extractImageUrl(html)).toBe(expected);
+  });
+
+  it("geeft de eerste van meerdere afbeeldingen", () => {
     expect(
-      getIssueImageUrl(
-        7,
-        `<p>Nieuwe tekst</p><img alt="nieuw" src='${source}'><img src="data:image/png;base64,second">`,
-      ),
-    ).toBe(expected);
+      extractImageUrl(`<img src="${FIRST_IMAGE}"><img src="${SECOND_IMAGE}">`),
+    ).toBe(FIRST_IMAGE);
+  });
+
+  it("negeert afbeeldingen met een gewone URL in plaats van een data-URL", () => {
     expect(
-      getIssueImageUrl(7, '<img src="data:image/png;base64,changed">'),
-    ).not.toBe(expected);
-    expect(getIssueImageUrl(8, `<img src="${source}">`)).toBe(
-      `/api/issues/8/image?v=${version}`,
+      extractImageUrl('<img src="https://example.com/image.jpg" alt="test">'),
+    ).toBeNull();
+  });
+
+  it.each([
+    { description: null },
+    { description: undefined },
+    { description: "" },
+    { description: "<p>Tekst zonder afbeelding</p>" },
+  ])("geeft null voor $description", ({ description }) => {
+    expect(extractImageUrl(description)).toBeNull();
+  });
+});
+
+describe("getIssueImageUrl", () => {
+  const expectedUrl = `/api/issues/7/image?v=${versionOf(FIRST_IMAGE)}`;
+
+  it("geeft de image-URL van het onderwerp met de hash van de afbeelding als versie", () => {
+    expect(getIssueImageUrl(7, `<img src="${FIRST_IMAGE}">`)).toBe(expectedUrl);
+  });
+
+  it("houdt dezelfde versie als alleen de tekst of latere afbeeldingen veranderen", () => {
+    const description = `<p>Nieuwe tekst</p><img alt="nieuw" src='${FIRST_IMAGE}'><img src="${SECOND_IMAGE}">`;
+    expect(getIssueImageUrl(7, description)).toBe(expectedUrl);
+  });
+
+  it("krijgt een andere versie als de afbeelding verandert", () => {
+    expect(getIssueImageUrl(7, `<img src="${SECOND_IMAGE}">`)).not.toBe(
+      expectedUrl,
     );
   });
 
-  it.each([null, undefined, "", "<p>Geen afbeelding</p>"])(
-    "geeft geen versie-URL zonder afbeelding: %s",
-    (description) => {
-      expect(getIssueImageUrl(7, description)).toBeNull();
-    },
-  );
-
-  it("should extract image URL from HTML with double quotes", () => {
-    const html =
-      '<p>Some text</p><img src="data:image/png;base64,iVBORw0KGgo=" alt="test"><p>More text</p>';
-    const result = extractImageUrl(html);
-    expect(result).toBe("data:image/png;base64,iVBORw0KGgo=");
+  it("gebruikt het nummer van het onderwerp in de URL", () => {
+    expect(getIssueImageUrl(8, `<img src="${FIRST_IMAGE}">`)).toBe(
+      `/api/issues/8/image?v=${versionOf(FIRST_IMAGE)}`,
+    );
   });
 
-  it("should extract image URL from HTML with single quotes", () => {
-    const html =
-      "<p>Some text</p><img src='data:image/jpeg;base64,/9j/4AAQ' alt='test'><p>More text</p>";
-    const result = extractImageUrl(html);
-    expect(result).toBe("data:image/jpeg;base64,/9j/4AAQ");
-  });
-
-  it("should extract first image if multiple images exist", () => {
-    const html =
-      '<img src="data:image/png;base64,first"><img src="data:image/png;base64,second">';
-    const result = extractImageUrl(html);
-    expect(result).toBe("data:image/png;base64,first");
-  });
-
-  it("should return null for HTML without images", () => {
-    const html = "<p>Some text without images</p>";
-    const result = extractImageUrl(html);
-    expect(result).toBeNull();
-  });
-
-  it("should return null for HTML with non-data URL images", () => {
-    const html = '<img src="https://example.com/image.jpg" alt="test">';
-    const result = extractImageUrl(html);
-    expect(result).toBeNull();
-  });
-
-  it("should return null for null input", () => {
-    const result = extractImageUrl(null);
-    expect(result).toBeNull();
-  });
-
-  it("should return null for undefined input", () => {
-    const result = extractImageUrl(undefined);
-    expect(result).toBeNull();
-  });
-
-  it("should return null for empty string", () => {
-    const result = extractImageUrl("");
-    expect(result).toBeNull();
-  });
-
-  it("should handle complex HTML with attributes before src", () => {
-    const html =
-      '<img class="my-class" id="img-1" src="data:image/gif;base64,R0lGOD" alt="test">';
-    const result = extractImageUrl(html);
-    expect(result).toBe("data:image/gif;base64,R0lGOD");
-  });
-
-  it("should be case insensitive for img tag", () => {
-    const html = '<IMG SRC="data:image/png;base64,test" ALT="test">';
-    const result = extractImageUrl(html);
-    expect(result).toBe("data:image/png;base64,test");
+  it.each([
+    { description: null },
+    { description: undefined },
+    { description: "" },
+    { description: "<p>Geen afbeelding</p>" },
+  ])("geeft null zonder afbeelding: $description", ({ description }) => {
+    expect(getIssueImageUrl(7, description)).toBeNull();
   });
 });
 
 describe("thumbnailUrl", () => {
-  it("voegt grootteparameters toe aan een URL met of zonder query", () => {
+  it("vraagt standaard een versie van 300 bij 300", () => {
     expect(thumbnailUrl("/api/issues/1/image")).toBe(
       "/api/issues/1/image?width=300&height=300",
     );
+  });
+
+  it("voegt de grootte toe aan een bestaande query", () => {
     expect(thumbnailUrl("/api/issues/1/image?v=abc", 100)).toBe(
       "/api/issues/1/image?v=abc&width=100&height=100",
     );

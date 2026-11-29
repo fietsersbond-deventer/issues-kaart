@@ -1,9 +1,33 @@
+// Tests voor het importeren van kaartbestanden (GeoJSON, KML, KMZ) als
+// onderwerpen, van het lezen in de browser tot het opslaan op de server:
+// - shared/utils/geojsonImport.ts: velden, categoriewaarden, beschrijving en
+//   onderwerpen uit een FeatureCollection;
+// - shared/utils/categoryColors.ts: toegestane categoriekleuren;
+// - app/utils/readImportFile.ts: bestanden lezen in de browser;
+// - server/utils/downloadImage.ts en importImages.ts: afbeeldingen ophalen,
+//   verkleinen en tijdelijk bewaren;
+// - de routes /api/admin/import en /api/admin/import/image.
+//
+// Echt zijn: de importcode, sharp, fflate, een gemigreerde SQLite-database in
+// het geheugen en een tijdelijke map voor afbeeldingen.
+// Nep zijn:
+// - getDb: geeft de testdatabase, met de gebruikers uit tests/helpers/server
+//   en twee categorieën: 1 "Routes" en 2 "Parking";
+// - de H3-functies (readBody, getHeader, readRawBody) via routeHarness;
+// - fetch: geeft per test een vaste afbeelding of foutstatus terug;
+// - DOMParser: die van jsdom, omdat deze tests in Node draaien.
 import type { DatabaseSync } from "node:sqlite";
-import type { FeatureCollection } from "geojson";
+import type { Feature, FeatureCollection, GeoJsonProperties } from "geojson";
 import { JSDOM } from "jsdom";
 import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { member, migratedDatabase, routeHarness, seed } from "./helpers/server";
+import {
+  admin,
+  member,
+  migratedDatabase,
+  routeHarness,
+  seed,
+} from "./helpers/server";
 import { getEmitter } from "../server/utils/getEmitter";
 import {
   mkdtempSync,
@@ -46,6 +70,21 @@ import type { ImportSettings } from "../shared/types/GeojsonImport";
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
 
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** Aantal categorieën dat `seed` aanmaakt: 1 "Routes" en 2 "Parking". */
+const SEEDED_LEGEND_COUNT = 2;
+const ROUTES_LEGEND_ID = 1;
+const PARKING_LEGEND_ID = 2;
+
+/** Een geldig gevormde id van een afbeelding die niet (meer) bestaat. */
+const MISSING_IMAGE_ID = "00000000-0000-0000-0000-000000000000";
+
+/** Opgeslagen afbeeldingen worden verkleind tot hoogstens zoveel pixels. */
+const MAX_IMAGE_DIMENSION = 1000;
+
 const settings = (overrides: Partial<ImportSettings> = {}): ImportSettings => ({
   title: "Knelpunt",
   description: "Bron: test",
@@ -53,6 +92,12 @@ const settings = (overrides: Partial<ImportSettings> = {}): ImportSettings => ({
   ...overrides,
 });
 
+/**
+ * Drie objecten:
+ * 1. "Brug", een punt met hoogte (3e coördinaat) en tekst met `<` en een regeleinde;
+ * 2. een MultiLineString van twee lijnen zonder naam (soort "Route");
+ * 3. een object zonder geometrie, dat nooit wordt geïmporteerd.
+ */
 const collection = (): FeatureCollection => ({
   type: "FeatureCollection",
   features: [
@@ -86,6 +131,20 @@ const collection = (): FeatureCollection => ({
   ],
 });
 
+/** Een punt in Deventer met deze gegevensvelden. */
+function point(properties: GeoJsonProperties): Feature {
+  return {
+    type: "Feature",
+    properties,
+    geometry: { type: "Point", coordinates: [6, 52] },
+  };
+}
+
+function featureCollection(...features: Feature[]): FeatureCollection {
+  return { type: "FeatureCollection", features };
+}
+
+/** Een half doorzichtige rode PNG van deze afmetingen. */
 const png = (width = 10, height = 10) =>
   sharp({
     create: { width, height, channels: 4, background: "#ff000080" },
@@ -93,6 +152,7 @@ const png = (width = 10, height = 10) =>
     .png()
     .toBuffer();
 
+/** Een HTTP-antwoord met dit inhoudstype; een getal geeft zoveel nulbytes. */
 function imageResponse(
   type = "image/png",
   bytes: number | Uint8Array = 3,
@@ -105,137 +165,221 @@ function imageResponse(
   });
 }
 
-describe("shared import functions", () => {
-  it("rejects files that are not a FeatureCollection of features", () => {
+function stubFetch(response: () => Response | Promise<Response>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => response()),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tests: GeoJSON verwerken
+// ---------------------------------------------------------------------------
+
+describe("parseFeatureCollection: de vorm van het bestand", () => {
+  it("weigert een bestand dat geen FeatureCollection is", () => {
     expect(() => parseFeatureCollection({ type: "Feature" })).toThrow(
       "geen GeoJSON FeatureCollection",
     );
+  });
+
+  it("noemt het object dat geen Feature is", () => {
     expect(() =>
       parseFeatureCollection({ type: "FeatureCollection", features: [{}] }),
     ).toThrow("Object 1 is geen GeoJSON Feature");
+  });
+
+  it("weigert gegevensvelden die geen object zijn", () => {
     expect(() =>
       parseFeatureCollection({
         type: "FeatureCollection",
         features: [{ type: "Feature", properties: [1], geometry: null }],
       }),
     ).toThrow("ongeldige gegevensvelden");
-    expect(parseFeatureCollection(collection()).features).toHaveLength(3);
   });
 
-  it("lists fields with a first non-empty sample and category values with counts", () => {
+  it("accepteert een geldige FeatureCollection met al haar objecten", () => {
+    expect(parseFeatureCollection(collection()).features).toHaveLength(3);
+  });
+});
+
+describe("listImportFields: de velden om uit te kiezen", () => {
+  it("noemt elk veld met de eerste niet-lege waarde als voorbeeld", () => {
     expect(listImportFields(collection())).toEqual([
       { name: "naam", sample: "Brug" },
       { name: "soort", sample: "Oversteek" },
       { name: "info", sample: "a < b\nregel 2" },
     ]);
-    // Features without geometry are not imported and not counted.
+  });
+
+  it("laat stijlvelden zoals kleuren en iconen weg", () => {
+    const styled = featureCollection(
+      point({
+        naam: "Brug",
+        "marker-color": "#ff0000",
+        "icon-scale": 1,
+        stroke: "#00ff00",
+        fill: "#00ff00",
+        "fill-opacity": 0.5,
+      }),
+    );
+    expect(listImportFields(styled).map(({ name }) => name)).toEqual(["naam"]);
+  });
+});
+
+describe("listCategoryValues: de waarden van het categorieveld", () => {
+  it("telt per waarde alleen de objecten met geometrie", () => {
+    // Object 3 ("Oversteek") heeft geen geometrie en telt niet mee.
     expect(listCategoryValues(collection(), "soort")).toEqual([
       { value: "Oversteek", count: 1 },
       { value: "Route", count: 1 },
     ]);
+  });
+
+  it("geeft zonder categorieveld één lege waarde voor alle objecten", () => {
     expect(listCategoryValues(collection(), undefined)).toEqual([
       { value: "", count: 2 },
     ]);
   });
 
-  it("hides style fields and gives each category value its most common file color", () => {
-    const styled = collection();
-    styled.features[0]!.properties = {
-      ...styled.features[0]!.properties,
-      // Not a color: the next color field is used.
-      "marker-color": "geen kleur",
-      "icon-color": "red",
-      "icon-scale": 1,
-    };
-    styled.features[1]!.properties = {
-      ...styled.features[1]!.properties,
-      soort: "Oversteek",
-      stroke: "#00ff00",
-    };
-    styled.features.push({
-      type: "Feature",
-      properties: { soort: "Oversteek", fill: "#00FF00", "fill-opacity": 0.5 },
-      geometry: { type: "Point", coordinates: [6, 52] },
-    });
-    expect(listImportFields(styled).map(({ name }) => name)).toEqual([
-      "naam",
-      "soort",
-      "info",
-    ]);
+  it("geeft per waarde de kleur die in het bestand het vaakst voorkomt", () => {
+    const styled = featureCollection(
+      point({ soort: "Oversteek", stroke: "#00ff00" }),
+      point({ soort: "Oversteek", fill: "#00FF00" }),
+      point({ soort: "Oversteek", "icon-color": "red" }),
+    );
     expect(listCategoryValues(styled, "soort")).toEqual([
       { value: "Oversteek", count: 3, color: "#00ff00" },
     ]);
-    styled.features[1]!.properties!.soort = "Route";
-    expect(listCategoryValues(styled, "soort")).toEqual([
-      { value: "Oversteek", count: 2, color: "#00ff00" },
-      { value: "Route", count: 1, color: "#00ff00" },
-    ]);
-    styled.features[1]!.properties!.soort = "Oversteek";
-    styled.features[3]!.properties!.fill = "#ff0000";
-    // Now red ("red" on feature 1 and #ff0000) is the most common.
+  });
+
+  it("kiest bij een gelijke stand de alfabetisch eerste kleur", () => {
+    const styled = featureCollection(
+      point({ soort: "Oversteek", "icon-color": "#ff0000" }),
+      point({ soort: "Oversteek", stroke: "#00ff00" }),
+    );
+    expect(listCategoryValues(styled, "soort")[0]!.color).toBe("#00ff00");
+  });
+
+  it("slaat een kleurveld zonder geldige kleur over en gebruikt het volgende", () => {
+    const styled = featureCollection(
+      point({
+        soort: "Oversteek",
+        "marker-color": "geen kleur",
+        "icon-color": "red",
+      }),
+    );
     expect(listCategoryValues(styled, "soort")[0]!.color).toBe("#ff0000");
-    expect(listCategoryValues(collection(), "soort")[0]).not.toHaveProperty(
-      "color",
-    );
   });
+});
 
-  it("escapes plain fields, keeps the HTML field and skips empty values", () => {
+describe("buildImportDescription: de beschrijving van een onderwerp", () => {
+  it("neemt het HTML-veld ongewijzigd over, zonder het als gewoon veld te herhalen", () => {
     const html = buildImportDescription(
-      { info: "a < b\nregel 2", leeg: "", html: "<b>vet</b>", n: 3 },
-      settings({ htmlField: "html", fields: ["info", "leeg", "n", "html"] }),
+      { html: "<b>vet</b>" },
+      settings({ htmlField: "html", fields: ["html"] }),
     );
-    // The default description is not added to a feature's own content.
+    expect(html).toBe("<b>vet</b>");
+  });
+
+  it("toont een gekozen veld als kop met geëscapete tekst en <br> voor regeleinden", () => {
+    const html = buildImportDescription(
+      { info: "a < b\nregel 2", n: 3 },
+      settings({ fields: ["info", "n"] }),
+    );
     expect(html).toBe(
-      "<b>vet</b><h3>info</h3><p>a &lt; b<br>regel 2</p><h3>n</h3><p>3</p>",
+      "<h3>info</h3><p>a &lt; b<br>regel 2</p><h3>n</h3><p>3</p>",
     );
   });
 
-  it("uses the optional default description only for features without content", () => {
-    const empty = { info: "", html: "" };
-    expect(
-      buildImportDescription(
-        empty,
-        settings({ description: "a\nb", htmlField: "html", fields: ["info"] }),
-      ),
-    ).toBe("<p>a<br>b</p>");
-    expect(
-      buildImportDescription(
-        empty,
-        settings({ description: " ", fields: ["info"] }),
-      ),
-    ).toBe("");
-    expect(
-      buildImportDescription(empty, settings({ description: undefined })),
-    ).toBe("");
+  it("slaat lege velden over", () => {
+    const html = buildImportDescription(
+      { leeg: "", n: 3 },
+      settings({ fields: ["leeg", "n"] }),
+    );
+    expect(html).toBe("<h3>n</h3><p>3</p>");
   });
 
-  it("splits multi-geometries, drops altitude, uses the title fallback and skips unmapped values", () => {
-    const issues = buildImportIssues(
+  it("voegt de standaardbeschrijving niet toe aan een object met eigen inhoud", () => {
+    const html = buildImportDescription(
+      { n: 3 },
+      settings({ description: "Bron: test", fields: ["n"] }),
+    );
+    expect(html).not.toContain("Bron: test");
+  });
+
+  it("gebruikt de standaardbeschrijving voor een object zonder inhoud", () => {
+    const html = buildImportDescription(
+      { info: "", html: "" },
+      settings({ description: "a\nb", htmlField: "html", fields: ["info"] }),
+    );
+    expect(html).toBe("<p>a<br>b</p>");
+  });
+
+  it.each([
+    { case: "alleen witruimte is", description: " " },
+    { case: "ontbreekt", description: undefined },
+  ])(
+    "laat de beschrijving leeg als de standaardbeschrijving $case",
+    ({ description }) => {
+      const html = buildImportDescription(
+        { info: "" },
+        settings({ description, fields: ["info"] }),
+      );
+      expect(html).toBe("");
+    },
+  );
+});
+
+describe("buildImportIssues: objecten omzetten naar onderwerpen", () => {
+  const bothMapped = { Oversteek: { legend_id: 1 }, Route: { legend_id: 2 } };
+
+  function issuesFrom(mappings: Record<string, { legend_id: number }>) {
+    return buildImportIssues(
       collection(),
       settings({ titleField: "naam", categoryField: "soort" }),
-      { Oversteek: { legend_id: 1 }, Route: { legend_id: 2 } },
+      mappings,
     );
+  }
+
+  it("maakt van elk deel van een multi-geometrie een apart onderwerp en slaat objecten zonder geometrie over", () => {
     expect(
-      issues.map(({ title, geometry, categoryValue }) => [
-        title,
+      issuesFrom(bothMapped).map(({ geometry, categoryValue }) => [
         geometry.type,
         categoryValue,
       ]),
     ).toEqual([
-      ["Brug", "Point", "Oversteek"],
-      ["Knelpunt", "LineString", "Route"],
-      ["Knelpunt", "LineString", "Route"],
+      ["Point", "Oversteek"],
+      ["LineString", "Route"],
+      ["LineString", "Route"],
     ]);
-    expect(issues[0]!.geometry.coordinates).toEqual([6.1, 52.2]);
-    expect(
-      buildImportIssues(collection(), settings({ categoryField: "soort" }), {
-        Route: { legend_id: 2 },
-      }),
-    ).toHaveLength(2);
   });
 
-  it("names the object with invalid or non-WGS84 geometry", () => {
+  it("gebruikt de standaardtitel als het titelveld leeg is", () => {
+    expect(issuesFrom(bothMapped).map(({ title }) => title)).toEqual([
+      "Brug",
+      "Knelpunt",
+      "Knelpunt",
+    ]);
+  });
+
+  it("laat de hoogte weg uit de coördinaten", () => {
+    expect(issuesFrom(bothMapped)[0]!.geometry.coordinates).toEqual([
+      6.1, 52.2,
+    ]);
+  });
+
+  it("slaat objecten over waarvan de categoriewaarde niet gekoppeld is", () => {
+    const issues = issuesFrom({ Route: { legend_id: 2 } });
+    expect(issues.map(({ categoryValue }) => categoryValue)).toEqual([
+      "Route",
+      "Route",
+    ]);
+  });
+
+  it("noemt het object met coördinaten die geen WGS84 zijn", () => {
     const invalid = collection();
+    // Rijksdriehoekcoördinaten van Amersfoort in plaats van graden.
     invalid.features[1]!.geometry = {
       type: "Point",
       coordinates: [155000, 463000],
@@ -243,6 +387,11 @@ describe("shared import functions", () => {
     expect(() =>
       buildImportIssues(invalid, settings(), { "": { legend_id: 1 } }),
     ).toThrow("Object 2: coördinaten zijn geen WGS84");
+  });
+
+  it("noemt het object met een ongeldige geometrie", () => {
+    const invalid = collection();
+    // Een vlak heeft minstens vier punten nodig.
     invalid.features[1]!.geometry = {
       type: "Polygon",
       coordinates: [
@@ -257,60 +406,95 @@ describe("shared import functions", () => {
       buildImportIssues(invalid, settings(), { "": { legend_id: 1 } }),
     ).toThrow("Object 2: ongeldige geometrie");
   });
+});
 
-  it("accepts only palette colors, normalizing case and an opaque alpha", () => {
-    expect(toCategoryColor("#ffd503")).toBe("#FFD503");
-    expect(toCategoryColor("#FFD503FF")).toBe("#FFD503");
-    expect(toCategoryColor("#FFD50380")).toBeNull();
-    expect(toCategoryColor("#123456")).toBeNull();
-    expect(toCategoryColor(undefined)).toBeNull();
-    // Neighbouring new categories get different palette colors.
+describe("categoriekleuren", () => {
+  // Alleen kleuren uit het palet zijn toegestaan; een volledig ondoorzichtig
+  // alfakanaal (FF) mag, net als kleine letters.
+  it.each([
+    { input: "#ffd503", expected: "#FFD503" },
+    { input: "#FFD503FF", expected: "#FFD503" },
+    { input: "#FFD50380", expected: null },
+    { input: "#123456", expected: null },
+    { input: undefined, expected: null },
+  ])("toCategoryColor($input) geeft $expected", ({ input, expected }) => {
+    expect(toCategoryColor(input)).toBe(expected);
+  });
+
+  it("geeft opeenvolgende nieuwe categorieën verschillende paletkleuren", () => {
     const defaults = [0, 1, 2].map(defaultCategoryColor);
     expect(new Set(defaults).size).toBe(3);
-    expect(
-      defaults.every((color) => CATEGORY_COLORS.includes(color as never)),
-    ).toBe(true);
+    for (const color of defaults) {
+      expect(CATEGORY_COLORS).toContain(color);
+    }
   });
 
-  it("picks the palette color that looks most like a file color", () => {
-    // Palette colors map to themselves.
-    expect(
-      CATEGORY_COLORS.every((color) => nearestCategoryColor(color) === color),
-    ).toBe(true);
-    // Google My Maps colors: red, light blue, yellow, grey.
-    expect(nearestCategoryColor("#ff0000")).toBe("#E31E1E");
-    expect(nearestCategoryColor("#0288d1")).toBe("#0077B6");
-    expect(nearestCategoryColor("#ffea00")).toBe("#FFD503");
-    expect(nearestCategoryColor("#757575")).toBe("#6C757D");
+  it("laat een kleur die al in het palet staat ongewijzigd", () => {
+    for (const color of CATEGORY_COLORS) {
+      expect(nearestCategoryColor(color)).toBe(color);
+    }
   });
 
-  it("finds remote images and replaces or removes them", () => {
+  // Kleuren van Google My Maps gaan naar de paletkleur die er het meest op lijkt.
+  it.each([
+    { name: "rood", fileColor: "#ff0000", paletteColor: "#E31E1E" },
+    { name: "lichtblauw", fileColor: "#0288d1", paletteColor: "#0077B6" },
+    { name: "geel", fileColor: "#ffea00", paletteColor: "#FFD503" },
+    { name: "grijs", fileColor: "#757575", paletteColor: "#6C757D" },
+  ])(
+    "kiest voor $name ($fileColor) de paletkleur $paletteColor",
+    ({ fileColor, paletteColor }) => {
+      expect(nearestCategoryColor(fileColor)).toBe(paletteColor);
+    },
+  );
+});
+
+describe("afbeeldingen in de beschrijving", () => {
+  it("vindt alleen afbeeldingen op internet en decodeert &amp; in de URL", () => {
     const html =
       '<p>x</p><img src="https://a.test/1.png?x=1&amp;y=2"><img src=\'data:image/png;base64,AA\'><img src="https://a.test/2.png">';
     expect(findRemoteImageUrls(html)).toEqual([
       "https://a.test/1.png?x=1&y=2",
       "https://a.test/2.png",
     ]);
-    expect(
-      replaceImageSources(
-        html,
-        new Map([
-          ["https://a.test/1.png?x=1&y=2", "data:image/png;base64,BB"],
-          ["https://a.test/2.png", null],
-        ]),
-      ),
-    ).toBe(
-      "<p>x</p><img src=\"data:image/png;base64,BB\"><img src='data:image/png;base64,AA'>",
+  });
+
+  it("vervangt de bron van een afbeelding met behoud van aanhalingstekens", () => {
+    const html = '<img src="https://a.test/1.png?x=1&amp;y=2">';
+    const replacements = new Map([
+      ["https://a.test/1.png?x=1&y=2", "data:image/png;base64,BB"],
+    ]);
+    expect(replaceImageSources(html, replacements)).toBe(
+      '<img src="data:image/png;base64,BB">',
     );
+  });
+
+  it("verwijdert een afbeelding waarvan de vervanging null is", () => {
+    const html = '<p>x</p><img src="https://a.test/2.png">';
+    const replacements = new Map([["https://a.test/2.png", null]]);
+    expect(replaceImageSources(html, replacements)).toBe("<p>x</p>");
+  });
+
+  it("laat afbeeldingen zonder vervanging staan", () => {
+    const html = "<img src='data:image/png;base64,AA'>";
+    expect(replaceImageSources(html, new Map())).toBe(html);
   });
 });
 
-describe("reading import files in the browser", () => {
+// ---------------------------------------------------------------------------
+// Tests: bestanden lezen in de browser
+// ---------------------------------------------------------------------------
+
+describe("readImportFile: bestanden lezen in de browser", () => {
   beforeEach(() => {
     vi.stubGlobal("DOMParser", new JSDOM().window.DOMParser);
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  /**
+   * KML met in map "Knelpunten" één placemark met stijl, beschrijving,
+   * ExtendedData en twee mediakoppelingen, en één placemark zonder geometrie.
+   */
   const kml = (description = "") => `<?xml version="1.0"?>
 <kml xmlns="http://www.opengis.net/kml/2.2"><Document>
   <Style id="s"><IconStyle><color>ff0000ff</color></IconStyle></Style>
@@ -327,112 +511,203 @@ describe("reading import files in the browser", () => {
   </Folder>
 </Document></kml>`;
 
-  it("converts KML with folder, HTML description and media links, keeping only style name and color", async () => {
-    const result = await readImportFile(
-      new File([kml('<img src="https://img.test/a.jpg">Tekst')], "kaart.kml"),
-    );
-    expect(result.images.size).toBe(0);
-    expect(result.collection.features).toHaveLength(1);
-    expect(result.collection.features[0]!.properties).toEqual({
-      name: "Kruising",
-      folder: "Knelpunten",
-      Urgentie: "Hoog",
-      // KML colors are aabbggrr; ff0000ff is opaque red.
-      "icon-color": "#ff0000",
-      icoon: "s",
-      description:
-        '<img src="https://img.test/a.jpg">Tekst<img src="https://img.test/b.jpg">',
-    });
-  });
+  function kmlFile(description = "") {
+    return new File([kml(description)], "kaart.kml");
+  }
 
-  it("gives Google My Maps points a style field, icon and color from the style name", async () => {
-    // As exported by Google My Maps: no <color>, the color is in the image and
-    // the style name; "-nodesc" is the same icon for points without text.
+  /** Een KMZ-archief met de KML en deze extra bestanden. */
+  function kmzFile(description: string, files: Record<string, Uint8Array>) {
+    const archive = zipSync({ "doc.kml": strToU8(kml(description)), ...files });
+    return new File([archive], "kaart.kmz");
+  }
+
+  /**
+   * Een KMZ-export van Google My Maps: geen <color>, de kleur staat in de
+   * stijlnaam ("icon-1899-FF5252") en het icoon is een bestand in het archief.
+   * "-nodesc" is hetzelfde icoon voor punten zonder tekst. Stijl "icon-ci-2"
+   * heeft een eigen icoon op internet.
+   */
+  function myMapsExport() {
     const style = (id: string, href: string) =>
       `<Style id="${id}-normal"><IconStyle><Icon><href>${href}</href></Icon></IconStyle></Style>` +
       `<StyleMap id="${id}"><Pair><key>normal</key><styleUrl>#${id}-normal</styleUrl></Pair></StyleMap>`;
-    const point = (name: string, id: string) =>
+    const placemark = (name: string, id: string) =>
       `<Placemark><name>${name}</name><styleUrl>#${id}</styleUrl><Point><coordinates>6,52</coordinates></Point></Placemark>`;
     const doc = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
       ${style("icon-1899-FF5252", "images/icon-6.png")}
       ${style("icon-1899-FF5252-nodesc", "images/icon-6.png")}
       ${style("icon-ci-2", "https://img.test/eigen.png")}
-      ${point("A", "icon-1899-FF5252")}${point("B", "icon-1899-FF5252-nodesc")}${point("C", "icon-ci-2")}
+      ${placemark("A", "icon-1899-FF5252")}${placemark("B", "icon-1899-FF5252-nodesc")}${placemark("C", "icon-ci-2")}
     </Document></kml>`;
     const archive = zipSync({
       "doc.kml": strToU8(doc),
       "images/icon-6.png": new Uint8Array([6]),
     });
-    const { collection, images } = await readImportFile(
-      new File([archive], "mymaps.kmz"),
-    );
-    expect(listImportFields(collection).map(({ name }) => name)).toEqual([
-      "name",
-      "icoon",
-    ]);
-    expect(listCategoryValues(collection, "icoon")).toEqual([
+    return new File([archive], "mymaps.kmz");
+  }
+
+  describe("KML", () => {
+    it("houdt van een placemark de inhoud, de map, de stijlnaam en de kleur over", async () => {
+      const { collection } = await readImportFile(kmlFile("Tekst"));
+      expect(collection.features[0]!.properties).toEqual({
+        name: "Kruising",
+        folder: "Knelpunten",
+        Urgentie: "Hoog",
+        // KML-kleuren zijn aabbggrr; ff0000ff is ondoorzichtig rood.
+        "icon-color": "#ff0000",
+        icoon: "s",
+        description:
+          'Tekst<img src="https://img.test/a.jpg"><img src="https://img.test/b.jpg">',
+      });
+    });
+
+    it("voegt alleen mediakoppelingen toe die nog niet in de beschrijving staan", async () => {
+      const { collection } = await readImportFile(
+        kmlFile('<img src="https://img.test/a.jpg">Tekst'),
+      );
+      expect(collection.features[0]!.properties!.description).toBe(
+        '<img src="https://img.test/a.jpg">Tekst<img src="https://img.test/b.jpg">',
+      );
+    });
+
+    it("slaat placemarks zonder geometrie over", async () => {
+      const { collection } = await readImportFile(kmlFile());
+      expect(collection.features.map((f) => f.properties!.name)).toEqual([
+        "Kruising",
+      ]);
+    });
+
+    it("geeft voor een KML-bestand geen losse afbeeldingen terug", async () => {
+      const { images } = await readImportFile(kmlFile());
+      expect(images.size).toBe(0);
+    });
+  });
+
+  describe("KMZ", () => {
+    it("verwijst naar een afbeelding uit het archief met kmz-file:", async () => {
+      const file = kmzFile('<img src="files/foto.png">', {
+        "files/foto.png": new Uint8Array([1, 2, 3]),
+      });
+      const { collection } = await readImportFile(file);
+      expect(collection.features[0]!.properties!.description).toContain(
+        '<img src="kmz-file:files/foto.png">',
+      );
+    });
+
+    it("laat een verwijzing naar een bestand dat niet in het archief zit staan", async () => {
+      const { collection } = await readImportFile(
+        kmzFile('<img src="files/geen.png">', {}),
+      );
+      expect(collection.features[0]!.properties!.description).toContain(
+        '<img src="files/geen.png">',
+      );
+    });
+
+    it("geeft de afbeeldingen uit het archief als bytes met hun type terug", async () => {
+      const file = kmzFile('<img src="files/foto.png">', {
+        "files/foto.png": new Uint8Array([1, 2, 3]),
+      });
+      const { images } = await readImportFile(file);
+      expect(images).toEqual(
+        new Map([
+          [
+            "kmz-file:files/foto.png",
+            { bytes: new Uint8Array([1, 2, 3]), type: "image/png" },
+          ],
+        ]),
+      );
+    });
+  });
+
+  describe("Google My Maps", () => {
+    it("biedt naast de naam het veld icoon aan, zonder stijlvelden", async () => {
+      const { collection } = await readImportFile(myMapsExport());
+      expect(listImportFields(collection).map(({ name }) => name)).toEqual([
+        "name",
+        "icoon",
+      ]);
+    });
+
+    it("voegt stijlvarianten samen tot één waarde met kleur uit de stijlnaam en icoon", async () => {
+      const { collection } = await readImportFile(myMapsExport());
+      expect(listCategoryValues(collection, "icoon")).toEqual([
+        {
+          value: "icon-1899-FF5252",
+          count: 2,
+          color: "#ff5252",
+          icon: "kmz-file:images/icon-6.png",
+        },
+        { value: "icon-ci-2", count: 1, icon: "https://img.test/eigen.png" },
+      ]);
+    });
+
+    it("geeft het icoon uit het archief als afbeelding terug", async () => {
+      const { images } = await readImportFile(myMapsExport());
+      expect(images.get("kmz-file:images/icon-6.png")).toEqual({
+        bytes: new Uint8Array([6]),
+        type: "image/png",
+      });
+    });
+  });
+
+  describe("GeoJSON en foutmeldingen", () => {
+    it("leest een GeoJSON-bestand", async () => {
+      const geojson = new File([JSON.stringify(collection())], "data.geojson");
+      expect((await readImportFile(geojson)).collection.features).toHaveLength(
+        3,
+      );
+    });
+
+    /** Een GeoJSON-bestand dat zich voordoet als 26 MB groot. */
+    function largeFile() {
+      const file = new File(["x"], "data.geojson");
+      Object.defineProperty(file, "size", { value: 26 * 1024 * 1024 });
+      return file;
+    }
+
+    // Elk onbruikbaar bestand geeft een eigen, begrijpelijke foutmelding.
+    it.each([
       {
-        value: "icon-1899-FF5252",
-        count: 2,
-        color: "#ff5252",
-        icon: "kmz-file:images/icon-6.png",
+        case: "een ander bestandstype",
+        file: () => new File(["x"], "data.csv"),
+        message: "Kies een .geojson-",
       },
-      { value: "icon-ci-2", count: 1, icon: "https://img.test/eigen.png" },
-    ]);
-    expect(images.get("kmz-file:images/icon-6.png")).toEqual({
-      bytes: new Uint8Array([6]),
-      type: "image/png",
+      {
+        case: "ongeldige JSON",
+        file: () => new File(["{"], "data.json"),
+        message: "geen geldige JSON",
+      },
+      {
+        case: "ongeldige KML",
+        file: () => new File(["<kml"], "data.kml"),
+        message: "KML-bestand is ongeldig",
+      },
+      {
+        case: "een KMZ die geen zip is",
+        file: () => new File(["no zip"], "data.kmz"),
+        message: "geen geldig zip-archief",
+      },
+      {
+        case: "een KMZ zonder KML",
+        file: () => new File([zipSync({ "a.txt": strToU8("x") })], "data.kmz"),
+        message: "bevat geen KML",
+      },
+      {
+        case: "een bestand groter dan 25 MB",
+        file: largeFile,
+        message: "groter dan 25 MB",
+      },
+    ])("meldt $case", async ({ file, message }) => {
+      await expect(readImportFile(file())).rejects.toThrow(message);
     });
-  });
-
-  it("keeps KMZ images as bytes with a kmz-file reference instead of data URLs", async () => {
-    const archive = zipSync({
-      "doc.kml": strToU8(
-        kml('<img src="files/foto.png"><img src="files/geen.png">'),
-      ),
-      "files/foto.png": new Uint8Array([1, 2, 3]),
-    });
-    const result = await readImportFile(new File([archive], "kaart.kmz"));
-    expect(result.collection.features[0]!.properties!.description).toContain(
-      '<img src="kmz-file:files/foto.png"><img src="files/geen.png">',
-    );
-    expect(result.images).toEqual(
-      new Map([
-        [
-          "kmz-file:files/foto.png",
-          { bytes: new Uint8Array([1, 2, 3]), type: "image/png" },
-        ],
-      ]),
-    );
-  });
-
-  it("reads GeoJSON and reports unsupported, invalid and oversized files", async () => {
-    const geojson = new File([JSON.stringify(collection())], "data.geojson");
-    expect((await readImportFile(geojson)).collection.features).toHaveLength(3);
-    await expect(readImportFile(new File(["x"], "data.csv"))).rejects.toThrow(
-      "Kies een .geojson-",
-    );
-    await expect(readImportFile(new File(["{"], "data.json"))).rejects.toThrow(
-      "geen geldige JSON",
-    );
-    await expect(
-      readImportFile(new File(["<kml"], "data.kml")),
-    ).rejects.toThrow("KML-bestand is ongeldig");
-    await expect(
-      readImportFile(new File(["no zip"], "data.kmz")),
-    ).rejects.toThrow("geen geldig zip-archief");
-    await expect(
-      readImportFile(
-        new File([zipSync({ "a.txt": strToU8("x") })], "data.kmz"),
-      ),
-    ).rejects.toThrow("bevat geen KML");
-    const large = new File(["x"], "data.geojson");
-    Object.defineProperty(large, "size", { value: 26 * 1024 * 1024 });
-    await expect(readImportFile(large)).rejects.toThrow("groter dan 25 MB");
   });
 });
 
-describe("downloading and storing import images", () => {
+// ---------------------------------------------------------------------------
+// Tests: afbeeldingen ophalen en bewaren op de server
+// ---------------------------------------------------------------------------
+
+describe("afbeeldingen ophalen en bewaren", () => {
   let directory: string;
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), "import-images-"));
@@ -443,96 +718,135 @@ describe("downloading and storing import images", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("returns the bytes of supported images", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => imageResponse("image/png; charset=x")),
-    );
-    expect(await downloadImage("https://img.test/a.png")).toEqual(
-      Buffer.from([0, 0, 0]),
-    );
-  });
-
-  it("rejects invalid URLs, other protocols, HTTP errors, non-images and large files", async () => {
-    await expect(downloadImage("geen url")).rejects.toThrow("Ongeldige URL");
-    await expect(downloadImage("file:///etc/passwd")).rejects.toThrow(
-      "file: wordt niet ondersteund",
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => imageResponse("image/png", 1, 404)),
-    );
-    await expect(downloadImage("https://img.test/a")).rejects.toThrow(
-      "HTTP 404",
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => imageResponse("text/html")),
-    );
-    await expect(downloadImage("https://img.test/a")).rejects.toThrow(
-      "Geen ondersteunde afbeelding (text/html)",
-    );
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => imageResponse("image/png", MAX_IMAGE_BYTES + 1)),
-    );
-    await expect(downloadImage("https://img.test/a")).rejects.toThrow(
-      "groter dan 50 MB",
-    );
-  });
-
-  it("stores images in one private mkdtemp folder per process", async () => {
-    setImportImageDirectory(undefined);
-    const missing = "00000000-0000-0000-0000-000000000000";
-    // Before the first image there is no folder and nothing exists.
-    expect(importImageExists(missing)).toBe(false);
-    await removeImportImages([missing]);
-    const refs = await Promise.all([
-      storeImportImage(await png()),
-      storeImportImage(await png()),
-    ]);
-    const ids = refs.map((ref) => findImportImageIds(ref)[0]!);
-    expect(ids.every((id) => importImageExists(id))).toBe(true);
-    // Concurrent first uploads share one folder with a unique name.
-    const folder = readdirSync(tmpdir())
-      .filter((name) => name.startsWith("import-images-"))
-      .map((name) => join(tmpdir(), name))
-      .find((path) => existsSync(join(path, `${ids[0]}.jpg`)))!;
-    expect(readdirSync(folder).sort()).toEqual(
-      ids.map((id) => `${id}.jpg`).sort(),
-    );
-    rmSync(folder, { recursive: true, force: true });
-  });
-
-  it("scales images down to at most 1000 px as JPEG and removes expired files", async () => {
-    const old = join(directory, "old.jpg");
-    writeFileSync(old, "x");
-    utimesSync(old, new Date(0), new Date(0));
-    const ref = await storeImportImage(await png(2000, 500));
-    expect(ref).toMatch(/^import-image:[0-9a-f-]{36}$/);
-    expect(existsSync(old)).toBe(false);
-    const [file] = readdirSync(directory);
-    const metadata = await sharp(
-      readFileSync(join(directory, file!)),
-    ).metadata();
-    expect(metadata).toMatchObject({
-      format: "jpeg",
-      width: 1000,
-      height: 250,
+  describe("downloadImage", () => {
+    it("geeft de bytes van een ondersteunde afbeelding terug", async () => {
+      stubFetch(() => imageResponse("image/png; charset=x"));
+      expect(await downloadImage("https://img.test/a.png")).toEqual(
+        Buffer.from([0, 0, 0]),
+      );
     });
-    await expect(
-      storeImportImage(Buffer.from("geen afbeelding")),
-    ).rejects.toThrow("geen leesbare afbeelding");
+
+    it("weigert een ongeldige URL", async () => {
+      await expect(downloadImage("geen url")).rejects.toThrow("Ongeldige URL");
+    });
+
+    it("weigert andere protocollen dan http en https", async () => {
+      await expect(downloadImage("file:///etc/passwd")).rejects.toThrow(
+        "file: wordt niet ondersteund",
+      );
+    });
+
+    // Een antwoord dat geen bruikbare afbeelding is, geeft een foutmelding.
+    it.each([
+      {
+        case: "een HTTP-fout",
+        response: () => imageResponse("image/png", 1, 404),
+        message: "HTTP 404",
+      },
+      {
+        case: "iets anders dan een afbeelding",
+        response: () => imageResponse("text/html"),
+        message: "Geen ondersteunde afbeelding (text/html)",
+      },
+      {
+        case: "een afbeelding groter dan 50 MB",
+        response: () => imageResponse("image/png", MAX_IMAGE_BYTES + 1),
+        message: "groter dan 50 MB",
+      },
+    ])("weigert $case", async ({ response, message }) => {
+      stubFetch(response);
+      await expect(downloadImage("https://img.test/a")).rejects.toThrow(
+        message,
+      );
+    });
+  });
+
+  describe("storeImportImage", () => {
+    it("kan zonder eigen map nog niets vinden of verwijderen", async () => {
+      setImportImageDirectory(undefined);
+      expect(importImageExists(MISSING_IMAGE_ID)).toBe(false);
+      await expect(
+        removeImportImages([MISSING_IMAGE_ID]),
+      ).resolves.toBeUndefined();
+    });
+
+    it("bewaart gelijktijdige eerste afbeeldingen samen in één eigen tijdelijke map", async () => {
+      setImportImageDirectory(undefined);
+      const refs = await Promise.all([
+        storeImportImage(await png()),
+        storeImportImage(await png()),
+      ]);
+      const ids = refs.map((ref) => findImportImageIds(ref)[0]!);
+      expect(ids.every((id) => importImageExists(id))).toBe(true);
+
+      // De map heeft een unieke naam (mkdtemp); zoek hem op aan de eerste afbeelding.
+      const folder = readdirSync(tmpdir())
+        .filter((name) => name.startsWith("import-images-"))
+        .map((name) => join(tmpdir(), name))
+        .find((path) => existsSync(join(path, `${ids[0]}.jpg`)))!;
+      expect(readdirSync(folder).sort()).toEqual(
+        ids.map((id) => `${id}.jpg`).sort(),
+      );
+      rmSync(folder, { recursive: true, force: true });
+    });
+
+    it("geeft een verwijzing import-image:<uuid> terug", async () => {
+      const ref = await storeImportImage(await png());
+      expect(ref).toMatch(/^import-image:[0-9a-f-]{36}$/);
+    });
+
+    it(`verkleint tot hoogstens ${MAX_IMAGE_DIMENSION} px en slaat op als JPEG`, async () => {
+      // 2000 × 500 wordt met dezelfde verhouding 1000 × 250.
+      await storeImportImage(await png(2000, 500));
+      const [file] = readdirSync(directory);
+      const metadata = await sharp(
+        readFileSync(join(directory, file!)),
+      ).metadata();
+      expect(metadata).toMatchObject({
+        format: "jpeg",
+        width: MAX_IMAGE_DIMENSION,
+        height: 250,
+      });
+    });
+
+    it("ruimt bij het opslaan verlopen bestanden op", async () => {
+      // Een bestand uit 1970 is ouder dan de bewaartermijn van zes uur.
+      const old = join(directory, "old.jpg");
+      writeFileSync(old, "x");
+      utimesSync(old, new Date(0), new Date(0));
+      await storeImportImage(await png());
+      expect(existsSync(old)).toBe(false);
+    });
+
+    it("laat bij het opslaan afbeeldingen staan die nog niet verlopen zijn", async () => {
+      const first = findImportImageIds(await storeImportImage(await png()))[0]!;
+      await storeImportImage(await png());
+      expect(importImageExists(first)).toBe(true);
+    });
+
+    it("weigert bytes die geen afbeelding zijn", async () => {
+      await expect(
+        storeImportImage(Buffer.from("geen afbeelding")),
+      ).rejects.toThrow("geen leesbare afbeelding");
+    });
   });
 });
 
-describe("import routes", () => {
+// ---------------------------------------------------------------------------
+// Tests: de importroutes
+// ---------------------------------------------------------------------------
+
+describe("importroutes", () => {
   let h: ReturnType<typeof routeHarness>;
   let importRoute: typeof import("../server/api/admin/import/index.post").default;
   let imageRoute: typeof import("../server/api/admin/import/image.post").default;
 
   let directory: string;
+  /** De bytes die readRawBody teruggeeft bij een upload van een afbeelding. */
   let rawBody: Buffer | undefined;
+  /** De meldingen "issues:imported" die tijdens de test zijn verstuurd. */
+  let importEvents: unknown[];
+  const recordImportEvent = (payload: unknown) => importEvents.push(payload);
 
   beforeEach(async () => {
     h = routeHarness();
@@ -541,6 +855,8 @@ describe("import routes", () => {
     directory = mkdtempSync(join(tmpdir(), "import-images-"));
     setImportImageDirectory(directory);
     rawBody = undefined;
+    importEvents = [];
+    getEmitter().on("issues:imported", recordImportEvent);
     vi.stubGlobal("readRawBody", async () => rawBody);
     importRoute = (await import("../server/api/admin/import/index.post"))
       .default;
@@ -548,11 +864,16 @@ describe("import routes", () => {
       .default;
   });
   afterEach(() => {
+    getEmitter().off("issues:imported", recordImportEvent);
     db.close();
     vi.unstubAllGlobals();
     rmSync(directory, { recursive: true, force: true });
   });
 
+  /**
+   * Een importverzoek voor `collection()`: "Oversteek" naar de bestaande
+   * categorie Parking, "Route" naar een nieuwe categorie "Fietsroutes".
+   */
   const request = (overrides: Record<string, unknown> = {}) => ({
     geojson: collection(),
     settings: settings({
@@ -562,366 +883,491 @@ describe("import routes", () => {
       fields: ["info"],
     }),
     mappings: {
-      Oversteek: { legend_id: 2 },
+      Oversteek: { legend_id: PARKING_LEGEND_ID },
       Route: { name: "Fietsroutes", color: "#0177a9" },
     },
     ...overrides,
   });
 
-  it("is only available to admins", async () => {
-    for (const route of [importRoute, imageRoute]) {
-      h.event.context.user = null;
-      await expect(route(h.event)).rejects.toMatchObject({ statusCode: 401 });
-      h.event.context.user = member;
-      await expect(route(h.event)).rejects.toMatchObject({ statusCode: 403 });
-    }
-  });
+  /** Instellingen die het veld "html" als HTML-beschrijving gebruiken. */
+  const htmlSettings = () =>
+    settings({ categoryField: "soort", htmlField: "html", fields: [] });
 
-  it("imports issues with existing and new categories and sends one notification", async () => {
-    const emitted = vi.fn();
-    getEmitter().on("issues:imported", emitted);
-    h.input.body = { ...request(), fileName: "kaart.geojson" };
-    const result = await importRoute(h.event);
-    expect(result).toEqual({
-      issues: 3,
-      legends: 1,
-      tag: expect.stringMatching(/^import-\d{8}-\d{4}$/),
-      issuesWithImage: 0,
-      images: 0,
-      removedImages: 0,
-      newTags: 0,
-    });
-    getEmitter().off("issues:imported", emitted);
+  async function importRequest(overrides: Record<string, unknown> = {}) {
+    h.input.body = request(overrides);
+    return importRoute(h.event);
+  }
 
-    // All issues of this import share one identifying tag.
-    expect(
+  function issueCount() {
+    return (
+      db.prepare("SELECT COUNT(*) AS n FROM issues").get() as { n: number }
+    ).n;
+  }
+
+  function legendCount() {
+    return (
+      db.prepare("SELECT COUNT(*) AS n FROM legend").get() as { n: number }
+    ).n;
+  }
+
+  function descriptionOf(issueId: number) {
+    return (
+      db
+        .prepare("SELECT description FROM issues WHERE id = ?")
+        .get(issueId) as { description: string }
+    ).description;
+  }
+
+  /** De tags van een onderwerp, alfabetisch. */
+  function tagsOf(issueId: number) {
+    return (
       db
         .prepare(
-          "SELECT it.issue_id, t.label, t.description FROM issue_tags it JOIN tags t ON t.id = it.tag_id WHERE t.tag = ? ORDER BY it.issue_id",
+          "SELECT t.tag FROM issue_tags it JOIN tags t ON t.id = it.tag_id WHERE it.issue_id = ? ORDER BY t.tag",
         )
-        .all(result.tag),
-    ).toEqual(
-      [1, 2, 3].map((issue_id) => ({
-        issue_id,
-        label: expect.stringMatching(/^Import kaart\.geojson \(/),
-        description: expect.stringContaining("door Test Admin"),
-      })),
+        .all(issueId) as { tag: string }[]
+    ).map(({ tag }) => tag);
+  }
+
+  describe("toegang", () => {
+    // Beide routes zijn alleen voor beheerders.
+    it.each([
+      { route: "import", user: null, who: "niet ingelogd", status: 401 },
+      { route: "import", user: member, who: "geen beheerder", status: 403 },
+      { route: "image", user: null, who: "niet ingelogd", status: 401 },
+      { route: "image", user: member, who: "geen beheerder", status: 403 },
+    ])(
+      "de route $route geeft $status als de gebruiker $who is",
+      async ({ route, user, status }) => {
+        h.event.context.user = user;
+        const handler = route === "import" ? importRoute : imageRoute;
+        await expect(handler(h.event)).rejects.toMatchObject({
+          statusCode: status,
+        });
+      },
+    );
+  });
+
+  describe("een geslaagde import", () => {
+    it("geeft een overzicht met aantallen en de importtag terug", async () => {
+      // 3 onderwerpen: de brug en de twee lijnen van de MultiLineString.
+      expect(await importRequest({ fileName: "kaart.geojson" })).toEqual({
+        issues: 3,
+        legends: 1,
+        tag: expect.stringMatching(/^import-\d{8}-\d{4}$/),
+        issuesWithImage: 0,
+        images: 0,
+        removedImages: 0,
+        newTags: 0,
+      });
+    });
+
+    it("geeft alle onderwerpen één importtag met bestandsnaam en importeur", async () => {
+      const { tag } = await importRequest({ fileName: "kaart.geojson" });
+      expect(
+        db
+          .prepare(
+            "SELECT it.issue_id, t.label, t.description FROM issue_tags it JOIN tags t ON t.id = it.tag_id WHERE t.tag = ? ORDER BY it.issue_id",
+          )
+          .all(tag),
+      ).toEqual(
+        [1, 2, 3].map((issue_id) => ({
+          issue_id,
+          label: expect.stringMatching(/^Import kaart\.geojson \(/),
+          description: expect.stringContaining(`door ${admin.name}`),
+        })),
+      );
+    });
+
+    it("noemt het bestand 'bestand' als de bestandsnaam ontbreekt", async () => {
+      await importRequest();
+      expect(
+        db.prepare("SELECT label FROM tags WHERE tag LIKE 'import-%'").get(),
+      ).toEqual({ label: expect.stringMatching(/^Import bestand \(/) });
+    });
+
+    it("slaat titels op met unieke slugs en de gekoppelde categorie", async () => {
+      await importRequest();
+      expect(
+        db
+          .prepare(
+            "SELECT i.title, i.slug, l.name AS legend FROM issues i JOIN legend l ON l.id = i.legend_id ORDER BY i.id",
+          )
+          .all(),
+      ).toEqual([
+        { title: "Brug", slug: "brug", legend: "Parking" },
+        { title: "Knelpunt", slug: "knelpunt", legend: "Fietsroutes" },
+        { title: "Knelpunt", slug: "knelpunt-2", legend: "Fietsroutes" },
+      ]);
+    });
+
+    it("slaat de beschrijving, de platte tekst en de beheerder als bewerker op", async () => {
+      await importRequest();
+      expect(
+        db
+          .prepare(
+            "SELECT description, plain_text, updated_by_user_id FROM issues WHERE id = 1",
+          )
+          .get(),
+      ).toMatchObject({
+        description: "<h3>info</h3><p>a &lt; b<br />regel 2</p>",
+        plain_text: expect.stringContaining("regel 2"),
+        updated_by_user_id: admin.id,
+      });
+    });
+
+    it("maakt een nieuwe categorie aan met de kleur in hoofdletters", async () => {
+      await importRequest();
+      expect(
+        db.prepare("SELECT color FROM legend WHERE name = 'Fietsroutes'").get(),
+      ).toEqual({ color: "#0177A9" });
+    });
+
+    it("stuurt één melding voor de hele import", async () => {
+      await importRequest();
+      expect(importEvents).toEqual([
+        { count: 3, createdBy: admin.name, createdByUserId: admin.id },
+      ]);
+    });
+
+    it("maakt één categorie als meerdere waarden dezelfde nieuwe naam krijgen", async () => {
+      // "Nieuw" en "nieuw " zijn dezelfde naam; de eerste kleur wint.
+      const result = await importRequest({
+        mappings: {
+          Oversteek: { name: "Nieuw", color: "#E31E1EFF" },
+          Route: { name: "nieuw ", color: "#FFD503" },
+        },
+      });
+      expect(result).toMatchObject({ issues: 3, legends: 1 });
+      expect(
+        db
+          .prepare("SELECT name, color FROM legend WHERE id > ?")
+          .all(SEEDED_LEGEND_COUNT),
+      ).toEqual([{ name: "Nieuw", color: "#E31E1E" }]);
+    });
+
+    it("verwijdert scripts uit het HTML-veld maar houdt data-afbeeldingen", async () => {
+      const geojson = collection();
+      geojson.features[0]!.properties!.html =
+        '<script>x()</script><img src="data:image/png;base64,AA">';
+      await importRequest({ geojson, settings: htmlSettings() });
+      expect(descriptionOf(1)).toBe('<img src="data:image/png;base64,AA" />');
+    });
+  });
+
+  describe("tags per waarde van het tagveld", () => {
+    const tagSettings = settings({
+      titleField: "naam",
+      categoryField: "soort",
+      tagField: "soort",
+      fields: ["info"],
+    });
+
+    /**
+     * Importeert met een bestaande tag "gevaarlijk". "Oversteek" krijgt die tag
+     * plus "Nieuwe Tag" en "nieuwe-tag", die allebei de tag nieuwe-tag worden.
+     */
+    async function importWithTags() {
+      db.exec(
+        "INSERT INTO tags (tag, label) VALUES ('gevaarlijk', 'Gevaarlijk')",
+      );
+      return importRequest({
+        settings: tagSettings,
+        tagMappings: {
+          Oversteek: ["Gevaarlijk", "Nieuwe Tag", "nieuwe-tag"],
+          Route: [],
+        },
+      });
+    }
+
+    it("geeft een onderwerp de gekozen tags naast de importtag", async () => {
+      const { tag } = await importWithTags();
+      expect(tagsOf(1)).toEqual(["gevaarlijk", tag, "nieuwe-tag"]);
+    });
+
+    it("geeft een waarde zonder gekozen tags alleen de importtag", async () => {
+      const { tag } = await importWithTags();
+      expect(tagsOf(2)).toEqual([tag]);
+    });
+
+    it("telt alleen tags die nog niet bestonden als nieuw", async () => {
+      expect(await importWithTags()).toMatchObject({ issues: 3, newTags: 1 });
+    });
+
+    it("herhaalt het tagveld niet in de beschrijving", async () => {
+      await importWithTags();
+      expect(descriptionOf(1)).toBe(
+        "<h3>info</h3><p>a &lt; b<br />regel 2</p>",
+      );
+    });
+  });
+
+  describe("ongeldige invoer", () => {
+    const withTagField = settings({
+      categoryField: "soort",
+      tagField: "soort",
+    });
+
+    // Elke ongeldige invoer geeft status 400 met een eigen melding.
+    it.each([
+      {
+        case: "geen FeatureCollection",
+        overrides: { geojson: { type: "Feature" } },
+        message: "geen GeoJSON FeatureCollection",
+      },
+      {
+        case: "een lege standaardtitel",
+        overrides: { settings: settings({ title: " " }) },
+        message: "Standaardtitel is verplicht",
+      },
+      {
+        case: "een standaardbeschrijving die geen tekst is",
+        overrides: { settings: settings({ description: 3 as never }) },
+        message: "Standaardbeschrijving moet tekst zijn",
+      },
+      {
+        case: "een onbekend titelveld",
+        overrides: { settings: settings({ titleField: "onbekend" }) },
+        message: 'Gegevensveld "onbekend" bestaat niet',
+      },
+      {
+        case: "een onbekend beschrijvingsveld",
+        overrides: { settings: settings({ fields: ["onbekend"] }) },
+        message: "Kies alleen gegevensvelden",
+      },
+      {
+        case: "categoriekoppelingen als lijst",
+        overrides: { mappings: [] },
+        message: "Koppel minstens één waarde",
+      },
+      {
+        case: "geen categoriekoppelingen",
+        overrides: { mappings: {} },
+        message: "Koppel minstens één waarde",
+      },
+      {
+        case: "een koppeling voor een waarde die niet voorkomt",
+        overrides: { mappings: { Fiets: { legend_id: ROUTES_LEGEND_ID } } },
+        message: 'Waarde "Fiets" komt niet voor',
+      },
+      {
+        case: "een onbekende categorie",
+        overrides: { mappings: { Route: { legend_id: 99 } } },
+        message: 'Categorie voor "Route" bestaat niet',
+      },
+      {
+        case: "een nieuwe categorie met een kleur buiten het palet",
+        overrides: { mappings: { Route: { name: "X", color: "#123456" } } },
+        message: "heeft een naam en een toegestane kleur nodig",
+      },
+      {
+        case: "een nieuwe categorie met een bestaande naam",
+        overrides: {
+          mappings: { Route: { name: "routes", color: "#FFD503" } },
+        },
+        message: 'Categorie "routes" bestaat al',
+      },
+      {
+        case: "een koppeling zonder categorie",
+        overrides: { mappings: { Route: {} } },
+        message: 'Ongeldige categorie voor "Route"',
+      },
+      {
+        case: "een onbekend tagveld",
+        overrides: { settings: settings({ tagField: "onbekend" }) },
+        message: 'Gegevensveld "onbekend" bestaat niet',
+      },
+      {
+        case: "tagkoppelingen als lijst",
+        overrides: { settings: withTagField, tagMappings: ["x"] },
+        message: "Ongeldige tagkoppeling",
+      },
+      {
+        case: "tags voor een waarde die niet in het tagveld voorkomt",
+        overrides: { settings: withTagField, tagMappings: { Fiets: ["x"] } },
+        message: 'Waarde "Fiets" komt niet voor in het tagveld',
+      },
+      {
+        case: "tags die geen lijst zijn",
+        overrides: { settings: withTagField, tagMappings: { Route: "x" } },
+        message: 'Ongeldige tags voor "Route"',
+      },
+      {
+        case: "een tag zonder letters of cijfers",
+        overrides: { settings: withTagField, tagMappings: { Route: ["---"] } },
+        message: 'Ongeldige tag "---"',
+      },
+      {
+        // Een onderwerp heeft hoogstens 10 tags, waarvan één de importtag is.
+        case: "meer dan 9 tags voor één waarde",
+        overrides: {
+          settings: withTagField,
+          tagMappings: {
+            Route: Array.from({ length: 10 }, (_, i) => `tag-${i}`),
+          },
+        },
+        message: '"Route" heeft meer dan 9 tags',
+      },
+    ])(
+      "weigert $case zonder iets op te slaan",
+      async ({ overrides, message }) => {
+        await expect(importRequest(overrides)).rejects.toMatchObject({
+          statusCode: 400,
+          message: expect.stringContaining(message),
+        });
+        expect(issueCount()).toBe(0);
+        expect(legendCount()).toBe(SEEDED_LEGEND_COUNT);
+      },
     );
 
-    const rows = db
-      .prepare(
-        "SELECT i.title, i.slug, i.description, i.plain_text, l.name AS legend, i.updated_by_user_id FROM issues i JOIN legend l ON l.id = i.legend_id ORDER BY i.id",
-      )
-      .all();
-    expect(rows.map((row) => [row.title, row.slug, row.legend])).toEqual([
-      ["Brug", "brug", "Parking"],
-      ["Knelpunt", "knelpunt", "Fietsroutes"],
-      ["Knelpunt", "knelpunt-2", "Fietsroutes"],
-    ]);
-    expect(rows[0]).toMatchObject({
-      description: "<h3>info</h3><p>a &lt; b<br />regel 2</p>",
-      plain_text: expect.stringContaining("regel 2"),
-      updated_by_user_id: 1,
-    });
-    expect(
-      db.prepare("SELECT color FROM legend WHERE name = 'Fietsroutes'").get(),
-    ).toEqual({
-      color: "#0177A9",
-    });
-    expect(emitted).toHaveBeenCalledTimes(1);
-    expect(emitted).toHaveBeenCalledWith({
-      count: 3,
-      createdBy: "Test Admin",
-      createdByUserId: 1,
-    });
-  });
-
-  it("creates a new category once when several values share its name and sanitizes HTML", async () => {
-    const geojson = collection();
-    geojson.features[0]!.properties!.html =
-      '<script>x()</script><img src="data:image/png;base64,AA">';
-    h.input.body = request({
-      geojson,
-      settings: settings({
-        categoryField: "soort",
-        htmlField: "html",
-        fields: [],
-      }),
-      mappings: {
-        Oversteek: { name: "Nieuw", color: "#E31E1EFF" },
-        Route: { name: "nieuw ", color: "#FFD503" },
-      },
-    });
-    await expect(importRoute(h.event)).resolves.toMatchObject({
-      issues: 3,
-      legends: 1,
-    });
-    expect(
-      db.prepare("SELECT label FROM tags WHERE tag LIKE 'import-%'").get(),
-    ).toEqual({ label: expect.stringMatching(/^Import bestand \(/) });
-    expect(
-      db.prepare("SELECT name, color FROM legend WHERE id > 2").all(),
-    ).toEqual([{ name: "Nieuw", color: "#E31E1E" }]);
-    const { description } = db
-      .prepare("SELECT description FROM issues WHERE id = 1")
-      .get() as {
-      description: string;
-    };
-    expect(description).not.toContain("script");
-    expect(description).toContain('<img src="data:image/png;base64,AA" />');
-  });
-
-  it.each([
-    [{ geojson: { type: "Feature" } }, "geen GeoJSON FeatureCollection"],
-    [{ settings: settings({ title: " " }) }, "Standaardtitel is verplicht"],
-    [
-      { settings: settings({ description: 3 as never }) },
-      "Standaardbeschrijving moet tekst zijn",
-    ],
-    [
-      { settings: settings({ titleField: "onbekend" }) },
-      'Gegevensveld "onbekend" bestaat niet',
-    ],
-    [
-      { settings: settings({ fields: ["onbekend"] }) },
-      "Kies alleen gegevensvelden",
-    ],
-    [{ mappings: [] }, "Koppel minstens één waarde"],
-    [{ mappings: {} }, "Koppel minstens één waarde"],
-    [
-      { mappings: { Fiets: { legend_id: 1 } } },
-      'Waarde "Fiets" komt niet voor',
-    ],
-    [
-      { mappings: { Route: { legend_id: 99 } } },
-      'Categorie voor "Route" bestaat niet',
-    ],
-    [
-      { mappings: { Route: { name: "X", color: "#123456" } } },
-      "heeft een naam en een toegestane kleur nodig",
-    ],
-    [
-      { mappings: { Route: { name: "routes", color: "#FFD503" } } },
-      'Categorie "routes" bestaat al',
-    ],
-    [{ mappings: { Route: {} } }, 'Ongeldige categorie voor "Route"'],
-    [
-      { settings: settings({ tagField: "onbekend" }) },
-      'Gegevensveld "onbekend" bestaat niet',
-    ],
-    [
-      {
-        settings: settings({ categoryField: "soort", tagField: "soort" }),
-        tagMappings: ["x"],
-      },
-      "Ongeldige tagkoppeling",
-    ],
-    [
-      {
-        settings: settings({ categoryField: "soort", tagField: "soort" }),
-        tagMappings: { Fiets: ["x"] },
-      },
-      'Waarde "Fiets" komt niet voor in het tagveld',
-    ],
-    [
-      {
-        settings: settings({ categoryField: "soort", tagField: "soort" }),
-        tagMappings: { Route: "x" },
-      },
-      'Ongeldige tags voor "Route"',
-    ],
-    [
-      {
-        settings: settings({ categoryField: "soort", tagField: "soort" }),
-        tagMappings: { Route: ["---"] },
-      },
-      'Ongeldige tag "---"',
-    ],
-    [
-      {
-        settings: settings({ categoryField: "soort", tagField: "soort" }),
-        tagMappings: {
-          Route: Array.from({ length: 10 }, (_, i) => `tag-${i}`),
-        },
-      },
-      '"Route" heeft meer dan 9 tags',
-    ],
-  ])(
-    "rejects invalid input without writing (%#)",
-    async (overrides, message) => {
-      h.input.body = request(overrides);
-      await expect(importRoute(h.event)).rejects.toMatchObject({
-        statusCode: 400,
-        message: expect.stringContaining(message),
+    it("noemt het object met coördinaten die geen WGS84 zijn", async () => {
+      const invalid = collection();
+      invalid.features[0]!.geometry = { type: "Point", coordinates: [999, 0] };
+      await expect(importRequest({ geojson: invalid })).rejects.toMatchObject({
+        message: expect.stringContaining(
+          "Object 1: coördinaten zijn geen WGS84",
+        ),
       });
-      expect(db.prepare("SELECT COUNT(*) AS n FROM issues").get()).toEqual({
-        n: 0,
-      });
-      expect(db.prepare("SELECT COUNT(*) AS n FROM legend").get()).toEqual({
-        n: 2,
-      });
-    },
-  );
-
-  it("rejects geometry errors, empty selections and images that were not downloaded", async () => {
-    const invalid = collection();
-    invalid.features[0]!.geometry = { type: "Point", coordinates: [999, 0] };
-    h.input.body = request({ geojson: invalid });
-    await expect(importRoute(h.event)).rejects.toMatchObject({
-      message: expect.stringContaining("Object 1: coördinaten zijn geen WGS84"),
     });
 
-    const empty = collection();
-    empty.features = [
-      {
+    it("weigert een bestand zonder objecten om te importeren", async () => {
+      // Een lege GeometryCollection levert geen enkel onderwerp op.
+      const empty = featureCollection({
         type: "Feature",
         properties: {},
         geometry: { type: "GeometryCollection", geometries: [] },
-      },
-    ];
-    h.input.body = request({
-      geojson: empty,
-      settings: settings(),
-      mappings: { "": { legend_id: 1 } },
-    });
-    await expect(importRoute(h.event)).rejects.toMatchObject({
-      message: "Er zijn geen objecten om te importeren",
+      });
+      await expect(
+        importRequest({
+          geojson: empty,
+          settings: settings(),
+          mappings: { "": { legend_id: ROUTES_LEGEND_ID } },
+        }),
+      ).rejects.toMatchObject({
+        message: "Er zijn geen objecten om te importeren",
+      });
     });
 
-    const remote = collection();
-    remote.features[0]!.properties!.html = '<img src="https://img.test/a.png">';
-    h.input.body = request({
-      geojson: remote,
-      settings: settings({
-        categoryField: "soort",
-        htmlField: "html",
-        fields: [],
-      }),
-    });
-    await expect(importRoute(h.event)).rejects.toMatchObject({
-      message: expect.stringContaining("afbeeldingen die niet zijn gedownload"),
+    it("weigert afbeeldingen op internet die niet eerst zijn gedownload", async () => {
+      const remote = collection();
+      remote.features[0]!.properties!.html =
+        '<img src="https://img.test/a.png">';
+      await expect(
+        importRequest({ geojson: remote, settings: htmlSettings() }),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          "afbeeldingen die niet zijn gedownload",
+        ),
+      });
     });
   });
 
-  it("processes a remote or uploaded image into a reference and reports failures", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => imageResponse("image/png", await png())),
-    );
-    h.input.body = { url: " https://img.test/a.png " };
-    await expect(imageRoute(h.event)).resolves.toEqual({
-      ref: expect.stringMatching(/^import-image:/),
-    });
-    h.input.body = { url: "ftp://img.test/a.png" };
-    await expect(imageRoute(h.event)).rejects.toMatchObject({
-      statusCode: 422,
-    });
-    h.input.body = {};
-    await expect(imageRoute(h.event)).rejects.toMatchObject({
-      statusCode: 400,
+  describe("opgeslagen afbeeldingen in de import", () => {
+    /** Importeert met een opgeslagen afbeelding in de eerste twee objecten. */
+    async function importWithStoredImage() {
+      const ref = await storeImportImage(await png());
+      const geojson = collection();
+      geojson.features[0]!.properties!.html = `<img src="${ref}">`;
+      geojson.features[1]!.properties!.html = `<img src="${ref}">`;
+      return importRequest({ geojson, settings: htmlSettings() });
+    }
+
+    it("telt de afbeeldingen per onderwerp, ook bij een gedeelde multi-geometrie", async () => {
+      // Object 2 is een MultiLineString: twee onderwerpen met dezelfde afbeelding.
+      expect(await importWithStoredImage()).toMatchObject({
+        issuesWithImage: 3,
+        images: 3,
+        removedImages: 0,
+      });
     });
 
-    // Images from a KMZ archive are uploaded as raw bytes.
-    h.input.headers["content-type"] = "image/png";
-    rawBody = await png();
-    await expect(imageRoute(h.event)).resolves.toEqual({
-      ref: expect.stringMatching(/^import-image:/),
+    it("zet de afbeelding als JPEG-data-URL in elke beschrijving", async () => {
+      await importWithStoredImage();
+      for (const issueId of [1, 2, 3]) {
+        expect(descriptionOf(issueId)).toMatch(
+          /^<img src="data:image\/jpeg;base64,[^"]+" \/>$/,
+        );
+      }
     });
-    for (const [body, message] of [
-      [Buffer.from("tekst"), "geen leesbare afbeelding"],
-      [Buffer.alloc(0), "Lege afbeelding"],
-      [Buffer.alloc(MAX_IMAGE_BYTES + 1), "groter dan 50 MB"],
-    ] as const) {
-      rawBody = body;
+
+    it("verwijdert de opgeslagen afbeeldingen na de import", async () => {
+      await importWithStoredImage();
+      expect(readdirSync(directory)).toEqual([]);
+    });
+
+    it("weigert een verwijzing naar een verlopen afbeelding zonder iets op te slaan", async () => {
+      const geojson = collection();
+      geojson.features[0]!.properties!.html = `<img src="import-image:${MISSING_IMAGE_ID}">`;
+      await expect(
+        importRequest({ geojson, settings: htmlSettings() }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining("verlopen"),
+      });
+      expect(issueCount()).toBe(0);
+    });
+  });
+
+  describe("afbeeldingsroute", () => {
+    it("downloadt een afbeelding van een URL en geeft een verwijzing terug", async () => {
+      const bytes = await png();
+      stubFetch(() => imageResponse("image/png", bytes));
+      h.input.body = { url: " https://img.test/a.png " };
+      await expect(imageRoute(h.event)).resolves.toEqual({
+        ref: expect.stringMatching(/^import-image:/),
+      });
+    });
+
+    it("geeft 422 bij een URL die niet gedownload kan worden", async () => {
+      h.input.body = { url: "ftp://img.test/a.png" };
       await expect(imageRoute(h.event)).rejects.toMatchObject({
         statusCode: 422,
-        message: expect.stringContaining(message),
       });
-    }
-  });
+    });
 
-  it("adds the chosen tags per tag-field value next to the import tag", async () => {
-    db.exec(
-      "INSERT INTO tags (tag, label) VALUES ('gevaarlijk', 'Gevaarlijk')",
-    );
-    h.input.body = request({
-      settings: settings({
-        titleField: "naam",
-        categoryField: "soort",
-        tagField: "soort",
-        fields: ["info"],
-      }),
-      tagMappings: {
-        Oversteek: ["Gevaarlijk", "Nieuwe Tag", "nieuwe-tag"],
-        Route: [],
-      },
+    it("geeft 400 zonder URL", async () => {
+      h.input.body = {};
+      await expect(imageRoute(h.event)).rejects.toMatchObject({
+        statusCode: 400,
+      });
     });
-    const result = await importRoute(h.event);
-    expect(result).toMatchObject({ issues: 3, newTags: 1 });
-    const tagsOf = (id: number) =>
-      (
-        db
-          .prepare(
-            "SELECT t.tag FROM issue_tags it JOIN tags t ON t.id = it.tag_id WHERE it.issue_id = ? ORDER BY t.tag",
-          )
-          .all(id) as { tag: string }[]
-      ).map(({ tag }) => tag);
-    expect(tagsOf(1)).toEqual(["gevaarlijk", result.tag, "nieuwe-tag"]);
-    expect(tagsOf(2)).toEqual([result.tag]);
-    // The tag field is not repeated in the description.
-    expect(
-      db.prepare("SELECT description FROM issues WHERE id = 1").get(),
-    ).toEqual({ description: "<h3>info</h3><p>a &lt; b<br />regel 2</p>" });
-  });
 
-  it("embeds stored images while saving and removes them afterwards", async () => {
-    const ref = await storeImportImage(await png());
-    const geojson = collection();
-    geojson.features[0]!.properties!.html = `<img src="${ref}">`;
-    geojson.features[1]!.properties!.html = `<img src="${ref}">`;
-    h.input.body = request({
-      geojson,
-      settings: settings({
-        categoryField: "soort",
-        htmlField: "html",
-        fields: [],
-      }),
-    });
-    // Feature 2 is a MultiLineString: two issues that share its image.
-    await expect(importRoute(h.event)).resolves.toMatchObject({
-      issuesWithImage: 3,
-      images: 3,
-      removedImages: 0,
-    });
-    const rows = db.prepare("SELECT description FROM issues").all() as {
-      description: string;
-    }[];
-    expect(rows).toHaveLength(3);
-    for (const { description } of rows) {
-      expect(description).toMatch(
-        /^<img src="data:image\/jpeg;base64,[^"]+" \/>$/,
-      );
-    }
-    expect(readdirSync(directory)).toEqual([]);
+    describe("upload van een afbeelding uit een KMZ-archief", () => {
+      beforeEach(() => {
+        // Afbeeldingen uit een KMZ-archief komen als losse bytes binnen.
+        h.input.headers["content-type"] = "image/png";
+      });
 
-    // A reference whose file is gone (expired) is rejected before writing.
-    geojson.features[0]!.properties!.html =
-      '<img src="import-image:00000000-0000-0000-0000-000000000000">';
-    h.input.body = request({
-      geojson,
-      settings: settings({
-        categoryField: "soort",
-        htmlField: "html",
-        fields: [],
-      }),
-      mappings: { Oversteek: { legend_id: 1 }, Route: { legend_id: 1 } },
-    });
-    await expect(importRoute(h.event)).rejects.toMatchObject({
-      statusCode: 400,
-      message: expect.stringContaining("verlopen"),
-    });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM issues").get()).toEqual({
-      n: 3,
+      it("slaat de bytes op en geeft een verwijzing terug", async () => {
+        rawBody = await png();
+        await expect(imageRoute(h.event)).resolves.toEqual({
+          ref: expect.stringMatching(/^import-image:/),
+        });
+      });
+
+      it.each([
+        {
+          case: "tekst",
+          body: Buffer.from("tekst"),
+          message: "geen leesbare afbeelding",
+        },
+        {
+          case: "een lege upload",
+          body: Buffer.alloc(0),
+          message: "Lege afbeelding",
+        },
+        {
+          case: "meer dan 50 MB",
+          body: Buffer.alloc(MAX_IMAGE_BYTES + 1),
+          message: "groter dan 50 MB",
+        },
+      ])("geeft 422 bij $case", async ({ body, message }) => {
+        rawBody = body;
+        await expect(imageRoute(h.event)).rejects.toMatchObject({
+          statusCode: 422,
+          message: expect.stringContaining(message),
+        });
+      });
     });
   });
 });

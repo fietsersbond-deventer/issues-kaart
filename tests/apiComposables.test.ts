@@ -1,319 +1,597 @@
 // @vitest-environment jsdom
+//
+// Tests voor de composables die met de API praten: onderwerpen, teksten, tags,
+// gebruikers, categorieën, reacties en de import. Getest wordt welke verzoeken
+// ze sturen en wanneer ze hun gegevens opnieuw laden.
+//
+// Echt zijn Vue, Pinia en de composables zelf. Nep zijn de Nuxt-functies:
+// - $fetch: onthoudt elk verzoek en antwoordt standaard { success: true, id: 1 };
+// - useFetch: geeft vaste `data` en een `refresh` die alleen onthoudt dat hij
+//   werd aangeroepen;
+// - useAuth: token "Bearer access-token", per test op null te zetten;
+// - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
+//   test berichten van andere clients en een herverbinding kan nabootsen.
+//
+// useTagsApi en useCategories zijn Pinia-stores die bij het laden van hun module
+// al `defineStore` aanroepen; die worden pas na vueGlobals geïmporteerd.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { effectScope, ref, type EffectScope } from "vue";
 import { vueGlobals } from "./helpers/vue";
-const token = ref<string | null>("Bearer access-token");
+import { useIssuesMethods } from "../app/composables/useIssuesMethods";
+import { useAdminTexts, useTexts } from "../app/composables/useTexts";
+import { useUsersApi } from "../app/composables/useUsersApi";
+import { useCommentsApi } from "../app/composables/useCommentsApi";
+import { useImportApi } from "../app/composables/useImportApi";
+import { useImportImages } from "../app/composables/useImportImages";
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const TOKEN = "Bearer access-token";
+/** De header die elke composable met de token van TOKEN moet meesturen. */
+const AUTH = { Authorization: TOKEN };
+
+type TagsApi = ReturnType<
+  (typeof import("../app/composables/useTagsApi"))["useTagsApi"]
+>;
+type CategoriesApi = ReturnType<
+  (typeof import("../app/composables/useCategories"))["useCategories"]
+>;
+
+// ---------------------------------------------------------------------------
+// Nep-Nuxt
+// ---------------------------------------------------------------------------
+
+const token = ref<string | null>(TOKEN);
 const data = ref<unknown[]>([]);
 const refresh = vi.fn().mockResolvedValue(undefined);
 const fetch = vi.fn();
-let scope: import("vue").EffectScope;
 let receive: (message: { type: string; payload: unknown }) => void;
 let reconnect: () => void;
-beforeEach(async () => {
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+
+let scope: EffectScope;
+/** Na elke test op te heffen Pinia-stores. */
+const stores: Array<{ $dispose(): void }> = [];
+
+beforeEach(() => {
+  vueGlobals();
+  scope = effectScope();
   vi.stubGlobal("useRealtime", () => ({
-    subscribe: (fn: typeof receive) => {
-      receive = fn;
+    subscribe: (listener: typeof receive) => {
+      receive = listener;
       return vi.fn();
     },
-    onReconnect: (fn: () => void) => {
-      reconnect = fn;
+    onReconnect: (handler: () => void) => {
+      reconnect = handler;
       return vi.fn();
     },
   }));
-  vueGlobals();
-  scope = (await import("vue")).effectScope();
   vi.stubGlobal("useAuth", () => ({ token }));
   vi.stubGlobal("useFetch", () => ({ data, refresh }));
   vi.stubGlobal("$fetch", fetch);
   fetch.mockReset().mockResolvedValue({ success: true, id: 1 });
   refresh.mockClear();
-  token.value = "Bearer access-token";
+  token.value = TOKEN;
   data.value = [];
 });
 afterEach(() => {
+  stores.splice(0).forEach((store) => store.$dispose());
   scope.stop();
   vi.unstubAllGlobals();
 });
-const auth = { Authorization: "Bearer access-token" };
-describe("API composable contracts", () => {
-  it("issues CRUD requests with normalized authorization and propagates failures", async () => {
-    const { useIssuesMethods } =
-      await import("../app/composables/useIssuesMethods");
-    const methods = useIssuesMethods();
-    await methods.get(1);
-    expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", {
-      method: "GET",
-      headers: auth,
-    });
-    const draft = { title: "New", description: "text", tags: [] };
-    await methods.create(draft);
+
+/** Url en opties van het laatste verzoek. */
+function lastRequest() {
+  const [url, options] = fetch.mock.lastCall!;
+  return { url, ...options };
+}
+
+/** Een bericht van de server dat een andere client iets heeft gewijzigd. */
+function changedByOtherClient(type: "tags-changed" | "categories-changed") {
+  receive({ type, payload: {} });
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("onderwerpen-API", () => {
+  const draft = { title: "New", description: "text", tags: [] };
+
+  // De token wordt één keer met "Bearer " meegestuurd, ook als hij dat al bevat.
+  it.each([{ stored: "Bearer access-token" }, { stored: "access-token" }])(
+    "stuurt de token '$stored' als Bearer-header",
+    async ({ stored }) => {
+      token.value = stored;
+      await useIssuesMethods().get(1);
+      expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", {
+        method: "GET",
+        headers: AUTH,
+      });
+    },
+  );
+
+  it("stuurt zonder inlogtoken geen headers", async () => {
+    token.value = null;
+    await useIssuesMethods().get(2);
+    expect(lastRequest().headers).toBeUndefined();
+  });
+
+  it("maakt een onderwerp aan", async () => {
+    await useIssuesMethods().create(draft);
     expect(fetch).toHaveBeenLastCalledWith("/api/issues", {
       method: "POST",
       body: draft,
-      headers: auth,
+      headers: AUTH,
     });
-    await methods.update(1, { id: 1, ...draft } as Parameters<
-      typeof methods.update
-    >[1]);
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/issues/1",
-      expect.objectContaining({ method: "PATCH" }),
-    );
+  });
+
+  it("wijzigt een onderwerp", async () => {
+    const methods = useIssuesMethods();
+    const issue = { id: 1, ...draft } as Parameters<typeof methods.update>[1];
+    await methods.update(1, issue);
+    expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", {
+      method: "PATCH",
+      body: issue,
+      headers: AUTH,
+    });
+  });
+
+  it("vraagt de server om een unieke slug", async () => {
     fetch.mockResolvedValueOnce({ slug: "de-brink-op-slot-2" });
-    await expect(methods.getUniqueSlug("de brink op slot", 1)).resolves.toEqual(
-      {
-        slug: "de-brink-op-slot-2",
-      },
+
+    const result = await useIssuesMethods().getUniqueSlug(
+      "de brink op slot",
+      1,
     );
+
+    expect(result).toEqual({ slug: "de-brink-op-slot-2" });
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/slug", {
       method: "POST",
       body: { slug: "de brink op slot", issueId: 1 },
-      headers: auth,
+      headers: AUTH,
     });
-    expect(await methods.remove(1)).toEqual({ id: 1 });
-    expect(methods.getImageUrl(4)).toBe("/api/issues/4/image");
-    token.value = null;
-    await methods.get(2);
-    expect(fetch).toHaveBeenLastCalledWith("/api/issues/2", {
-      method: "GET",
-      headers: undefined,
-    });
-    fetch.mockRejectedValueOnce(new Error("offline"));
-    await expect(methods.create(draft)).rejects.toThrow("offline");
   });
-  it("loads text, normalizes bearer headers and refreshes only after a successful save", async () => {
-    const { useTexts, useAdminTexts } =
-      await import("../app/composables/useTexts");
+
+  it("verwijdert een onderwerp en geeft alleen het id terug", async () => {
+    expect(await useIssuesMethods().remove(1)).toEqual({ id: 1 });
+    expect(lastRequest()).toMatchObject({
+      url: "/api/issues/1",
+      method: "DELETE",
+    });
+  });
+
+  it("geeft de URL van de afbeelding van een onderwerp", () => {
+    expect(useIssuesMethods().getImageUrl(4)).toBe("/api/issues/4/image");
+  });
+
+  it("geeft een mislukt verzoek door als fout", async () => {
+    fetch.mockRejectedValueOnce(new Error("offline"));
+    await expect(useIssuesMethods().create(draft)).rejects.toThrow("offline");
+  });
+});
+
+describe("teksten", () => {
+  beforeEach(() => {
     data.value = [{ key: "intro", text: "Hello", text_type: "plain" }];
-    const texts = useTexts();
-    expect(texts.getText("intro")).toMatchObject({ text: "Hello" });
-    expect(texts.getText("missing")).toBeUndefined();
-    await texts.updateText("intro", "Updated");
+  });
+
+  it("zoekt een tekst op sleutel", () => {
+    expect(useTexts().getText("intro")).toMatchObject({ text: "Hello" });
+  });
+
+  it("geeft niets voor een onbekende sleutel", () => {
+    expect(useTexts().getText("missing")).toBeUndefined();
+  });
+
+  it("slaat een tekst op en laadt daarna de teksten opnieuw", async () => {
+    await useTexts().updateText("intro", "Updated");
     expect(fetch).toHaveBeenLastCalledWith("/api/texts/intro", {
       method: "PATCH",
       body: { text: "Updated" },
-      headers: auth,
+      headers: AUTH,
     });
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("stuurt zonder inlogtoken geen headers", async () => {
     token.value = null;
-    await texts.updateText("intro", "Public");
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/texts/intro",
-      expect.objectContaining({ headers: undefined }),
-    );
-    expect(useAdminTexts()).toMatchObject({ data, refresh });
+    await useTexts().updateText("intro", "Public");
+    expect(lastRequest().headers).toBeUndefined();
+  });
+
+  it("laadt de teksten niet opnieuw als opslaan mislukt", async () => {
     fetch.mockRejectedValueOnce(new Error("save failed"));
-    refresh.mockClear();
-    await expect(texts.updateText("intro", "Lost")).rejects.toThrow(
+    await expect(useTexts().updateText("intro", "Lost")).rejects.toThrow(
       "save failed",
     );
     expect(refresh).not.toHaveBeenCalled();
   });
-  it("looks up tag labels and uses tag ID on writes", async () => {
-    const { useTagsApi } = await import("../app/composables/useTagsApi");
+
+  it("useAdminTexts geeft de geladen beheerteksten terug", () => {
+    expect(useAdminTexts()).toMatchObject({ data, refresh });
+  });
+});
+
+describe("tags-API", () => {
+  async function tagsApi() {
     data.value = [
       { id: 1, tag: "bike", label: "Bicycle", description: null, icon: null },
     ];
+    const { useTagsApi } = await import("../app/composables/useTagsApi");
     const tags = scope.run(() => useTagsApi())!;
-    expect(tags.list).toEqual(["bike"]);
-    expect(tags.getTag("bike").label).toBe("Bicycle");
-    expect(tags.getTag("unknown")).toMatchObject({
+    stores.push(tags);
+    return tags;
+  }
+
+  it("geeft de namen van alle tags", async () => {
+    expect((await tagsApi()).list).toEqual(["bike"]);
+  });
+
+  it("geeft het label van een bekende tag", async () => {
+    expect((await tagsApi()).getTag("bike").label).toBe("Bicycle");
+  });
+
+  it("geeft voor een onbekende tag een tag met de naam als label", async () => {
+    expect((await tagsApi()).getTag("unknown")).toMatchObject({
       tag: "unknown",
       label: "unknown",
       description: null,
       icon: null,
     });
-    await tags.create({ tag: "new" });
-    await tags.update(1, { label: "changed" });
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/tags/1",
-      expect.objectContaining({ method: "PATCH", body: { label: "changed" } }),
-    );
-    await tags.remove(1);
-    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("wijzigt een tag via zijn id", async () => {
+    await (await tagsApi()).update(1, { label: "changed" });
+    expect(lastRequest()).toMatchObject({
+      url: "/api/tags/1",
+      method: "PATCH",
+      body: { label: "changed" },
+    });
+  });
+
+  // Na elke geslaagde wijziging worden de tags opnieuw geladen.
+  it.each([
+    { action: "aanmaken", run: (tags: TagsApi) => tags.create({ tag: "new" }) },
+    { action: "wijzigen", run: (tags: TagsApi) => tags.update(1, {}) },
+    { action: "verwijderen", run: (tags: TagsApi) => tags.remove(1) },
+  ])("laadt de tags opnieuw na $action", async ({ run }) => {
+    await run(await tagsApi());
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("laadt de tags niet opnieuw als verwijderen mislukt", async () => {
+    const tags = await tagsApi();
     fetch.mockResolvedValueOnce({ success: false });
-    refresh.mockClear();
     await tags.remove(999);
     expect(refresh).not.toHaveBeenCalled();
-    // Changes by other clients and after a reconnect.
-    receive({ type: "categories-changed", payload: {} });
-    expect(refresh).not.toHaveBeenCalled();
-    receive({ type: "tags-changed", payload: {} });
-    reconnect();
-    expect(refresh).toHaveBeenCalledTimes(2);
-    tags.$dispose();
   });
-  it("refreshes user data after successful writes and retains data on failed updates", async () => {
-    const { useUsersApi } = await import("../app/composables/useUsersApi");
-    const users = useUsersApi();
-    await users.create({ username: "new", password: "pw" });
-    await users.update(1, { username: "changed", role: "user" });
-    await users.remove(1);
-    expect(refresh).toHaveBeenCalledTimes(3);
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/admin/users/1",
-      expect.objectContaining({
-        method: "DELETE",
-        headers: expect.objectContaining(auth),
-      }),
-    );
-    refresh.mockClear();
+
+  it("laadt de tags opnieuw als een andere client tags wijzigt", async () => {
+    await tagsApi();
+    changedByOtherClient("tags-changed");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("laadt de tags niet opnieuw als een andere client categorieën wijzigt", async () => {
+    await tagsApi();
+    changedByOtherClient("categories-changed");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("laadt de tags opnieuw na herverbinden", async () => {
+    await tagsApi();
+    reconnect();
+    expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("gebruikers-API", () => {
+  // Na elke geslaagde wijziging worden de gebruikers opnieuw geladen.
+  it.each([
+    {
+      action: "aanmaken",
+      run: () => useUsersApi().create({ username: "new", password: "pw" }),
+    },
+    {
+      action: "wijzigen",
+      run: () => useUsersApi().update(1, { username: "changed", role: "user" }),
+    },
+    { action: "verwijderen", run: () => useUsersApi().remove(1) },
+  ])("laadt de gebruikers opnieuw na $action", async ({ run }) => {
+    await run();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("verwijdert een gebruiker met de inlogtoken", async () => {
+    await useUsersApi().remove(1);
+    expect(lastRequest()).toMatchObject({
+      url: "/api/admin/users/1",
+      method: "DELETE",
+      headers: AUTH,
+    });
+  });
+
+  it("laadt de gebruikers niet opnieuw als wijzigen mislukt", async () => {
     fetch.mockRejectedValueOnce(new Error("denied"));
     await expect(
-      users.update(1, { username: "bad", role: "admin" }),
+      useUsersApi().update(1, { username: "bad", role: "admin" }),
     ).rejects.toThrow("denied");
     expect(refresh).not.toHaveBeenCalled();
   });
-  it("loads category usage and refreshes after creation, updates and successful deletion", async () => {
+});
+
+describe("categorieën", () => {
+  async function categoriesApi() {
     const { useCategories } = await import("../app/composables/useCategories");
     const categories = scope.run(() => useCategories())!;
-    await categories.getUsage();
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/admin/legends/usage",
-      expect.objectContaining({ headers: expect.objectContaining(auth) }),
-    );
-    await categories.create({ name: "Routes", color: "#fff" });
-    await categories.update(1, { name: "New" });
-    await categories.remove(1);
-    expect(refresh).toHaveBeenCalledTimes(3);
-    fetch.mockResolvedValueOnce({ success: false });
-    refresh.mockClear();
-    await categories.remove(1);
-    expect(refresh).not.toHaveBeenCalled();
-    // Changes by other clients and after a reconnect.
-    receive({ type: "tags-changed", payload: {} });
-    expect(refresh).not.toHaveBeenCalled();
-    receive({ type: "categories-changed", payload: {} });
-    reconnect();
-    expect(refresh).toHaveBeenCalledTimes(2);
-    categories.$dispose();
+    stores.push(categories);
+    return categories;
+  }
+
+  it("vraagt met de inlogtoken op welke onderwerpen elke categorie gebruiken", async () => {
+    await (await categoriesApi()).getUsage();
+    expect(lastRequest()).toMatchObject({
+      url: "/api/admin/legends/usage",
+      headers: AUTH,
+    });
   });
-  it("handles comments CRUD with authorization headers and deletion flags", async () => {
-    const { useCommentsApi } =
-      await import("../app/composables/useCommentsApi");
-    const comments = useCommentsApi();
-    await comments.list(1);
+
+  // Na elke geslaagde wijziging worden de categorieën opnieuw geladen.
+  it.each([
+    {
+      action: "aanmaken",
+      run: (api: CategoriesApi) =>
+        api.create({ name: "Routes", color: "#fff" }),
+    },
+    {
+      action: "wijzigen",
+      run: (api: CategoriesApi) => api.update(1, { name: "New" }),
+    },
+    { action: "verwijderen", run: (api: CategoriesApi) => api.remove(1) },
+  ])("laadt de categorieën opnieuw na $action", async ({ run }) => {
+    await run(await categoriesApi());
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("laadt de categorieën niet opnieuw als verwijderen mislukt", async () => {
+    const categories = await categoriesApi();
+    fetch.mockResolvedValueOnce({ success: false });
+    await categories.remove(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("laadt de categorieën opnieuw als een andere client ze wijzigt", async () => {
+    await categoriesApi();
+    changedByOtherClient("categories-changed");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("laadt de categorieën niet opnieuw als een andere client tags wijzigt", async () => {
+    await categoriesApi();
+    changedByOtherClient("tags-changed");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("laadt de categorieën opnieuw na herverbinden", async () => {
+    await categoriesApi();
+    reconnect();
+    expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("reacties-API", () => {
+  const AUTH_HEADERS = expect.objectContaining(AUTH);
+
+  it("haalt de reacties van een onderwerp op", async () => {
+    await useCommentsApi().list(1);
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/comments", {
       method: "GET",
-      headers: expect.objectContaining(auth),
+      headers: AUTH_HEADERS,
     });
-    await comments.create(1, "New comment");
+  });
+
+  it("plaatst een reactie bij een onderwerp", async () => {
+    await useCommentsApi().create(1, "New comment");
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/comments", {
       method: "POST",
       body: { body: "New comment" },
-      headers: expect.objectContaining(auth),
+      headers: AUTH_HEADERS,
     });
-    await comments.update(2, "Updated comment");
+  });
+
+  it("wijzigt een reactie", async () => {
+    await useCommentsApi().update(2, "Updated comment");
     expect(fetch).toHaveBeenLastCalledWith("/api/comments/2", {
       method: "PATCH",
       body: { body: "Updated comment" },
-      headers: expect.objectContaining(auth),
-    });
-    await comments.remove(2);
-    expect(fetch).toHaveBeenLastCalledWith("/api/comments/2", {
-      method: "DELETE",
-      headers: expect.objectContaining(auth),
-    });
-    await comments.remove(2, true);
-    expect(fetch).toHaveBeenLastCalledWith("/api/comments/2?hard=true", {
-      method: "DELETE",
-      headers: expect.objectContaining(auth),
-    });
-    token.value = null;
-    await comments.list(1);
-    expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/comments", {
-      method: "GET",
-      headers: undefined,
+      headers: AUTH_HEADERS,
     });
   });
-  it("posts import requests, image downloads and KMZ uploads with authorization", async () => {
-    const { useImportApi } = await import("../app/composables/useImportApi");
-    const api = useImportApi();
+
+  it("verwijdert een reactie standaard zacht", async () => {
+    await useCommentsApi().remove(2);
+    expect(fetch).toHaveBeenLastCalledWith("/api/comments/2", {
+      method: "DELETE",
+      headers: AUTH_HEADERS,
+    });
+  });
+
+  it("verwijdert een reactie definitief als dat gevraagd wordt", async () => {
+    await useCommentsApi().remove(2, true);
+    expect(fetch).toHaveBeenLastCalledWith("/api/comments/2?hard=true", {
+      method: "DELETE",
+      headers: AUTH_HEADERS,
+    });
+  });
+
+  it("stuurt zonder inlogtoken geen headers", async () => {
+    token.value = null;
+    await useCommentsApi().list(1);
+    expect(lastRequest().headers).toBeUndefined();
+  });
+});
+
+describe("import-API", () => {
+  it("laat de server een externe afbeelding downloaden en geeft de referentie terug", async () => {
     fetch.mockResolvedValueOnce({ ref: "import-image:1" });
-    await expect(api.downloadImage("https://img.test/a.png")).resolves.toBe(
-      "import-image:1",
-    );
+
+    const ref = await useImportApi().downloadImage("https://img.test/a.png");
+
+    expect(ref).toBe("import-image:1");
     expect(fetch).toHaveBeenLastCalledWith("/api/admin/import/image", {
       method: "POST",
-      headers: expect.objectContaining(auth),
+      headers: expect.objectContaining(AUTH),
       body: { url: "https://img.test/a.png" },
     });
+  });
+
+  it("uploadt een afbeelding uit een KMZ-bestand als blob van het juiste type", async () => {
     fetch.mockResolvedValueOnce({ ref: "import-image:2" });
-    await expect(
-      api.uploadImage({ bytes: new Uint8Array([1, 2]), type: "image/png" }),
-    ).resolves.toBe("import-image:2");
-    const [, options] = fetch.mock.lastCall!;
-    expect(options.headers).toEqual({
-      "Content-Type": "image/png",
-      Authorization: "Bearer access-token",
-    });
-    expect(options.body).toBeInstanceOf(Blob);
-    expect((options.body as Blob).size).toBe(2);
+    const bytes = new Uint8Array([1, 2]);
+
+    const ref = await useImportApi().uploadImage({ bytes, type: "image/png" });
+
+    expect(ref).toBe("import-image:2");
+    const { headers, body } = lastRequest();
+    expect(headers).toEqual({ "Content-Type": "image/png", ...AUTH });
+    expect(body).toBeInstanceOf(Blob);
+    expect((body as Blob).size).toBe(bytes.length);
+  });
+
+  it("stuurt de import naar de server", async () => {
     const request = {
       geojson: { type: "FeatureCollection" as const, features: [] },
       settings: { title: "T", description: "D", fields: [] },
       mappings: {},
     };
-    await api.importIssues(request);
+    await useImportApi().importIssues(request);
     expect(fetch).toHaveBeenLastCalledWith("/api/admin/import", {
       method: "POST",
-      headers: expect.objectContaining(auth),
+      headers: expect.objectContaining(AUTH),
       body: request,
     });
   });
-  it("processes import images in parallel, keeps finished ones and retries failures", async () => {
-    const uploadImage = vi.fn(async () => "import-image:kmz");
-    vi.stubGlobal("useImportApi", () => ({
-      downloadImage: async (url: string) => {
-        if (url.includes("bad")) {
-          throw Object.assign(new Error("x"), {
-            data: { message: "HTTP 404" },
-          });
-        }
-        if (url.includes("plain")) throw new Error("Netwerkfout");
-        if (url.includes("odd")) throw "odd";
-        return `import-image:${url}`;
-      },
-      uploadImage,
-    }));
-    const { useImportImages } =
-      await import("../app/composables/useImportImages");
+});
+
+describe("importafbeeldingen", () => {
+  // Nep-import-API. downloadImage geeft "import-image:<url>" terug, behalve:
+  // - "bad": serverfout met melding in `data.message`;
+  // - "plain": gewone Error;
+  // - "odd": gooit iets dat geen Error is;
+  // - "flaky": mislukt alleen de eerste keer.
+  // uploadImage geeft altijd "import-image:kmz" terug.
+  const KMZ_SOURCE = "kmz-file:a.png";
+  const MISSING_KMZ_SOURCE = "kmz-file:missing.png";
+  const kmzImage = { bytes: new Uint8Array([1]), type: "image/png" };
+  const archive = new Map([[KMZ_SOURCE, kmzImage]]);
+
+  let flakyFailed: boolean;
+  const downloadImage = vi.fn(async (url: string) => {
+    if (url === "bad") {
+      throw Object.assign(new Error("x"), { data: { message: "HTTP 404" } });
+    }
+    if (url === "plain") throw new Error("Netwerkfout");
+    if (url === "odd") throw "odd";
+    if (url === "flaky" && !flakyFailed) {
+      flakyFailed = true;
+      throw new Error("Tijdelijk");
+    }
+    return `import-image:${url}`;
+  });
+  const uploadImage = vi.fn(async () => "import-image:kmz");
+
+  beforeEach(() => {
+    flakyFailed = false;
+    downloadImage.mockClear();
+    uploadImage.mockClear();
+    vi.stubGlobal("useImportApi", () => ({ downloadImage, uploadImage }));
+  });
+
+  function sourcesWith(images: { value: Array<{ source: string }> }) {
+    return images.value.map(({ source }) => source);
+  }
+
+  it("laat externe afbeeldingen door de server downloaden", async () => {
     const images = useImportImages();
-    const kmz = { bytes: new Uint8Array([1]), type: "image/png" };
-    await images.download(
-      ["ok1", "bad", "plain", "odd", "kmz-file:a.png", "kmz-file:missing.png"],
-      new Map([["kmz-file:a.png", kmz]]),
-    );
-    expect(uploadImage).toHaveBeenCalledWith(kmz);
-    expect(images.done.value.map(({ source }) => source)).toEqual([
-      "ok1",
-      "kmz-file:a.png",
-    ]);
-    expect(images.failed.value.map(({ error }) => error)).toEqual([
-      "HTTP 404",
-      "Netwerkfout",
-      "Verwerken mislukt",
-      "Afbeelding ontbreekt in het KMZ-bestand",
-    ]);
-    expect(images.isDownloading.value).toBe(false);
+    await images.download(["ok1"]);
     expect(images.replacements()).toEqual(
-      new Map([
-        ["ok1", "import-image:ok1"],
-        ["bad", null],
-        ["plain", null],
-        ["odd", null],
-        ["kmz-file:a.png", "import-image:kmz"],
-        ["kmz-file:missing.png", null],
-      ]),
+      new Map([["ok1", "import-image:ok1"]]),
     );
-    await images.download(["ok1", "ok2"]);
-    expect(images.images.value.map(({ status }) => status)).toEqual([
-      "done",
-      "done",
-    ]);
+  });
+
+  it("uploadt afbeeldingen uit het KMZ-bestand", async () => {
+    const images = useImportImages();
+    await images.download([KMZ_SOURCE], archive);
+    expect(uploadImage).toHaveBeenCalledWith(kmzImage);
+    expect(images.replacements()).toEqual(
+      new Map([[KMZ_SOURCE, "import-image:kmz"]]),
+    );
+  });
+
+  // Elke soort fout geeft een eigen melding.
+  it.each([
+    { source: "bad", error: "HTTP 404" },
+    { source: "plain", error: "Netwerkfout" },
+    { source: "odd", error: "Verwerken mislukt" },
+    {
+      source: MISSING_KMZ_SOURCE,
+      error: "Afbeelding ontbreekt in het KMZ-bestand",
+    },
+  ])("meldt '$error' als $source mislukt", async ({ source, error }) => {
+    const images = useImportImages();
+    await images.download([source], archive);
+    expect(images.failed.value).toMatchObject([{ source, error }]);
+  });
+
+  it("verwerkt geslaagde en mislukte afbeeldingen allemaal", async () => {
+    const images = useImportImages();
+    await images.download(["ok1", "bad", KMZ_SOURCE, "plain"], archive);
+    expect(sourcesWith(images.done)).toEqual(["ok1", KMZ_SOURCE]);
+    expect(sourcesWith(images.failed)).toEqual(["bad", "plain"]);
+  });
+
+  it("vervangt een mislukte afbeelding door null, zodat hij verdwijnt", async () => {
+    const images = useImportImages();
     await images.download(["bad"]);
+    expect(images.replacements()).toEqual(new Map([["bad", null]]));
+  });
+
+  it("is na afloop niet meer bezig", async () => {
+    const images = useImportImages();
+    await images.download(["ok1", "bad"]);
+    expect(images.isDownloading.value).toBe(false);
+  });
+
+  it("downloadt al verwerkte afbeeldingen niet opnieuw", async () => {
+    const images = useImportImages();
+    await images.download(["ok1"]);
+    await images.download(["ok1", "ok2"]);
+    expect(downloadImage.mock.calls.map(([url]) => url)).toEqual([
+      "ok1",
+      "ok2",
+    ]);
+    expect(sourcesWith(images.done)).toEqual(["ok1", "ok2"]);
+  });
+
+  it("probeert mislukte afbeeldingen opnieuw", async () => {
+    const images = useImportImages();
+    await images.download(["flaky"]);
+
     await images.retryFailed();
-    expect(images.failed.value).toHaveLength(1);
+
+    expect(images.failed.value).toEqual([]);
+    expect(sourcesWith(images.done)).toEqual(["flaky"]);
+  });
+
+  it("reset maakt de lijst leeg", async () => {
+    const images = useImportImages();
+    await images.download(["ok1"]);
     images.reset();
     expect(images.images.value).toEqual([]);
   });

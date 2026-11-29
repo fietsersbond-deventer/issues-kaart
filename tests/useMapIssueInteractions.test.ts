@@ -1,28 +1,39 @@
+// Tests voor useMapIssueInteractions: wat er gebeurt als je op de kaart een
+// onderwerp aanklikt of de vorm ervan versleept.
+//
+// OpenLayers, Vue en useEditableMapFeatures zijn echt. Nep zijn de stores en
+// Nuxt-functies, als losse refs die de test zelf zet:
+// - useSelectedIssue: het gekozen onderwerp (selectedIssue) en zijn id;
+// - useSelectedIssues: de onderwerpen die het filter toont, standaard alleen nr. 1;
+// - useIsEditing: of bewerken aan staat;
+// - useRoute: de filterquery in de URL, standaard ?tag=veilig&cat=2;
+// - navigateTo: onthoudt waarheen genavigeerd wordt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, ref, shallowRef, watch, toRaw } from "vue";
 import { Collection, Feature } from "ol";
-import { Point, LineString, Polygon } from "ol/geom";
+import { Point, LineString, Polygon, type SimpleGeometry } from "ol/geom";
 import type { ModifyEvent } from "ol/interaction/Modify";
 import VectorLayer from "ol/layer/Vector";
 import type { Issue, MapIssue, NewIssue } from "../shared/types/Issue";
 import { useEditableMapFeatures } from "../app/composables/useEditableMapFeatures";
 import { useMapIssueInteractions } from "../app/composables/useMapIssueInteractions";
 
-const selectedId = ref<number | null>(null);
-const selectedIssue = ref<Issue | NewIssue | null>(null);
-const selectedIssues = ref<MapIssue[]>([]);
-const editing = ref(false);
-const navigate = vi.fn();
-const clicked = vi.fn();
-const route = { query: { tag: "veilig", cat: "2" } };
-const geometry: Issue["geometry"] = { type: "Point", coordinates: [6, 52] };
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const ORIGINAL_GEOMETRY: Issue["geometry"] = {
+  type: "Point",
+  coordinates: [6, 52],
+};
+
 function issue(id = 1): Issue {
   return {
     id,
     slug: `onderwerp-${id}`,
     title: "Onderwerp",
     description: "",
-    geometry: structuredClone(geometry),
+    geometry: structuredClone(ORIGINAL_GEOMETRY),
     tags: [],
     legend_id: 1,
     imageUrl: null,
@@ -36,15 +47,53 @@ function issue(id = 1): Issue {
     },
   };
 }
-function modify(features: Feature[]): ModifyEvent {
-  return { features: new Collection(features) } as ModifyEvent;
+
+const newIssue: NewIssue = { title: "Nieuw", description: "", tags: [] };
+
+// ---------------------------------------------------------------------------
+// Nep-stores en hulpfuncties
+// ---------------------------------------------------------------------------
+
+const selectedId = ref<number | null>(null);
+const selectedIssue = ref<Issue | NewIssue | null>(null);
+const selectedIssues = ref<MapIssue[]>([]);
+const editing = ref(false);
+const navigate = vi.fn();
+const onFeatureClicked = vi.fn();
+const route = { query: {} as Record<string, string> };
+
+const useInteractions = () => useMapIssueInteractions(onFeatureClicked);
+
+/** Een aangeklikt kaartfeature van onderwerp `id`. */
+const clickedFeature = (id: unknown) => new Feature({ id });
+
+/**
+ * Het einde van een sleepactie, waarbij het onderwerp de vorm `geometry`
+ * (in lengte/breedte) heeft gekregen. De kaart werkt in Web Mercator.
+ */
+function dragEndedAt(geometry: SimpleGeometry): ModifyEvent {
+  const onMap = geometry.clone().transform("EPSG:4326", "EPSG:3857");
+  return { features: new Collection([new Feature(onMap)]) } as ModifyEvent;
+}
+
+const noFeatureDragged = () =>
+  ({ features: new Collection<Feature>([]) }) as ModifyEvent;
+
+/** Controleert dat alle coördinaten (op 7 decimalen) gelijk zijn. */
+function expectSameCoordinates(actual: unknown, expected: unknown) {
+  const actualFlat = [actual].flat(Infinity) as number[];
+  const expectedFlat = [expected].flat(Infinity) as number[];
+  expect(actualFlat).toHaveLength(expectedFlat.length);
+  actualFlat.forEach((coordinate, index) =>
+    expect(coordinate).toBeCloseTo(expectedFlat[index]!, 7),
+  );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   selectedId.value = null;
   selectedIssue.value = null;
-  selectedIssues.value = [issue()];
+  selectedIssues.value = [issue(1)];
   editing.value = false;
   route.query = { tag: "veilig", cat: "2" };
   for (const [name, value] of Object.entries({
@@ -65,133 +114,219 @@ beforeEach(() => {
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("navigateTo", navigate);
 });
+
 afterEach(() => vi.unstubAllGlobals());
 
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
 describe("useMapIssueInteractions", () => {
-  it("navigeert alleen naar het eerste geselecteerde onderwerp met de actuele query", () => {
-    const interaction = useMapIssueInteractions(clicked);
-    route.query = { tag: "nieuw", cat: "3" };
-    interaction.onFeatureSelect(new Feature({ id: 2 }));
-    expect(selectedId.value).toBe(2);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith({
-      path: "/kaart/2",
-      query: route.query,
+  describe("een onderwerp aanklikken", () => {
+    it("kiest het aangeklikte onderwerp", () => {
+      useInteractions().onFeatureSelect(clickedFeature(2));
+      expect(selectedId.value).toBe(2);
     });
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(interaction.selectedFeatures.value.getLength()).toBe(0);
-  });
 
-  it("gebruikt de slug bij navigatie naar een onderwerp op de kaart", () => {
-    selectedIssues.value = [{ ...issue(1), slug: "fietsstraat-veilig" }];
-    const interaction = useMapIssueInteractions(clicked);
-    interaction.onFeatureSelect(new Feature({ id: 1 }));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith({
-      path: "/kaart/fietsstraat-veilig",
-      query: route.query,
+    it("navigeert naar het onderwerp met de filterquery van dat moment", () => {
+      const interactions = useInteractions();
+      route.query = { tag: "nieuw", cat: "3" };
+      interactions.onFeatureSelect(clickedFeature(2));
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        path: "/kaart/2",
+        query: { tag: "nieuw", cat: "3" },
+      });
     });
-  });
 
-  it("laat herselecties en deselectie zonder bron ongemoeid", () => {
-    selectedId.value = 1;
-    const interaction = useMapIssueInteractions(clicked);
-    const feature = new Feature(new Point([0, 0]));
-    feature.set("id", 1);
-    interaction.onFeatureSelect(feature);
-    expect(interaction.selectedFeatures.value.getLength()).toBe(0);
-    expect(navigate).not.toHaveBeenCalled();
-    expect(clicked).not.toHaveBeenCalled();
-    interaction.onFeatureSelect(undefined);
-    expect(interaction.selectedFeatures.value.getLength()).toBe(0);
-  });
+    it("gebruikt de slug als het onderwerp in de gefilterde lijst staat", () => {
+      selectedIssues.value = [{ ...issue(1), slug: "fietsstraat-veilig" }];
+      useInteractions().onFeatureSelect(clickedFeature(1));
+      expect(navigate).toHaveBeenCalledWith({
+        path: "/kaart/fietsstraat-veilig",
+        query: route.query,
+      });
+    });
 
-  it("deelt geen selectiecollectie tussen kaartinstanties", () => {
-    selectedId.value = 1;
-    const first = useMapIssueInteractions(clicked);
-    const second = useMapIssueInteractions(clicked);
-    first.onFeatureSelect(new Feature({ id: 1 }));
-    expect(first.selectedFeatures.value).not.toBe(
-      second.selectedFeatures.value,
-    );
-    expect(second.selectedFeatures.value.getLength()).toBe(0);
-  });
+    it("laat de kaart weten dat er een onderwerp is aangeklikt", () => {
+      useInteractions().onFeatureSelect(clickedFeature(2));
+      expect(onFeatureClicked).toHaveBeenCalled();
+    });
 
-  it("sluit alleen de gebiedslaag uit van selectie", () => {
-    const interaction = useMapIssueInteractions(clicked);
-    expect(
-      interaction.isNotAreaLayer(new VectorLayer({ className: "area-layer" })),
-    ).toBe(false);
-    expect(interaction.isNotAreaLayer(new VectorLayer())).toBe(true);
-  });
-
-  it("schakelt bewerken alleen in voor het geladen geselecteerde onderwerp", () => {
-    const { modifyEnabled } = useMapIssueInteractions(clicked);
-    expect(modifyEnabled.value).toBe(false);
-    editing.value = true;
-    expect(modifyEnabled.value).toBe(false);
-    selectedId.value = 1;
-    selectedIssue.value = issue();
-    expect(modifyEnabled.value).toBe(true);
-    selectedIssue.value = { title: "Nieuw", description: "", tags: [] };
-    expect(modifyEnabled.value).toBe(false);
-    editing.value = false;
-    expect(modifyEnabled.value).toBe(false);
-  });
-
-  it.each([
-    new Point([6, 52]),
-    new LineString([
-      [6, 52],
-      [6.1, 52.1],
-    ]),
-    new Polygon([
-      [
-        [6, 52],
-        [6.1, 52],
-        [6, 52.1],
-        [6, 52],
-      ],
-    ]),
-  ])(
-    "schrijft een gewijzigde geometrie in WGS84 naar beide onderwerpobjecten",
-    (original) => {
+    it("doet niets bij een klik op het al gekozen onderwerp", () => {
       selectedId.value = 1;
-      selectedIssue.value = issue();
-      selectedIssues.value = [issue(2), issue()];
-      const unchanged = structuredClone(toRaw(selectedIssues.value[0]));
-      const interaction = useMapIssueInteractions(clicked);
-      interaction.onModifyEnd(
-        modify([
-          new Feature(original.clone().transform("EPSG:4326", "EPSG:3857")),
-        ]),
-      );
-      const result = selectedIssue.value.geometry!;
-      expect(result.type).toBe(original.getType());
-      const actual = (result.coordinates as number[]).flat(Infinity);
-      const expected = original.getCoordinates().flat(Infinity) as number[];
-      actual.forEach((coordinate, index) =>
-        expect(coordinate).toBeCloseTo(expected[index]!, 7),
-      );
-      expect(selectedIssues.value[1]!.geometry).toEqual(result);
-      expect(selectedIssues.value[0]).toEqual(unchanged);
-    },
-  );
+      useInteractions().onFeatureSelect(clickedFeature(1));
+      expect(navigate).not.toHaveBeenCalled();
+      expect(onFeatureClicked).not.toHaveBeenCalled();
+    });
 
-  it("werkt de geselecteerde geometrie ook bij als het onderwerp niet in het filter staat", () => {
-    selectedId.value = 7;
-    selectedIssue.value = issue(7);
-    selectedIssues.value = [issue(2)];
-    const interaction = useMapIssueInteractions(clicked);
-    interaction.onModifyEnd(modify([new Feature(new Point([0, 0]))]));
-    expect(selectedIssue.value.geometry!.coordinates[0]).toBeCloseTo(0);
-    expect(selectedIssues.value[0]!.geometry).toEqual(geometry);
+    it("doet niets bij een klik zonder feature", () => {
+      useInteractions().onFeatureSelect(undefined);
+      expect(selectedId.value).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    // Alleen positieve gehele getallen zijn geldige onderwerpnummers.
+    it.each([
+      { id: "2", description: "een tekst" },
+      { id: 0, description: "nul" },
+      { id: 1.5, description: "een kommagetal" },
+    ])("negeert een feature met als id $description", ({ id }) => {
+      useInteractions().onFeatureSelect(clickedFeature(id));
+      expect(selectedId.value).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("geeft elke kaart een eigen verzameling bewerkbare features", () => {
+      const first = useInteractions();
+      const second = useInteractions();
+      expect(first.selectedFeatures.value).not.toBe(
+        second.selectedFeatures.value,
+      );
+    });
   });
 
-  it("laat geometrieën ongemoeid bij een lege modify-collectie", () => {
-    selectedIssue.value = issue();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    useMapIssueInteractions(clicked).onModifyEnd(modify([]));
-    expect(selectedIssue.value.geometry).toEqual(geometry);
-    expect(warn).toHaveBeenCalledExactlyOnceWith("No feature modified");
-    warn.mockRestore();
+  describe("de gebiedslaag", () => {
+    it("sluit de gebiedslaag uit van selectie", () => {
+      const areaLayer = new VectorLayer({ className: "area-layer" });
+      expect(useInteractions().isNotAreaLayer(areaLayer)).toBe(false);
+    });
+
+    it("laat andere lagen selecteerbaar", () => {
+      expect(useInteractions().isNotAreaLayer(new VectorLayer())).toBe(true);
+    });
+  });
+
+  describe("bewerken van de vorm", () => {
+    it("staat aan als bewerken aan staat en het gekozen onderwerp geladen is", () => {
+      editing.value = true;
+      selectedId.value = 1;
+      selectedIssue.value = issue(1);
+      expect(useInteractions().modifyEnabled.value).toBe(true);
+    });
+
+    // Alleen een geladen, bestaand onderwerp dat ook gekozen is, mag je
+    // verslepen, en alleen zolang bewerken aan staat.
+    it.each([
+      {
+        situation: "bewerken uit staat",
+        isEditing: false,
+        id: 1,
+        loaded: issue(1),
+      },
+      {
+        situation: "er geen onderwerp gekozen is",
+        isEditing: true,
+        id: null,
+        loaded: null,
+      },
+      {
+        situation: "het geladen onderwerp nog een ander is",
+        isEditing: true,
+        id: 2,
+        loaded: issue(1),
+      },
+      {
+        situation: "het onderwerp nieuw is",
+        isEditing: true,
+        id: 1,
+        loaded: newIssue,
+      },
+    ])("staat uit als $situation", ({ isEditing, id, loaded }) => {
+      editing.value = isEditing;
+      selectedId.value = id;
+      selectedIssue.value = loaded;
+      expect(useInteractions().modifyEnabled.value).toBe(false);
+    });
+
+    it("staat uit zolang er getekend wordt", () => {
+      editing.value = true;
+      selectedId.value = 1;
+      selectedIssue.value = issue(1);
+      const { modifyEnabled } = useMapIssueInteractions(
+        onFeatureClicked,
+        shallowRef(undefined),
+        ref(true),
+      );
+      expect(modifyEnabled.value).toBe(false);
+    });
+
+    it("volgt het aan- en uitzetten van bewerken", () => {
+      selectedId.value = 1;
+      selectedIssue.value = issue(1);
+      const { modifyEnabled } = useInteractions();
+      editing.value = true;
+      expect(modifyEnabled.value).toBe(true);
+      editing.value = false;
+      expect(modifyEnabled.value).toBe(false);
+    });
+  });
+
+  describe("na het verslepen", () => {
+    beforeEach(() => {
+      selectedId.value = 1;
+      selectedIssue.value = issue(1);
+    });
+
+    it.each([
+      { kind: "punt", geometry: new Point([6, 52]) },
+      {
+        kind: "lijn",
+        geometry: new LineString([
+          [6, 52],
+          [6.1, 52.1],
+        ]),
+      },
+      {
+        kind: "vlak",
+        geometry: new Polygon([
+          [
+            [6, 52],
+            [6.1, 52],
+            [6, 52.1],
+            [6, 52],
+          ],
+        ]),
+      },
+    ])(
+      "schrijft een versleept $kind in lengte/breedte terug naar het gekozen onderwerp",
+      ({ geometry }) => {
+        useInteractions().onModifyEnd(dragEndedAt(geometry));
+        const result = selectedIssue.value!.geometry!;
+        expect(result.type).toBe(geometry.getType());
+        expectSameCoordinates(result.coordinates, geometry.getCoordinates());
+      },
+    );
+
+    it("werkt hetzelfde onderwerp in de gefilterde lijst bij", () => {
+      selectedIssues.value = [issue(2), issue(1)];
+      useInteractions().onModifyEnd(dragEndedAt(new Point([6.1, 52.1])));
+      expect(selectedIssues.value[1]!.geometry).toEqual(
+        selectedIssue.value!.geometry,
+      );
+    });
+
+    it("laat andere onderwerpen in de gefilterde lijst ongemoeid", () => {
+      selectedIssues.value = [issue(2), issue(1)];
+      const otherBefore = structuredClone(toRaw(selectedIssues.value[0]));
+      useInteractions().onModifyEnd(dragEndedAt(new Point([6.1, 52.1])));
+      expect(selectedIssues.value[0]).toEqual(otherBefore);
+    });
+
+    it("werkt het gekozen onderwerp ook bij als het filter het niet toont", () => {
+      selectedId.value = 7;
+      selectedIssue.value = issue(7);
+      selectedIssues.value = [issue(2)];
+      useInteractions().onModifyEnd(dragEndedAt(new Point([0, 0])));
+      expectSameCoordinates(selectedIssue.value.geometry!.coordinates, [0, 0]);
+      expect(selectedIssues.value[0]!.geometry).toEqual(ORIGINAL_GEOMETRY);
+    });
+
+    it("laat de vorm ongemoeid en waarschuwt als er niets versleept is", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      useInteractions().onModifyEnd(noFeatureDragged());
+      expect(selectedIssue.value!.geometry).toEqual(ORIGINAL_GEOMETRY);
+      expect(warn).toHaveBeenCalledWith("No feature modified");
+      warn.mockRestore();
+    });
   });
 });

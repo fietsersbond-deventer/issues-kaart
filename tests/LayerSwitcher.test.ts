@@ -1,42 +1,93 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+//
+// Tests voor de keuze van de kaartlaag (LayerSwitcher.vue) met echte
+// voorbeeldkaartjes (LayerPreview). De OpenLayers-onderdelen zijn vervangen
+// door lege stubs; useMapViewState is nep en geeft een vaste kaartweergave.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import LayerPreview from "../app/components/map/LayerPreview.client.vue";
 import LayerSwitcher from "../app/components/map/LayerSwitcher.vue";
 
-afterEach(() => vi.unstubAllGlobals());
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
 
-describe("kaartlagen", () => {
-  it("toont drie lagen en kiest een laag via muis of toetsenbord", async () => {
-    vi.stubGlobal("useMapViewState", () => ({
-      center: ref([0, 0]),
-      zoom: ref(12),
-      rotation: ref(0),
-    }));
-    const wrapper = mount(LayerSwitcher, {
-      props: { modelValue: "Licht" },
-      global: {
-        components: { MapLayerPreview: LayerPreview },
-        stubs: {
-          "ol-map": { template: "<div><slot /></div>" },
-          "ol-view": true,
-          "ol-tile-layer": { template: "<div><slot /></div>" },
-          "ol-source-xyz": true,
-          "ol-source-tile-wms": true,
-        },
+let wrapper: VueWrapper;
+
+function mountSwitcher(selectedLayer: string) {
+  wrapper = mount(LayerSwitcher, {
+    props: { modelValue: selectedLayer },
+    global: {
+      components: { MapLayerPreview: LayerPreview },
+      stubs: {
+        "ol-map": { template: "<div><slot /></div>" },
+        "ol-view": true,
+        "ol-tile-layer": { template: "<div><slot /></div>" },
+        "ol-source-xyz": true,
+        "ol-source-tile-wms": true,
       },
-    });
-    const buttons = wrapper.findAll('[role="button"]');
-    expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
+    },
+  });
+}
+
+function layerButton(name: string) {
+  return wrapper.get(`[aria-label="Kaartlaag ${name}"]`);
+}
+
+/** De lagen die via v-model aan de ouder zijn doorgegeven. */
+function chosenLayers() {
+  return wrapper.emitted("update:modelValue")?.map(([value]) => value) ?? [];
+}
+
+beforeEach(() => {
+  vi.stubGlobal("useMapViewState", () => ({
+    center: ref([0, 0]),
+    zoom: ref(12),
+    rotation: ref(0),
+  }));
+});
+
+afterEach(() => {
+  wrapper.unmount();
+  vi.unstubAllGlobals();
+});
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("LayerSwitcher", () => {
+  it("toont de lagen Licht, Fiets en Foto als knoppen", () => {
+    mountSwitcher("Licht");
+    const labels = wrapper
+      .findAll('[role="button"]')
+      .map((button) => button.attributes("aria-label"));
+    expect(labels).toEqual([
       "Kaartlaag Licht",
       "Kaartlaag Fiets",
       "Kaartlaag Foto",
     ]);
-    expect(buttons[0]!.attributes("aria-pressed")).toBe("true");
-    await buttons[1]!.trigger("click");
-    await buttons[2]!.trigger("keydown", { key: "Enter" });
-    expect(wrapper.emitted("update:modelValue")).toEqual([["Fiets"], ["Foto"]]);
-    wrapper.unmount();
   });
+
+  it("markeert alleen de gekozen laag als ingedrukt", () => {
+    mountSwitcher("Licht");
+    expect(layerButton("Licht").attributes("aria-pressed")).toBe("true");
+    expect(layerButton("Fiets").attributes("aria-pressed")).toBe("false");
+  });
+
+  it("kiest een laag met een klik", async () => {
+    mountSwitcher("Licht");
+    await layerButton("Fiets").trigger("click");
+    expect(chosenLayers()).toEqual(["Fiets"]);
+  });
+
+  it.each([{ key: "Enter" }, { key: " " }])(
+    "kiest een laag met de toets '$key'",
+    async ({ key }) => {
+      mountSwitcher("Licht");
+      await layerButton("Foto").trigger("keydown", { key });
+      expect(chosenLayers()).toEqual(["Foto"]);
+    },
+  );
 });

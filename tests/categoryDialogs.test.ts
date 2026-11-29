@@ -1,18 +1,56 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+//
+// Beheer van categorieën (legenda): het bewerkvenster (LegendDialog), de
+// tabel (LegendTable) en het verwijdervenster (DeleteConfirmDialog).
+//
+// Echt: de drie componenten en ColorPicker. Nep: Vuetify (eenvoudige stubs;
+// VColorPicker en IconSelector zijn gewone tekstvelden, RichTextEditor een
+// <input>) en het tekenen van kaarticonen (iconCanvas): dat geeft
+// "data:icon", en bij een fout "data:fallback".
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
-import Dialog from "../app/components/admin/legend/LegendDialog.vue";
-import DeleteDialog from "../app/components/admin/legend/DeleteConfirmDialog.vue";
-import Table from "../app/components/admin/legend/LegendTable.vue";
+import LegendDialog from "../app/components/admin/legend/LegendDialog.vue";
+import DeleteConfirmDialog from "../app/components/admin/legend/DeleteConfirmDialog.vue";
+import LegendTable from "../app/components/admin/legend/LegendTable.vue";
+import { DEFAULT_CATEGORY_COLOR } from "../shared/utils/categoryColors";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
 import type { Legend } from "../server/database/schema";
+
 const canvas = vi.hoisted(() => ({
   createIconCanvasDataUrl: vi.fn(),
   createFallbackIconDataUrl: vi.fn(),
 }));
 vi.mock("../app/utils/iconCanvas", () => canvas);
+
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const ICON_URL = "data:icon";
+const FALLBACK_ICON_URL = "data:fallback";
+
+/** Categorie die door één onderwerp ("Crossing") wordt gebruikt. */
+const usedCategory = {
+  id: 1,
+  name: "Routes",
+  description: "Safe routes",
+  color: "#123456",
+  icon: "mdi-bike",
+} as Legend;
+const unusedCategory = { ...usedCategory, id: 2, name: "Unused" } as Legend;
+const usage = {
+  [usedCategory.id]: {
+    usage_count: 1,
+    used_by_issues: [{ id: 4, title: "Crossing" }],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
 const Tooltip = defineComponent({
   props: ["text"],
   template:
@@ -38,90 +76,177 @@ const stubs = {
     methods: { sanitize: () => {} },
   },
 };
-const legend = {
-  id: 1,
-  name: "Routes",
-  description: "Safe routes",
-  color: "#123456",
-  icon: "mdi-bike",
-} as Legend;
-const usage = {
-  1: { usage_count: 1, used_by_issues: [{ id: 4, title: "Crossing" }] },
-};
-const wrappers: Array<{
-  unmount(): void;
-}> = [];
+
+let wrapper: VueWrapper;
+
+function buttonLabeled(label: string) {
+  return wrapper.findAll("button").find((button) => button.text() === label)!;
+}
+
 beforeEach(() => {
   vueGlobals();
-  canvas.createIconCanvasDataUrl.mockReset().mockResolvedValue("data:icon");
-  canvas.createFallbackIconDataUrl.mockReturnValue("data:fallback");
+  canvas.createIconCanvasDataUrl.mockReset().mockResolvedValue(ICON_URL);
+  canvas.createFallbackIconDataUrl.mockReturnValue(FALLBACK_ICON_URL);
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
+
 afterEach(() => {
-  wrappers.splice(0).forEach((w) => w.unmount());
+  wrapper.unmount();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-it("creates category form data and regenerates icon previews, with a canvas fallback on failure", async () => {
-  const wrapper = mount(Dialog, {
-    props: { modelValue: true },
-    global: { stubs },
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("categorievenster", () => {
+  async function mountDialog(legend?: Legend) {
+    wrapper = mount(LegendDialog, {
+      props: { modelValue: true, legend },
+      global: { stubs },
+    });
+    await flushPromises();
+  }
+
+  /** De gegevens van de laatste keer opslaan. */
+  async function save() {
+    await buttonLabeled("Opslaan").trigger("click");
+    await flushPromises();
+    return wrapper.emitted("save")?.at(-1)?.[0];
+  }
+
+  function nameInput() {
+    return wrapper.findAll("input")[0]!;
+  }
+  function descriptionInput() {
+    return wrapper.findAll("input")[1]!;
+  }
+
+  it("slaat een nieuwe categorie op met naam, omschrijving en de standaardkleur", async () => {
+    await mountDialog();
+    await nameInput().setValue("New");
+    await descriptionInput().setValue("Description");
+
+    expect(await save()).toMatchObject({
+      name: "New",
+      description: "Description",
+      color: DEFAULT_CATEGORY_COLOR,
+    });
   });
-  wrappers.push(wrapper);
-  await wrapper.findAll("input")[0]!.setValue("New");
-  await wrapper.findAll("input")[1]!.setValue("Description");
-  await wrapper.findAll("button")[0]!.trigger("click");
-  await flushPromises();
-  expect(wrapper.emitted("save")?.at(-1)?.[0]).toMatchObject({
-    name: "New",
-    description: "Description",
-    color: "#FFD503",
+
+  it("toont het kaarticoon van een categorie met icoon", async () => {
+    await mountDialog(usedCategory);
+
+    expect(wrapper.get("img").attributes("src")).toBe(ICON_URL);
   });
-  await wrapper.setProps({ legend });
-  await flushPromises();
-  expect(wrapper.find("img").attributes("src")).toBe("data:icon");
-  canvas.createIconCanvasDataUrl.mockRejectedValue(
-    new Error("canvas unavailable"),
-  );
-  await wrapper.findAll("button")[0]!.trigger("click");
-  await flushPromises();
-  expect(wrapper.emitted("save")?.at(-1)?.[0]).toMatchObject({
-    icon_data_url: "data:fallback",
+
+  it("slaat een vervangend kaarticoon op als het tekenen mislukt", async () => {
+    await mountDialog(usedCategory);
+    canvas.createIconCanvasDataUrl.mockRejectedValue(
+      new Error("canvas unavailable"),
+    );
+
+    expect(await save()).toMatchObject({ icon_data_url: FALLBACK_ICON_URL });
   });
-  await wrapper.findAll("button")[1]!.trigger("click");
-  expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
-  await wrapper.setProps({ legend: undefined });
-  expect(wrapper.findAll("input")[0]!.element.value).toBe("");
+
+  it("sluit met Annuleren", async () => {
+    await mountDialog();
+
+    await buttonLabeled("Annuleren").trigger("click");
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+  });
+
+  it("maakt het formulier leeg als de categorie wordt weggehaald", async () => {
+    await mountDialog(usedCategory);
+
+    await wrapper.setProps({ legend: undefined });
+
+    expect(nameInput().element.value).toBe("");
+  });
 });
-it("prevents deletion of categories in use and emits edit/delete only for appropriate rows", async () => {
-  const wrapper = mount(Table, {
-    props: { legends: [legend, { ...legend, id: 2, name: "Unused" }], usage },
-    global: { stubs },
+
+describe("categorietabel", () => {
+  beforeEach(() => {
+    wrapper = mount(LegendTable, {
+      props: { legends: [usedCategory, unusedCategory], usage },
+      global: { stubs },
+    });
   });
-  wrappers.push(wrapper);
-  const buttons = wrapper.findAll("button");
-  await buttons[0]!.trigger("click");
-  expect(wrapper.emitted("edit")?.[0]?.[0]).toEqual(legend);
-  await buttons[1]!.trigger("click");
-  expect(wrapper.emitted("delete")).toBeUndefined();
-  await buttons[3]!.trigger("click");
-  expect(wrapper.emitted("delete")?.[0]?.[0]).toMatchObject({ id: 2 });
-  expect(
-    wrapper.get('[data-tooltip="Dit legenda item wordt gebruikt"]').exists(),
-  ).toBe(true);
+
+  /** Elke rij heeft een bewerk- en een verwijderknop, in die volgorde. */
+  function editButton(row: number) {
+    return wrapper.findAll("tbody tr")[row]!.findAll("button")[0]!;
+  }
+  function deleteButton(row: number) {
+    return wrapper.findAll("tbody tr")[row]!.findAll("button")[1]!;
+  }
+
+  it("meldt welke categorie bewerkt moet worden", async () => {
+    await editButton(0).trigger("click");
+
+    expect(wrapper.emitted("edit")?.[0]?.[0]).toEqual(usedCategory);
+  });
+
+  it("verwijdert een categorie die in gebruik is niet", async () => {
+    await deleteButton(0).trigger("click");
+
+    expect(wrapper.emitted("delete")).toBeUndefined();
+  });
+
+  it("legt in een tooltip uit dat de categorie in gebruik is", () => {
+    expect(
+      wrapper.find('[data-tooltip="Dit legenda item wordt gebruikt"]').exists(),
+    ).toBe(true);
+  });
+
+  it("meldt welke ongebruikte categorie verwijderd moet worden", async () => {
+    await deleteButton(1).trigger("click");
+
+    expect(wrapper.emitted("delete")?.[0]?.[0]).toMatchObject({
+      id: unusedCategory.id,
+    });
+  });
 });
-it("confirms unused category deletion and shows linked issues for a protected-delete error", async () => {
-  const wrapper = mount(DeleteDialog, {
-    props: { modelValue: true, legend, usage, error: "" },
-    global: { stubs },
+
+describe("verwijdervenster", () => {
+  function mountDialog(error = "") {
+    wrapper = mount(DeleteConfirmDialog, {
+      props: { modelValue: true, legend: usedCategory, usage, error },
+      global: { stubs },
+    });
+  }
+
+  it("bevestigt het verwijderen met 'Ja, verwijder'", async () => {
+    mountDialog();
+
+    await buttonLabeled("Ja, verwijder").trigger("click");
+
+    expect(wrapper.emitted("confirm")).toHaveLength(1);
   });
-  wrappers.push(wrapper);
-  await wrapper.findAll("button")[0]!.trigger("click");
-  expect(wrapper.emitted("confirm")).toHaveLength(1);
-  await wrapper.setProps({ error: "In use" });
-  expect(wrapper.text()).toContain("Crossing");
-  expect(wrapper.text()).toContain("In use");
-  expect(wrapper.text()).not.toContain("Ja, verwijder");
-  await wrapper.get("button").trigger("click");
-  expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+
+  describe("na een fout van de server", () => {
+    const SERVER_ERROR = "In use";
+
+    beforeEach(() => mountDialog(SERVER_ERROR));
+
+    it("toont de foutmelding", () => {
+      expect(wrapper.text()).toContain(SERVER_ERROR);
+    });
+
+    it("toont de onderwerpen die de categorie gebruiken", () => {
+      expect(wrapper.text()).toContain("Crossing");
+    });
+
+    it("biedt verwijderen niet meer aan", () => {
+      expect(wrapper.text()).not.toContain("Ja, verwijder");
+    });
+
+    it("sluit met Sluiten", async () => {
+      await buttonLabeled("Sluiten").trigger("click");
+
+      expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
+    });
+  });
 });

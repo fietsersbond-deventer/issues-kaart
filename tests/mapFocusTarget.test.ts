@@ -1,77 +1,116 @@
+// Tests voor resolveFocusTarget en focusKey: wat de kaart in beeld brengt
+// (het gekozen onderwerp, de onderwerpen van een filter of het hele gebied)
+// en wanneer de kaart daarvoor moet verschuiven.
 import { describe, expect, it } from "vitest";
 import type { Geometry } from "geojson";
-import { focusKey, resolveFocusTarget } from "../app/utils/mapFocusTarget";
+import {
+  focusKey,
+  resolveFocusTarget,
+  type FocusInput,
+  type FocusTarget,
+} from "../app/utils/mapFocusTarget";
 
-const area: [number, number, number, number] = [6, 52, 6.4, 52.4];
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+/** Het gebied van deze instantie: [west, zuid, oost, noord]. */
+const AREA_BBOX: [number, number, number, number] = [6, 52, 6.4, 52.4];
+
 const point = (x: number, y: number): Geometry => ({
   type: "Point",
   coordinates: [x, y],
 });
 
-const base = {
-  prefer: "issue" as const,
-  areaBbox: area,
+/** Geen onderwerp gekozen, geen filter actief. */
+const nothingSelected: FocusInput = {
+  prefer: "issue",
+  areaBbox: AREA_BBOX,
   selectedId: null,
   issue: null,
   filterActive: false,
   selectedIssues: [],
 };
 
+const issue5 = { id: 5, geometry: point(6.1, 52.1) };
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
 describe("resolveFocusTarget", () => {
-  it("falls back to the area without issue or filter", () => {
-    expect(resolveFocusTarget(base)?.type).toBe("area");
+  it("toont het hele gebied zonder gekozen onderwerp of filter", () => {
+    expect(resolveFocusTarget(nothingSelected)).toEqual({
+      type: "area",
+      bbox: AREA_BBOX,
+    });
   });
 
-  it("waits while the selected issue is still loading", () => {
+  it("wacht zolang het onderwerp uit de URL nog niet geladen is", () => {
+    // Onderwerp 5 is gekozen, maar het geladen onderwerp is nog nummer 4.
     expect(
-      resolveFocusTarget({ ...base, selectedId: 5, issue: { id: 4 } }),
+      resolveFocusTarget({
+        ...nothingSelected,
+        selectedId: 5,
+        issue: { id: 4 },
+      }),
     ).toBeUndefined();
   });
 
-  it("zooms to the selected issue", () => {
+  it("toont het gekozen onderwerp", () => {
     const target = resolveFocusTarget({
-      ...base,
+      ...nothingSelected,
       selectedId: 5,
-      issue: { id: 5, geometry: point(6.1, 52.1) },
+      issue: issue5,
     });
     expect(target).toMatchObject({ type: "issue", id: 5, isPoint: true });
   });
 
-  it("uses the bbox of the selected issues for an active filter", () => {
+  it("toont bij een actief filter het kader om de gefilterde onderwerpen", () => {
     const target = resolveFocusTarget({
-      ...base,
+      ...nothingSelected,
       filterActive: true,
       selectedIssues: [
         { geometry: point(6.1, 52.1) },
         { geometry: point(6.2, 52.3) },
       ],
     });
+    // De kleinste en grootste x en y van beide punten.
     expect(target).toEqual({ type: "filter", bbox: [6.1, 52.1, 6.2, 52.3] });
   });
 
-  it("prefers the filter after a filter change, even with an issue selected", () => {
+  it("toont na een filterwijziging het filter, ook als er een onderwerp gekozen is", () => {
     const target = resolveFocusTarget({
-      ...base,
+      ...nothingSelected,
       prefer: "filter",
       selectedId: 5,
-      issue: { id: 5, geometry: point(6.1, 52.1) },
+      issue: issue5,
       filterActive: true,
       selectedIssues: [{ geometry: point(6.2, 52.3) }],
     });
     expect(target?.type).toBe("filter");
   });
 
-  it("falls back to the area when the filter matches nothing", () => {
-    expect(resolveFocusTarget({ ...base, filterActive: true })?.type).toBe(
-      "area",
-    );
+  it("toont het hele gebied als het filter niets oplevert", () => {
+    expect(
+      resolveFocusTarget({ ...nothingSelected, filterActive: true })?.type,
+    ).toBe("area");
   });
 });
 
 describe("focusKey", () => {
-  it("is stable for the same bbox and differs per issue", () => {
-    const a = { type: "issue" as const, id: 1, bbox: area, isPoint: false };
-    expect(focusKey(a)).toBe(focusKey({ ...a }));
-    expect(focusKey(a)).not.toBe(focusKey({ ...a, id: 2 }));
+  const issueTarget: FocusTarget = {
+    type: "issue",
+    id: 1,
+    bbox: AREA_BBOX,
+    isPoint: false,
+  };
+
+  it("blijft gelijk voor hetzelfde onderwerp met hetzelfde kader", () => {
+    expect(focusKey(issueTarget)).toBe(focusKey({ ...issueTarget }));
+  });
+
+  it("verschilt per onderwerp, ook bij hetzelfde kader", () => {
+    expect(focusKey(issueTarget)).not.toBe(focusKey({ ...issueTarget, id: 2 }));
   });
 });

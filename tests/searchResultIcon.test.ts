@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
+//
+// Tests voor het icoon bij een zoekresultaat (SearchResultIcon.vue) en de
+// collectienaam waarop het icoon gekozen wordt (getCollectionId). VIcon is
+// vervangen door een <i> die het gekozen icoon in `data-icon` zet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import SearchResultIcon from "../app/components/SearchResultIcon.vue";
 import { getCollectionId } from "../app/utils/getCollectionId";
 import { vueGlobals } from "./helpers/vue";
+
+const baseResult = { label: "x", lat: 1, lon: 1 };
 
 beforeEach(() => {
   vueGlobals();
@@ -14,9 +20,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Het icoon dat SearchResultIcon toont voor een resultaat met deze velden. */
 function iconFor(item: object) {
   const wrapper = mount(SearchResultIcon, {
-    props: { item: { label: "x", lat: 1, lon: 1, ...item } },
+    props: { item: { ...baseResult, ...item } },
     global: {
       stubs: {
         VIcon: { props: ["icon"], template: "<i :data-icon='icon' />" },
@@ -27,23 +34,38 @@ function iconFor(item: object) {
 }
 
 describe("getCollectionId", () => {
-  it("prefers the item type and falls back to the raw collection id", () => {
-    const base = { label: "x", lat: 1, lon: 1 };
-    expect(getCollectionId({ ...base, type: "adres" })).toBe("adres");
-    expect(
-      getCollectionId({
-        ...base,
-        raw: { properties: { collection_id: "plaats" } },
-      }),
-    ).toBe("plaats");
-    expect(getCollectionId(base)).toBeUndefined();
+  it("gebruikt het type van het resultaat", () => {
+    expect(getCollectionId({ ...baseResult, type: "adres" })).toBe("adres");
+  });
+
+  it("valt terug op collection_id uit de ruwe PDOK-gegevens", () => {
+    const item = {
+      ...baseResult,
+      raw: { properties: { collection_id: "plaats" } },
+    };
+    expect(getCollectionId(item)).toBe("plaats");
+  });
+
+  it("geeft niets terug als beide ontbreken", () => {
+    expect(getCollectionId(baseResult)).toBeUndefined();
   });
 });
 
 describe("SearchResultIcon", () => {
-  it("picks an icon per collection with a marker as fallback", () => {
-    expect(iconFor({ type: "plaats" })).toBe("mdi-city");
-    expect(iconFor({ type: "straat" })).toBe("mdi-map-marker");
-    expect(iconFor({})).toBe("mdi-map-marker");
+  // Elke bekende collectie heeft een eigen icoon; anders volgt een marker.
+  it.each([
+    { case: "een plaats", item: { type: "plaats" }, icon: "mdi-city" },
+    {
+      case: "een onbekende collectie",
+      item: { type: "straat" },
+      icon: "mdi-map-marker",
+    },
+    {
+      case: "een resultaat zonder collectie",
+      item: {},
+      icon: "mdi-map-marker",
+    },
+  ])("toont $icon voor $case", ({ item, icon }) => {
+    expect(iconFor(item)).toBe(icon);
   });
 });

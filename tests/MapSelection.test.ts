@@ -1,4 +1,17 @@
 // @vitest-environment jsdom
+//
+// Tests voor klikken en bewerken op de kaart (Map.client.vue). Echt zijn:
+// de kaart zelf, IssueLayer, useMapIssueInteractions, useEditableMapFeatures
+// en de OpenLayers-interactie Select, die een klik omzet in een selectie.
+//
+// Nep zijn:
+// - de vue3-openlayers-componenten: lege stubs; de stub van ol-source-vector
+//   biedt een echte VectorSource aan (`source`) waar de test features in zet;
+// - MapAddFeature: laat via `drawing` weten of er getekend wordt;
+// - useMapFocus: `focusCluster` onthoudt alleen waarop ingezoomd moest worden;
+// - navigateTo: onthoudt waar de kaart naartoe navigeerde;
+// - de route heeft altijd het filter `?tag=fiets`.
+// Bij de start is onderwerp 1 geselecteerd.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shallowMount, type VueWrapper } from "@vue/test-utils";
 import {
@@ -11,6 +24,7 @@ import {
   watch,
 } from "vue";
 import Feature from "ol/Feature";
+import type Collection from "ol/Collection";
 import VectorSource from "ol/source/Vector";
 import Select from "ol/interaction/Select";
 import { click } from "ol/events/condition";
@@ -20,14 +34,43 @@ import { useMapIssueInteractions } from "../app/composables/useMapIssueInteracti
 import MapComponent from "../app/components/Map.client.vue";
 import { useEditableMapFeatures } from "../app/composables/useEditableMapFeatures";
 
+// ---------------------------------------------------------------------------
+// Testdata
+// ---------------------------------------------------------------------------
+
+const SELECTED_ID = 1;
+const FILTER_QUERY = { tag: "fiets" };
+
+function issueFeature(id: number, geometry = new Point([6, 52])) {
+  return new Feature({ id, geometry });
+}
+
+/** Een cluster zoals OpenLayers dat maakt: de punten staan in `features`. */
+function cluster(...members: Feature[]) {
+  return new Feature({ features: members, geometry: new Point([6, 52]) });
+}
+
+// ---------------------------------------------------------------------------
+// Toestand die de kaart via Nuxt-composables leest
+// ---------------------------------------------------------------------------
+
+let source: VectorSource;
+const editing = ref(false);
+const drawing = ref(false);
+const selectedId = ref<number | null>(SELECTED_ID);
+const issue = ref<unknown>(null);
+const mapIssues = ref<unknown[]>([]);
+const navigate = vi.fn();
+const focusCluster = vi.fn();
+
+// ---------------------------------------------------------------------------
+// Stubs voor OpenLayers- en kaartonderdelen
+// ---------------------------------------------------------------------------
+
 const SelectStub = defineComponent({
   name: "OlInteractionSelect",
   emits: ["select"],
   template: "<div />",
-});
-const MapStub = defineComponent({
-  name: "OlMap",
-  template: "<div><slot /></div>",
 });
 const ModifyStub = defineComponent({
   name: "OlInteractionModify",
@@ -35,44 +78,61 @@ const ModifyStub = defineComponent({
   emits: ["modifyend"],
   template: "<div />",
 });
-const LayerStub = defineComponent({
-  name: "OlVectorLayer",
+const SourceStub = defineComponent({
+  setup(_, { expose }) {
+    expose({ source });
+  },
+  template: "<div><slot /></div>",
+});
+const AddFeatureStub = defineComponent({
+  setup(_, { expose }) {
+    expose({ isDrawing: drawing });
+  },
+  template: "<div />",
+});
+const Container = defineComponent({ template: "<div><slot /></div>" });
+const VectorLayerStub = defineComponent({
   props: ["style"],
   template: "<div><slot /></div>",
 });
-let source: VectorSource;
-let wrapper: VueWrapper;
-let editing: ReturnType<typeof ref<boolean>>;
-let drawing: ReturnType<typeof ref<boolean>>;
-let selectedId: ReturnType<typeof ref<number | null>>;
-let issue: ReturnType<typeof ref>;
-let mapIssues: ReturnType<typeof ref>;
-const navigate = vi.fn();
-const focusCluster = vi.fn();
 
+// ---------------------------------------------------------------------------
+// Mounten en hulpfuncties
+// ---------------------------------------------------------------------------
+
+let wrapper: VueWrapper;
+/** Een echte Select-interactie, gekoppeld aan de stub in de kaart. */
+let select: Select;
+/** Het feature van het geselecteerde onderwerp, zoals de kaart het tekent. */
+let selectedFeature: Feature;
+
+/** Mount de kaart met onderwerp 1 als geselecteerd onderwerp met deze vorm. */
 function mountMap(geometry: Point | LineString | Polygon = new Point([6, 52])) {
-  const feature = new Feature({ id: 1, geometry });
-  source.addFeature(feature);
-  issue.value = {
-    id: 1,
+  selectedFeature = issueFeature(SELECTED_ID, geometry);
+  source.addFeature(selectedFeature);
+  const selectedIssue = {
+    id: SELECTED_ID,
     title: "Onderwerp",
     geometry: {
       type: geometry.getType(),
       coordinates: geometry.getCoordinates(),
     },
   };
-  mapIssues.value = [JSON.parse(JSON.stringify(issue.value))];
+  issue.value = selectedIssue;
+  // De gefilterde lijst heeft een eigen kopie, net als in de echte store.
+  mapIssues.value = [structuredClone(selectedIssue)];
+
   wrapper = shallowMount(MapComponent, {
     global: {
       renderStubDefaultSlot: true,
       stubs: {
         MapIssueLayer: IssueLayer,
-        "ol-map": MapStub,
+        "ol-map": Container,
         "ol-view": true,
         "ol-tile-layer": true,
         "ol-source-xyz": true,
         "ol-source-wmts": true,
-        "ol-vector-layer": LayerStub,
+        "ol-vector-layer": VectorLayerStub,
         "ol-feature": true,
         "ol-geom-point": true,
         "ol-geom-line-string": true,
@@ -80,18 +140,8 @@ function mountMap(geometry: Point | LineString | Polygon = new Point([6, 52])) {
         "ol-attribution-control": true,
         "ol-interaction-select": SelectStub,
         "ol-interaction-modify": ModifyStub,
-        "ol-source-vector": defineComponent({
-          setup(_, { expose }) {
-            expose({ source });
-          },
-          template: "<div><slot /></div>",
-        }),
-        MapAddFeature: defineComponent({
-          setup(_, { expose }) {
-            expose({ isDrawing: drawing });
-          },
-          template: "<div />",
-        }),
+        "ol-source-vector": SourceStub,
+        MapAddFeature: AddFeatureStub,
         MapBaseLayers: true,
         MapControlContainer: true,
         MapResetExtentControl: true,
@@ -104,42 +154,69 @@ function mountMap(geometry: Point | LineString | Polygon = new Point([6, 52])) {
       },
     },
   });
-  const select = new Select({ condition: click, style: null });
+
+  select = new Select({ condition: click, style: null });
   select.on("select", (event) =>
     wrapper.getComponent(SelectStub).vm.$emit("select", event),
   );
-  async function clickMap(hit?: Feature) {
-    select.handleEvent({
-      type: "click",
-      pixel: [10, 10],
-      originalEvent: {
-        shiftKey: false,
-        altKey: false,
-        metaKey: false,
-        ctrlKey: false,
+}
+
+/** Klik op de kaart; zonder `hit` is dat een klik op lege kaartgrond. */
+async function clickMap(hit?: Feature) {
+  select.handleEvent({
+    type: "click",
+    pixel: [10, 10],
+    originalEvent: {
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+    },
+    map: {
+      forEachFeatureAtPixel: (
+        _pixel: unknown,
+        callback: (feature: Feature, layer: unknown) => void,
+      ) => {
+        if (hit) callback(hit, {});
       },
-      map: {
-        forEachFeatureAtPixel: (
-          _pixel: unknown,
-          callback: (f: Feature, layer: unknown) => void,
-        ) => {
-          if (hit) callback(hit, {});
-        },
-      },
-    } as Parameters<Select["handleEvent"]>[0]);
-    await nextTick();
-  }
-  return { feature, select, clickMap };
+    },
+  } as Parameters<Select["handleEvent"]>[0]);
+  await nextTick();
+}
+
+async function startEditing() {
+  editing.value = true;
+  await nextTick();
+}
+
+/** Of de kaart nu een vorm laat bewerken (Modify actief). */
+function isModifyActive() {
+  return wrapper.findComponent(ModifyStub).exists();
+}
+
+/** De features die Modify nu mag aanpassen. */
+function editableFeatures() {
+  const features: Collection<Feature> = wrapper
+    .getComponent(ModifyStub)
+    .props("features");
+  return features.getArray();
+}
+
+/** Waar de kaart naartoe navigeerde, als die navigeerde. */
+function navigations() {
+  return navigate.mock.calls.map(([target]) => target);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   source = new VectorSource();
-  editing = ref(false);
-  drawing = ref(false);
-  selectedId = ref(1);
-  issue = ref(null);
-  mapIssues = ref([]);
+  editing.value = false;
+  drawing.value = false;
+  selectedId.value = SELECTED_ID;
+  issue.value = null;
+  mapIssues.value = [];
+
+  // Nuxt importeert deze functies automatisch; in tests geven we ze zelf mee.
   for (const [name, value] of Object.entries({
     ref,
     computed,
@@ -154,7 +231,7 @@ beforeEach(() => {
   vi.stubGlobal("storeToRefs", (store: unknown) => store);
   vi.stubGlobal("useSelectedIssue", () => ({ issue, selectedId }));
   vi.stubGlobal("useSelectedIssues", () => ({ selectedIssues: mapIssues }));
-  vi.stubGlobal("useRoute", () => ({ query: { tag: "fiets" } }));
+  vi.stubGlobal("useRoute", () => ({ query: FILTER_QUERY }));
   vi.stubGlobal("useMapLayerPreference", () => ({
     preferredLayer: ref("Licht"),
     watchLayerVisibility: vi.fn(),
@@ -178,107 +255,153 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("kaartselectie", () => {
-  it("selecteert een enkelvoudig cluster als onderwerp en zoomt bij meerdere punten", async () => {
-    const state = mountMap();
-    const first = new Feature({ id: 2, geometry: new Point([6, 52]) });
-    await state.clickMap(
-      new Feature({ features: [first], geometry: new Point([6, 52]) }),
-    );
-    expect(navigate).toHaveBeenCalledWith({
-      path: "/kaart/2",
-      query: { tag: "fiets" },
-    });
-    expect(focusCluster).not.toHaveBeenCalled();
-    const second = new Feature({ id: 3, geometry: new Point([6, 52]) });
-    await state.clickMap(
-      new Feature({ features: [first, second], geometry: new Point([6, 52]) }),
-    );
-    expect(focusCluster).toHaveBeenCalledWith([first, second]);
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(state.select.getFeatures().getLength()).toBe(0);
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("Kaartselectie: klikken op een onderwerp", () => {
+  beforeEach(() => mountMap());
+
+  it("gaat naar het aangeklikte onderwerp en houdt het filter in de URL", async () => {
+    await clickMap(issueFeature(2));
+    expect(navigations()).toEqual([{ path: "/kaart/2", query: FILTER_QUERY }]);
   });
-  it("navigeert naar een ander onderwerp en behoudt de filters", async () => {
-    const state = mountMap();
-    await state.clickMap(new Feature({ id: 2, geometry: new Point([6, 52]) }));
+
+  it("selecteert het aangeklikte onderwerp", async () => {
+    await clickMap(issueFeature(2));
     expect(selectedId.value).toBe(2);
-    expect(navigate).toHaveBeenCalledWith({
-      path: "/kaart/2",
-      query: { tag: "fiets" },
-    });
+  });
+
+  it("meldt de klik aan de ouder (feature-clicked)", async () => {
+    await clickMap(issueFeature(2));
     expect(wrapper.emitted("feature-clicked")).toHaveLength(1);
   });
 
-  it.each([undefined, null, "1", NaN, 0, -1])(
-    "negeert features met ongeldig onderwerp-ID %s",
-    async (id) => {
-      const state = mountMap();
-      await state.clickMap(new Feature({ id }));
-      expect(navigate).not.toHaveBeenCalled();
-      expect(selectedId.value).toBe(1);
-    },
-  );
-
+  // Alleen een positief geheel getal is een geldig onderwerp-ID.
   it.each([
-    new Point([6, 52]),
-    new LineString([
-      [6, 52],
-      [6.1, 52.1],
-    ]),
-    new Polygon([
-      [
-        [6, 52],
-        [6.1, 52],
-        [6.1, 52.1],
-        [6, 52],
-      ],
-    ]),
+    { description: "geen ID", id: undefined },
+    { description: "null", id: null },
+    { description: "tekst", id: "1" },
+    { description: "NaN", id: NaN },
+    { description: "0", id: 0 },
+    { description: "negatief", id: -1 },
   ])(
-    "maakt %s direct bewerkbaar en houdt herhaalde selectie uniek",
-    async (geometry) => {
-      const state = mountMap(geometry);
-      editing.value = true;
-      await nextTick();
-      const features = wrapper.getComponent(ModifyStub).props("features");
-      expect(features.getArray()).toEqual([state.feature]);
-      await state.clickMap(state.feature);
-      expect(features.getArray()).toEqual([state.feature]);
-      expect(navigate).not.toHaveBeenCalled();
+    "negeert een feature met ongeldig onderwerp-ID ($description)",
+    async ({ id }) => {
+      await clickMap(new Feature({ id }));
+      expect(navigations()).toEqual([]);
+      expect(selectedId.value).toBe(SELECTED_ID);
     },
   );
+});
 
-  it("houdt de huidige vorm bewerkbaar na klikken op lege kaartgrond", async () => {
-    const state = mountMap();
-    editing.value = true;
-    await nextTick();
-    await state.clickMap();
-    expect(selectedId.value).toBe(1);
-    expect(
-      wrapper.getComponent(ModifyStub).props("features").getArray(),
-    ).toEqual([state.feature]);
+describe("Kaartselectie: clusters", () => {
+  beforeEach(() => mountMap());
+
+  it("gaat bij een cluster van één punt direct naar dat onderwerp", async () => {
+    await clickMap(cluster(issueFeature(2)));
+    expect(navigations()).toEqual([{ path: "/kaart/2", query: FILTER_QUERY }]);
   });
 
-  it("schakelt bewerken uit tijdens tekenen en zolang een andere vorm nog laadt", async () => {
+  it("zoomt bij een cluster van meer punten in op die punten", async () => {
+    const members = [issueFeature(2), issueFeature(3)];
+    await clickMap(cluster(...members));
+    expect(focusCluster).toHaveBeenCalledWith(members);
+  });
+
+  it("navigeert niet bij een cluster van meer punten", async () => {
+    await clickMap(cluster(issueFeature(2), issueFeature(3)));
+    expect(navigations()).toEqual([]);
+  });
+
+  it("haalt het tijdelijke cluster weer uit de selectie", async () => {
+    await clickMap(cluster(issueFeature(2), issueFeature(3)));
+    expect(select.getFeatures().getLength()).toBe(0);
+  });
+});
+
+describe("Kaartselectie: vorm bewerken", () => {
+  it.each([
+    { shape: "punt", geometry: new Point([6, 52]) },
+    {
+      shape: "lijn",
+      geometry: new LineString([
+        [6, 52],
+        [6.1, 52.1],
+      ]),
+    },
+    {
+      shape: "vlak",
+      geometry: new Polygon([
+        [
+          [6, 52],
+          [6.1, 52],
+          [6.1, 52.1],
+          [6, 52],
+        ],
+      ]),
+    },
+  ])(
+    "maakt een $shape van het geselecteerde onderwerp direct bewerkbaar",
+    async ({ geometry }) => {
+      mountMap(geometry);
+      await startEditing();
+      expect(editableFeatures()).toEqual([selectedFeature]);
+    },
+  );
+
+  it("houdt de vorm één keer bewerkbaar als je erop klikt", async () => {
     mountMap();
-    editing.value = true;
-    await nextTick();
-    expect(wrapper.findComponent(ModifyStub).exists()).toBe(true);
+    await startEditing();
+    await clickMap(selectedFeature);
+    expect(editableFeatures()).toEqual([selectedFeature]);
+  });
+
+  it("navigeert niet bij een klik op het onderwerp dat al geselecteerd is", async () => {
+    mountMap();
+    await startEditing();
+    await clickMap(selectedFeature);
+    expect(navigations()).toEqual([]);
+  });
+
+  it("houdt de vorm bewerkbaar na een klik op lege kaartgrond", async () => {
+    mountMap();
+    await startEditing();
+    await clickMap();
+    expect(selectedId.value).toBe(SELECTED_ID);
+    expect(editableFeatures()).toEqual([selectedFeature]);
+  });
+
+  it("stopt met bewerken zolang er getekend wordt", async () => {
+    mountMap();
+    await startEditing();
     drawing.value = true;
     await nextTick();
-    expect(wrapper.findComponent(ModifyStub).exists()).toBe(false);
-    drawing.value = false;
+    expect(isModifyActive()).toBe(false);
+  });
+
+  it("biedt niets te bewerken zolang een nieuw geselecteerd onderwerp nog laadt", async () => {
+    mountMap();
+    await startEditing();
     selectedId.value = 2;
     await nextTick();
-    expect(wrapper.findComponent(ModifyStub).exists()).toBe(false);
-    const next = new Feature({ id: 2, geometry: new Point([6.1, 52.1]) });
+    expect(isModifyActive()).toBe(false);
+  });
+
+  it("maakt een nieuw geselecteerd onderwerp bewerkbaar zodra het geladen is", async () => {
+    mountMap();
+    await startEditing();
+    selectedId.value = 2;
+    await nextTick();
+
+    const next = issueFeature(2, new Point([6.1, 52.1]));
     source.addFeature(next);
     issue.value = {
       id: 2,
       geometry: { type: "Point", coordinates: [6.1, 52.1] },
     };
     await nextTick();
-    expect(
-      wrapper.getComponent(ModifyStub).props("features").getArray(),
-    ).toEqual([next]);
+
+    expect(editableFeatures()).toEqual([next]);
   });
 });
