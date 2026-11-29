@@ -1,9 +1,8 @@
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { getIssueIdFromIdentifier } from "~~/server/utils/issueSlugs";
 
 export default defineEventHandler(async (event) => {
-  const emitter = getEmitter();
   requireUserSession(event);
 
   const id = getRouterParam(event, "id");
@@ -46,7 +45,7 @@ export default defineEventHandler(async (event) => {
   const user = event.context.user;
   const deletedBy = user?.name || user?.username || "Onbekend";
   const deletedByUserId = user?.id || 0;
-  emitter.emit("issue:deleted", {
+  emitEvent("issue:deleted", {
     id: issueId,
     title: issue.title,
     deletedBy,

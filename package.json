@@ -17,7 +17,7 @@
     "postinstall": "nuxt prepare",
     "lint": "eslint . --max-warnings=0 && pnpm format:check",
     "lint:fix": "eslint . --fix --max-warnings=0 && pnpm format",
-    "typecheck": "nuxt typecheck",
+    "typecheck": "nuxt typecheck && vue-tsc --noEmit -p .nuxt/tsconfig.server.json",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:run": "vitest run",

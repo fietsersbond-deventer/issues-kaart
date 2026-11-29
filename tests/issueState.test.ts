@@ -53,7 +53,7 @@ beforeEach(() => {
     },
   }));
   vi.stubGlobal("useTagsApi", () => ({
-    tags: { value: [] },
+    tags: ref([]),
     refreshTags: refreshTagList,
   }));
 });
@@ -112,13 +112,33 @@ it("awaits the initial issue load before exposing SSR store state", async () => 
 });
 it("applies created/modified/deleted notifications and upserts unseen modifications", async () => {
   const store = await setup();
-  message("issue-created", { id: 1, title: "One", geometry, tags: [] });
-  message("issue-modified", { id: 1, title: "Updated", geometry, tags: [] });
-  message("issue-modified", { id: 2, title: "Two", geometry, tags: [] });
+  message("issue-created", {
+    id: 1,
+    title: "One",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
+  message("issue-modified", {
+    id: 1,
+    title: "Updated",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
+  message("issue-modified", {
+    id: 2,
+    title: "Two",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
   expect(store.issues.map((x) => x.title)).toEqual(["Updated", "Two"]);
   message("issue-deleted", { id: 1 });
   expect(store.issues.map((x) => x.id)).toEqual([2]);
-  message("issue-created", { id: 3, title: "Three", geometry, tags: [] });
+  message("issue-created", {
+    id: 3,
+    title: "Three",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
   message("issues-deleted", {
     ids: [2, 9],
     deletedBy: "Me",
@@ -157,7 +177,12 @@ it("keeps a single live preview per selected draft or saved issue and keeps list
   // the map to import): live updates must continue.
   wrappers.splice(0, 1)[0]!.unmount();
   expect(unsubscribe).not.toHaveBeenCalled();
-  message("issue-created", { id: 3, title: "Three", geometry, tags: [] });
+  message("issue-created", {
+    id: 3,
+    title: "Three",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
   expect(store.issues.map((issue) => issue.id)).toContain(3);
   stores.splice(0, 1)[0]!.$dispose();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
@@ -226,8 +251,18 @@ it("refreshes the persisted snapshot after reconnect and does not duplicate crea
   reconnect();
   await nextTick();
   expect(refresh).toHaveBeenCalledTimes(1);
-  message("issue-created", { id: 1, title: "One", geometry, tags: [] });
-  message("issue-created", { id: 1, title: "One", geometry, tags: [] });
+  message("issue-created", {
+    id: 1,
+    title: "One",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
+  message("issue-created", {
+    id: 1,
+    title: "One",
+    geometry: JSON.stringify(geometry),
+    tags: [],
+  });
   expect(store.issues.map((issue) => issue.id)).toEqual([1]);
 });
 

@@ -1,10 +1,11 @@
+import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
-import { replaceTagsForIssue } from "~~/server/utils/issueTags";
+import { hasUnknownTags, replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import {
   getImageVersion,
@@ -14,7 +15,6 @@ import {
 export default defineEventHandler(async (event) => {
   requireUserSession(event);
 
-  const eventEmitter = getEmitter();
   const {
     title,
     slug,
@@ -77,6 +77,7 @@ export default defineEventHandler(async (event) => {
   );
   let result;
   let normalizedTags: string[];
+  let createsTags: boolean;
   db.exec("BEGIN IMMEDIATE");
   try {
     const uniqueSlug = createUniqueIssueSlug(db, slug?.trim() || title);
@@ -90,6 +91,7 @@ export default defineEventHandler(async (event) => {
       JSON.stringify(geometry),
       updatedByUserId,
     );
+    createsTags = hasUnknownTags(db, tags);
     normalizedTags = replaceTagsForIssue(
       db,
       result.lastInsertRowid.toString(),
@@ -104,7 +106,8 @@ export default defineEventHandler(async (event) => {
   const selectStmt = db.prepare(
     "SELECT id, slug, title, description, legend_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
   );
-  const row = selectStmt.get(result.lastInsertRowid);
+  const row = selectStmt.get(result.lastInsertRowid) as
+    Omit<IssueRecord, "imageUrl" | "tags"> | undefined;
   if (!row) {
     throw createError({
       statusCode: 500,
@@ -123,7 +126,8 @@ export default defineEventHandler(async (event) => {
   const createdByUserId = user?.id || 0;
 
   // Emit with user info
-  eventEmitter.emit("issue:created", {
+  if (createsTags) emitEvent("tags:changed");
+  emitEvent("issue:created", {
     ...row,
     imageUrl,
     tags: normalizedTags,

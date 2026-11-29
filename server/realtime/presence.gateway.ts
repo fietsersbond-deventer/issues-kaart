@@ -1,6 +1,7 @@
 import type { Peer as WebSocketPeer } from "crossws";
 import type { OnlineUser } from "~~/shared/types/WebSocketMessages";
 import type { User } from "../database/schema";
+import { defineGateway } from "./gateway";
 
 const onlineUsers = new Map<string, OnlineUser>();
 
@@ -56,3 +57,12 @@ export function cleanupPresenceForPeer(peer: WebSocketPeer) {
     }, 1000);
   }
 }
+
+/** Online users, shared among logged-in users. */
+export default defineGateway({
+  name: "presence",
+  open(peer, user) {
+    if (user) initializePresenceForPeer(peer, user);
+  },
+  close: cleanupPresenceForPeer,
+});

@@ -1,3 +1,4 @@
+import { emitEvent } from "~~/server/utils/serverEvents";
 import type { LegendRow } from "~~/shared/types/LegendRow";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { Legend } from "~~/server/database/schema";
@@ -41,5 +42,6 @@ export default defineEventHandler(async (event) => {
       message: "Failed to fetch created legend item",
     });
   }
+  emitEvent("categories:changed");
   return toLegendType(row as unknown as LegendRow);
 });

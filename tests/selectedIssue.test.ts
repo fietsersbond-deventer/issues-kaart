@@ -224,7 +224,11 @@ describe("geselecteerd onderwerp", () => {
   it("werkt het geselecteerde onderwerp bij vanuit een websocketbericht", () => {
     receive({
       type: "issue-modified",
-      payload: { ...loadedIssue, title: "Gewijzigd" },
+      payload: {
+        ...loadedIssue,
+        title: "Gewijzigd",
+        geometry: JSON.stringify(loadedIssue.geometry),
+      },
     });
     expect(store.issue?.title).toBe("Gewijzigd");
   });
@@ -246,12 +250,21 @@ describe("geselecteerd onderwerp", () => {
   it("behoudt gegevens als een categorie ontbreekt en negeert wijzigingen van andere onderwerpen", () => {
     receive({
       type: "issue-modified",
-      payload: { ...loadedIssue, legend_id: 99 },
+      payload: {
+        ...loadedIssue,
+        legend_id: 99,
+        geometry: JSON.stringify(loadedIssue.geometry),
+      },
     });
     expect(store.issue?.legend_id).toBe(99);
     receive({
       type: "issue-modified",
-      payload: { ...loadedIssue, id: 2, title: "Ander" },
+      payload: {
+        ...loadedIssue,
+        id: 2,
+        title: "Ander",
+        geometry: JSON.stringify(loadedIssue.geometry),
+      },
     });
     expect(store.issue?.id).toBe(1);
   });

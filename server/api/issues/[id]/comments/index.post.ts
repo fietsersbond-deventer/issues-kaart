@@ -1,7 +1,7 @@
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
 import { createComment } from "~~/server/utils/comments";
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 
 export default defineEventHandler(async (event) => {
   requireUserSession(event);
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const createdBy = user?.name || user?.username || "Onbekend";
   const createdByUserId = user?.id ?? 0;
 
-  getEmitter().emit("comment:created", {
+  emitEvent("comment:created", {
     ...comment,
     createdBy,
     createdByUserId,

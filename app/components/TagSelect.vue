@@ -32,7 +32,9 @@ import type { Tag } from "~~/shared/types/Tag";
 const selected = defineModel<string[]>({ required: true });
 defineProps<{ label?: string }>();
 
-const { tags, getTag } = useTagsApi();
+const tagsApi = useTagsApi();
+const { getTag } = tagsApi;
+const { tags } = storeToRefs(tagsApi);
 
 type Option = string | { title: string; value: string };
 

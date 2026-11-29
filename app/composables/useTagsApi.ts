@@ -1,6 +1,6 @@
 import type { Tag } from "~~/shared/types/Tag";
 
-export const useTagsApi = () => {
+export const useTagsApi = defineStore("tags", () => {
   const { token } = useAuth();
 
   const headers = computed(() => ({
@@ -11,6 +11,15 @@ export const useTagsApi = () => {
   const { data: tags, refresh: refreshTags } = useFetch<Tag[]>("/api/tags", {
     default: () => [],
   });
+
+  // Changes by other clients, and those missed while disconnected.
+  const ws = useRealtime();
+  onScopeDispose(
+    ws.subscribe((message) => {
+      if (message.type === "tags-changed") void refreshTags();
+    }),
+  );
+  onScopeDispose(ws.onReconnect(() => void refreshTags()));
 
   const list = computed(() => tags.value.map((tag) => tag.tag));
 
@@ -79,4 +88,4 @@ export const useTagsApi = () => {
     remove,
     refreshTags,
   };
-};
+});

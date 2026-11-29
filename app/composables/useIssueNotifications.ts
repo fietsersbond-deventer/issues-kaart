@@ -1,6 +1,3 @@
-import type { Issue } from "~~/shared/types/Issue";
-import type { WebSocketMessage } from "~~/shared/types/WebSocketMessages";
-
 /**
  * Handles notifications for issue mutations
  * - Editor gets snackbar with confirmation ("Opgeslagen", "Verwijderd")
@@ -18,10 +15,7 @@ export function useIssueNotifications() {
 
     switch (parsed.type) {
       case "issue-created": {
-        const payload = parsed.payload as Issue & {
-          createdBy: string;
-          createdByUserId: number;
-        };
+        const payload = parsed.payload;
         const isOwnAction =
           Number(authData.value?.id) === payload.createdByUserId;
 
@@ -38,10 +32,7 @@ export function useIssueNotifications() {
         break;
       }
       case "issue-modified": {
-        const payload = parsed.payload as Issue & {
-          modifiedBy: string;
-          modifiedByUserId: number;
-        };
+        const payload = parsed.payload;
         const isOwnAction =
           Number(authData.value?.id) === payload.modifiedByUserId;
 
@@ -58,7 +49,7 @@ export function useIssueNotifications() {
         break;
       }
       case "issues-imported": {
-        const payload = (parsed as WebSocketMessage<"issues-imported">).payload;
+        const payload = parsed.payload;
         const isOwnAction =
           Number(authData.value?.id) === payload.createdByUserId;
         if (!isOwnAction) {
@@ -70,7 +61,7 @@ export function useIssueNotifications() {
         break;
       }
       case "issues-deleted": {
-        const payload = (parsed as WebSocketMessage<"issues-deleted">).payload;
+        const payload = parsed.payload;
         const count = payload.ids.length;
         const isOwnAction =
           Number(authData.value?.id) === payload.deletedByUserId;
