@@ -248,6 +248,22 @@ export default defineNuxtConfig({
       ],
     },
 
+    build: {
+      // The entry chunk holds the framework (Vue, Nuxt, Vuetify, router,
+      // pinia) at ~575 kB minified. OpenLayers is split into the map chunks.
+      chunkSizeWarningLimit: 700,
+      rolldownOptions: {
+        checks: {
+          // Timing report per build; informational, not actionable.
+          bundlerTimings: false,
+          // Only triggered by @sidebase/nuxt-auth, which imports its own
+          // middleware both statically and dynamically. Nuxt overrides
+          // onwarn for the server build, so it cannot be filtered there.
+          ineffectiveDynamicImport: false,
+        },
+      },
+    },
+
     server: {
       allowedHosts: true,
     },

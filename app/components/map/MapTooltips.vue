@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import OlOverlay from "vue3-openlayers/map/OlOverlay";
 import type { Feature } from "ol";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";

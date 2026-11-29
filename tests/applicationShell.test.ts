@@ -19,7 +19,6 @@ import Index from "../app/pages/index.vue";
 import type { Issue } from "../shared/types/Issue";
 import { isExistingIssue } from "../shared/types/Issue";
 import type { ModuleRuntimeHooks } from "vuetify-nuxt-module";
-vi.mock("vue3-openlayers", () => ({ default: { install: vi.fn() } }));
 const MapSlot = defineComponent({
   template:
     '<div><slot name="bottom-left-controls" :map-width="800" /><slot name="top-left-controls" /></div>',
@@ -505,12 +504,6 @@ it("initializes analytics, records page views/events and installs OpenLayers", a
       "Test",
       1,
     ]);
-    vi.stubGlobal("defineNuxtPlugin", <T>(fn: T) => fn);
-    const openlayers = (await import("../app/plugins/openlayers.client"))
-      .default;
-    const use = vi.fn();
-    openlayers({ vueApp: { use } } as never);
-    expect(use).toHaveBeenCalledWith(expect.anything(), { debug: false });
   } finally {
     scope.stop();
     vi.useRealTimers();

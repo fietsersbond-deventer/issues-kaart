@@ -145,8 +145,8 @@ function mountMap(withSlots = false) {
         SizeCalculator: Size,
         MapAddFeature: AddFeature,
         "ol-tile-layer": Tile,
-        "ol-source-xyz": true,
-        "ol-source-wmts": true,
+        OlSourceXYZ: true,
+        OlSourceWMTS: true,
         "ol-vector-layer": Vector,
         "ol-source-vector": Container,
         "ol-feature": FeatureStub,
@@ -285,20 +285,24 @@ describe("kaartcontract vóór opsplitsing", () => {
 
   it("behoudt bronnen, attributie en RD-projectie", () => {
     mountMap();
-    const xyz = wrapper.findAll("ol-source-xyz-stub");
+    const xyz = wrapper.findAllComponents({ name: "OlSourceXYZ" });
     expect(xyz[0]!.attributes("url")).toContain("cartodb-basemaps");
     expect(xyz[0]!.attributes("attributions")).toContain("CARTO");
     expect(xyz[1]!.attributes("url")).toContain("tile-cyclosm");
     expect(xyz[1]!.attributes("attributions")).toContain("OpenStreetMap");
-    const wmts = wrapper.findAll("ol-source-wmts-stub");
+    const wmts = wrapper.findAllComponents({ name: "OlSourceWMTS" });
     expect(wmts.map((w) => w.attributes("layer"))).toEqual([
       "Actueel_ortho25",
       "labels",
     ]);
     expect(wmts[0]!.attributes("attributions")).toContain("Kadaster");
     expect(wmts.map((w) => w.attributes("url"))).toEqual([
-      "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0?TILEMATRIXSET=EPSG:28992",
-      "https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0?TILEMATRIXSET=EPSG:28992",
+      "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0",
+      "https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0",
+    ]);
+    expect(wmts.map((w) => w.attributes("matrixset"))).toEqual([
+      "EPSG:28992",
+      "EPSG:28992",
     ]);
     expect(
       wrapper.findAllComponents(Tile).map((w) => w.props("baseLayer")),

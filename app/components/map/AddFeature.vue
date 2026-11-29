@@ -3,6 +3,7 @@
 </template>
 
 <script setup lang="ts">
+import OlInteractionDraw from "vue3-openlayers/interactions/OlInteractionDraw";
 import type { DrawEvent } from "ol/interaction/Draw";
 import type { Feature } from "ol";
 import type { Point, LineString, Polygon } from "ol/geom";

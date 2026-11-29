@@ -1,5 +1,5 @@
 import type { MapIssue, NewIssue } from "~~/shared/types/Issue";
-import type { Feature } from "ol";
+import type { FeatureLike } from "ol/Feature";
 import { Style, Circle, Fill, Stroke, Icon, Text } from "ol/style";
 import Color from "color";
 import { getContrastColor } from "./getContrastColor";
@@ -23,7 +23,7 @@ export function getClusterMapStyle(count: number, color: string): Style {
 
 /** Builds the current map style without owning reactive map state. */
 export function getIssueMapStyle(
-  feature: Feature,
+  feature: FeatureLike,
   issue: MapIssue | NewIssue | undefined,
   selected: boolean,
   zoom: number,
