@@ -156,6 +156,12 @@ watch(
   display: block;
 }
 
+/* Een inline img laat onder zich ruimte vrij voor de baseline; de overlay-knop
+   (inset: 0) zou die strook ook bedekken en als grijze rand tonen. */
+.streetview-embed img {
+  display: block;
+}
+
 /* Zelfde beeldverhouding (8:5 = 640:400) als de server-side opgehaalde
    voorvertoning, zodat het live iframe na het klikken exact hetzelfde stukje
    van de panoramafoto laat zien (een afwijkende beeldverhouding zorgt voor een
