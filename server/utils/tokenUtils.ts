@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import type { User } from "../database/schema";
 import { getDb } from "./db";
 
-const JWT_SECRET = process.env.NUXT_JWT_SECRET || "your-secret-key";
+const JWT_SECRET = process.env.NUXT_JWT_SECRET;
 // const REFRESH_TOKEN_EXPIRY = "30d"; // 30 days
 const ACCESS_TOKEN_EXPIRY = "4h"; // 4 hours
 
