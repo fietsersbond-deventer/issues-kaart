@@ -28,6 +28,8 @@
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "test:e2e:debug": "pnpm run typecheck:e2e && playwright test --debug=inspector",
     "test:e2e:ci": "pnpm run test:e2e --forbid-only --trace on",
+    "stress": "bash stress/artillery.sh",
+    "stress:instances": "node scripts/stress-instances.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

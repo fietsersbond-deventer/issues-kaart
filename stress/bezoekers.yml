@@ -1,0 +1,120 @@
+# Stresstest voor anonieme bezoekers. Alleen GET-verzoeken: veilig voor productie.
+# Starten via stress/artillery.sh; zie docs/stresstests.md.
+#
+# Elke virtuele gebruiker kiest een basis-URL uit TARGETS (kommagescheiden),
+# zodat één run meerdere instanties tegelijk kan belasten.
+# Reacties vereisen inloggen en zitten er niet in.
+# Statische bestanden (/_nuxt/*) en kaarttegels worden niet opgevraagd.
+config:
+  # Wordt door --target overschreven; verzoeken gebruiken {{ baseUrl }}.
+  target: "http://localhost:3000"
+  processor: "./processor.mjs"
+  http:
+    timeout: 30
+  defaults:
+    headers:
+      # Zelfde browserheaders als scripts/smoke-agent.mjs, zodat SSR de
+      # client hints verwerkt zoals bij een echte browser.
+      user-agent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+      sec-ch-viewport-width: "1280"
+      sec-ch-viewport-height: "800"
+  ensure:
+    thresholds:
+      - http.response_time.p95: 1000
+    maxErrorRate: 1
+  phases:
+    - name: smoke
+      duration: 30
+      arrivalRate: 1
+  environments:
+    # Controle of alles werkt: 1 nieuwe bezoeker per seconde.
+    smoke:
+      phases:
+        - name: smoke
+          duration: 30
+          arrivalRate: 1
+    # Druk moment: oplopend naar 5 nieuwe bezoekers per seconde.
+    load:
+      phases:
+        - name: opwarmen
+          duration: 60
+          arrivalRate: 1
+          rampTo: 5
+        - name: belasting
+          duration: 300
+          arrivalRate: 5
+    # Zoeken naar de grens: oplopend naar 30 nieuwe bezoekers per seconde.
+    stress:
+      phases:
+        - name: opwarmen
+          duration: 60
+          arrivalRate: 2
+          rampTo: 10
+        - name: oplopend
+          duration: 300
+          arrivalRate: 10
+          rampTo: 30
+        - name: piek
+          duration: 120
+          arrivalRate: 30
+    # Gebruikt door scripts/stress-instances.mjs: vaste belasting over alle instanties.
+    instances:
+      phases:
+        - name: instanties
+          duration: "{{ $env.DURATION }}"
+          # Totaal aantal bezoekers, gelijk verdeeld; arrivalRate moet een geheel getal zijn.
+          arrivalCount: "{{ $env.ARRIVAL_COUNT }}"
+
+scenarios:
+  - name: Kaart bekijken
+    weight: 6
+    beforeScenario: pickTarget
+    flow:
+      - get:
+          url: "{{ baseUrl }}/kaart"
+      - get:
+          url: "{{ baseUrl }}/api/legends"
+      - get:
+          url: "{{ baseUrl }}/api/texts"
+      - think: 3
+      - loop:
+          - get:
+              url: "{{ baseUrl }}/api/issues?fields=id,slug,title,legend_id,geometry,imageUrl,tags"
+              afterResponse: pickIssue
+          - get:
+              url: "{{ baseUrl }}/api/issues/{{ issueId }}"
+              # Een afdeling zonder onderwerpen heeft niets om te openen.
+              ifTrue: "issueId"
+          - think: 5
+        count: 3
+
+  - name: Gedeelde link openen
+    weight: 2
+    beforeScenario: pickTarget
+    flow:
+      # Een echte bezoeker kent de slug al; dit verzoek kiest er een.
+      - get:
+          url: "{{ baseUrl }}/api/issues?fields=id,slug"
+          afterResponse: pickIssue
+      - get:
+          url: "{{ baseUrl }}/kaart/{{ issueSlug }}"
+          ifTrue: "issueId"
+
+  - name: Lijst doorzoeken
+    weight: 2
+    beforeScenario: pickTarget
+    flow:
+      - get:
+          url: "{{ baseUrl }}/lijst"
+      - get:
+          url: "{{ baseUrl }}/api/issues/search?page=1&itemsPerPage=10"
+          afterResponse: collectThumbnails
+      - loop:
+          - get:
+              url: "{{ baseUrl }}{{ $loopElement }}"
+        over: thumbnails
+      - think: 3
+      - get:
+          url: "{{ baseUrl }}/api/issues/search?page=1&itemsPerPage=10&search=fiets"
+      - get:
+          url: "{{ baseUrl }}/api/issues/search?page=2&itemsPerPage=10"
