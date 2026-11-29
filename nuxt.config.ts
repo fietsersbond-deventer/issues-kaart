@@ -256,10 +256,6 @@ export default defineNuxtConfig({
         checks: {
           // Timing report per build; informational, not actionable.
           bundlerTimings: false,
-          // Only triggered by @sidebase/nuxt-auth, which imports its own
-          // middleware both statically and dynamically. Nuxt overrides
-          // onwarn for the server build, so it cannot be filtered there.
-          ineffectiveDynamicImport: false,
         },
       },
     },
