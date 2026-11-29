@@ -85,3 +85,26 @@ test("7 — another browser receives real create, update, delete and reconnect r
   await expect(list.issueCell("E2E Polygon")).toBeVisible();
   await expect(list.issueCell(/Realtime|Na herstel/)).toHaveCount(0);
 });
+
+test("8 — an open editor receives categories and tags created in another browser", async ({
+  app,
+  secondUser,
+}) => {
+  await app.loginPage.login();
+  await app.issueMap.editIssue(101);
+  const other = await secondUser();
+  await other.categories.goto();
+  await other.categories.create();
+  await other.categories.name.fill("E2E Live categorie");
+  await other.categories.submit();
+  await expect(other.categories.cell("E2E Live categorie")).toBeVisible();
+  await other.tags.goto();
+  await other.tags.create();
+  await other.tags.label.fill("E2E Live tag");
+  await other.tags.submit();
+  await expect(other.tags.cell("E2E Live tag")).toBeVisible();
+  // Without reloading, the editor offers both.
+  await app.issueMap.editor.selectCategory("E2E Live categorie");
+  await app.issueMap.editor.selectTag("E2E Live tag");
+  await app.issueMap.editor.cancel();
+});
