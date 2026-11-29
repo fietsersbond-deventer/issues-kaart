@@ -193,9 +193,13 @@ afterEach(() => {
 // ===========================================================================
 
 describe("zoekveld op de kaart", () => {
+  const focusGazetteer = vi.fn();
   const Gazetteer = defineComponent({
     name: "GazetteerBoundary",
     emits: ["update:modelValue"],
+    setup(_, { expose }) {
+      expose({ focus: focusGazetteer });
+    },
     template: "<div />",
   });
 
@@ -225,6 +229,7 @@ describe("zoekveld op de kaart", () => {
   beforeEach(() => {
     vi.stubGlobal("transformBboxToOpenLayers", transformBboxToOpenLayers);
     view = { fit: vi.fn(), animate: vi.fn(), getZoom: () => 12 };
+    focusGazetteer.mockReset();
     wrapper = mount(Search, {
       global: {
         provide: { map: { getView: () => view } },
@@ -257,6 +262,13 @@ describe("zoekveld op de kaart", () => {
     expect(isSearchVisible()).toBe(false);
     await openSearch();
     expect(isSearchVisible()).toBe(true);
+  });
+
+  it("geeft het zoekveld focus zodra het uitklapt", async () => {
+    expect(focusGazetteer).not.toHaveBeenCalled();
+    await openSearch();
+    await flushPromises();
+    expect(focusGazetteer).toHaveBeenCalledOnce();
   });
 
   it("past de kaart in op het vak van een gekozen resultaat", async () => {

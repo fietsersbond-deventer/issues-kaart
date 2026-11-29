@@ -5,7 +5,7 @@
     </v-btn>
     <v-expand-x-transition>
       <v-card v-show="active" flat class="search-card bg-surface-bright">
-        <GazetteerSearch v-model="location" />
+        <GazetteerSearch ref="gazetteer" v-model="location" />
       </v-card>
     </v-expand-x-transition>
   </div>
@@ -18,10 +18,16 @@ import { fromLonLat } from "ol/proj";
 const active = ref(false);
 const location = ref<SearchResult | undefined>();
 const map = inject<OlMap>("map");
+// Gekoppeld aan ref="gazetteer"; geeft alleen toegang tot wat GazetteerSearch
+// via defineExpose aanbiedt. Het type is niet gecontroleerd tegen die component.
+const gazetteer = useTemplateRef<{ focus: () => void }>("gazetteer");
 
-// Wis de selectie zodra de zoekbalk wordt dichtgeklapt.
+// Geef het zoekveld focus bij uitklappen; wis de selectie bij dichtklappen.
+// nextTick: pas na de hele render-flush heeft v-show het veld zichtbaar gemaakt;
+// een verborgen element kan geen focus krijgen (flush: "post" is te vroeg).
 watch(active, (isActive) => {
-  if (!isActive) location.value = undefined;
+  if (isActive) void nextTick(() => gazetteer.value?.focus());
+  else location.value = undefined;
 });
 
 watch(location, (selected) => {
@@ -70,10 +76,19 @@ function zoomToResult(result: SearchResult) {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
-/* Krimpt mee met de kaartbreedte, die kleiner wordt door het zijpaneel. */
+/* Krimpt mee met de kaartbreedte, die kleiner wordt door het zijpaneel.
+   De marge houdt het zoekveld los van de ronde zoekknop. */
 .search-card {
   width: 600px;
+  margin-left: 4px;
   flex: 0 1 auto;
   min-width: 0;
+}
+
+/* Zonder verticale padding blijft de balk 40px hoog, net als de knop;
+   anders zakt de knop bij uitklappen een paar pixels. */
+.search-card :deep(> div) {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
 }
 </style>

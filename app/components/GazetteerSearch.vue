@@ -1,6 +1,11 @@
 <template>
   <div class="bg-surface-bright d-flex align-center ga-2 py-1">
-    <div id="search-autocomplete" class="w-100" style="height: 40px">
+    <div
+      id="search-autocomplete"
+      ref="container"
+      class="w-100"
+      style="height: 40px"
+    >
       <v-menu
         v-model="menuOpen"
         :close-on-content-click="false"
@@ -12,6 +17,9 @@
             v-model="searchInput"
             placeholder="Zoeken"
             density="compact"
+            variant="solo"
+            flat
+            bg-color="transparent"
             :class="['c-gazetteer', 'bg-surface-bright']"
             :loading="isLoading"
             hide-details
@@ -135,6 +143,15 @@ function getLabelHtml(item: any): string | undefined {
 }
 
 const searchInput = ref("");
+// De ref zit op de omringende div en niet op v-text-field: de activator-props
+// van v-menu bevatten zelf een ref waarmee het menu zich positioneert. Een
+// eigen ref op het tekstveld overschrijft die en zet de dropdown linksboven.
+const container = useTemplateRef<HTMLElement>("container");
+
+// Laat de ouder (map/Search.vue) het zoekveld focus geven bij uitklappen.
+defineExpose({
+  focus: () => container.value?.querySelector("input")?.focus(),
+});
 const isLoading = ref(false);
 const selected = defineModel<SearchResult | undefined>();
 const entries = ref<SearchResult[]>([]);
