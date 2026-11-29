@@ -3,6 +3,7 @@ import type { H3Event } from "h3";
 import bcrypt from "bcryptjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { member, migratedDatabase, routeHarness, seed } from "./helpers/server";
+import { getEmitter } from "../server/utils/getEmitter";
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
 let h: ReturnType<typeof routeHarness>;
@@ -101,6 +102,8 @@ describe("admin boundary and metadata persistence", () => {
     });
   });
   it("creates and retrieves a category, updates its metadata, and deletes unused categories", async () => {
+    const changed = vi.fn();
+    getEmitter().on("categories:changed", changed);
     h.input.body = {
       name: "Lighting",
       description: "Night routes",
@@ -134,6 +137,9 @@ describe("admin boundary and metadata persistence", () => {
     await expect(call("legends/[id].get")).rejects.toMatchObject({
       statusCode: 404,
     });
+    // create, two updates and delete each notify the clients
+    expect(changed).toHaveBeenCalledTimes(4);
+    getEmitter().off("categories:changed", changed);
   });
   it("protects categories in use and reports usage identities", async () => {
     db.prepare(
@@ -247,6 +253,8 @@ describe("admin boundary and metadata persistence", () => {
     },
   );
   it("allows ordinary users to create, update and delete tags", async () => {
+    const changed = vi.fn();
+    getEmitter().on("tags:changed", changed);
     h.event.context.user = member;
     h.input.body = { tag: "bike" };
     const tag = (await call("tags/index.post")) as { id: number };
@@ -258,6 +266,8 @@ describe("admin boundary and metadata persistence", () => {
       label: "Bike",
     });
     expect(await call("tags/[id].delete")).toEqual({ success: true });
+    expect(changed).toHaveBeenCalledTimes(3);
+    getEmitter().off("tags:changed", changed);
   });
   it("updates text with type-specific validation and records the editor", async () => {
     expect(await call("texts/index.get")).toHaveLength(4);

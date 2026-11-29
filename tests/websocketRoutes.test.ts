@@ -42,6 +42,11 @@ beforeAll(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("defineWebSocketHandler", (handlers: Handlers) => handlers);
   ws = (await import("../server/routes/ws")).default as unknown as Handlers;
+  // Nitro runs the realtime plugin at startup.
+  vi.stubGlobal("defineNitroPlugin", (plugin: () => void) => plugin);
+  const plugin = (await import("../server/plugins/realtime"))
+    .default as unknown as () => void;
+  plugin();
 });
 beforeEach(() => {
   verify.mockReset().mockResolvedValue(testUser);
@@ -57,7 +62,13 @@ it("identifies users by the auth cookie, initializes their channels and cleans u
   await ws.open(cast(p));
   expect(verify).toHaveBeenLastCalledWith("valid");
   expect(getPeerSession("authorized")!.user.id).toBe(1);
-  expect(sent(p)).toEqual(["peer-connected", "editing-status", "online-users"]);
+  // The peer ID comes first; the plugins' snapshots follow in any order.
+  expect(sent(p)[0]).toBe("peer-connected");
+  expect(sent(p).toSorted()).toEqual([
+    "editing-status",
+    "online-users",
+    "peer-connected",
+  ]);
   expect(p.subscribe).toHaveBeenCalledWith("presence");
   expect(p.subscribe).toHaveBeenCalledWith("editing-status");
   ws.message(cast(p), { toString: () => JSON.stringify({ type: "unknown" }) });
@@ -89,6 +100,19 @@ it("treats visitors without a valid cookie or from another origin as anonymous",
   expect(verify).toHaveBeenCalledTimes(1);
   visitors.forEach((visitor) => ws.close(cast(visitor)));
 });
+it("ignores a peer that closed while its token was being verified", async () => {
+  let resolve: (user: typeof testUser) => void = () => {};
+  verify.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  const p = peer("gone");
+  const opening = ws.open(cast(p));
+  ws.close(cast(p));
+  resolve(testUser);
+  await opening;
+  expect(getPeerSession("gone")).toBeUndefined();
+  expect(p.send).not.toHaveBeenCalled();
+  getEmitter().emit("issue:created", { id: 3 });
+  expect(p.send).not.toHaveBeenCalled();
+});
 it("accepts non-browser clients without an origin", async () => {
   const p = peer("cli", { origin: "" });
   await ws.open(cast(p));
@@ -107,16 +131,20 @@ it("broadcasts issue notifications to every peer and never to closed peers", asy
     ["issue:deleted", "issue-deleted"],
     ["issues:imported", "issues-imported"],
     ["issues:deleted", "issues-deleted"],
+    ["categories:changed", "categories-changed"],
+    ["tags:changed", "tags-changed"],
   ]) {
-    const payload = { id: 1, title: "Issue", ids: [1] };
+    const payload = event!.endsWith(":changed")
+      ? {}
+      : { id: 1, title: "Issue", ids: [1] };
     getEmitter().emit(event!, payload);
     expect(a.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
     expect(b.send).toHaveBeenLastCalledWith(JSON.stringify({ type, payload }));
   }
   ws.close(cast(a));
   getEmitter().emit("issue:created", { id: 2 });
-  expect(a.send).toHaveBeenCalledTimes(5);
-  expect(b.send).toHaveBeenCalledTimes(6);
+  expect(a.send).toHaveBeenCalledTimes(7);
+  expect(b.send).toHaveBeenCalledTimes(8);
   ws.close(cast(b));
 });
 it("broadcasts comment events only to logged-in peers that are still connected", async () => {

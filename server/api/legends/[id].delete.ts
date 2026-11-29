@@ -1,3 +1,4 @@
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
 
@@ -35,5 +36,6 @@ export default defineEventHandler(async (event) => {
       message: `Legenda item met ID ${id} kon niet worden gevonden`,
     });
   }
+  emitEvent("categories:changed");
   return { success: true };
 });

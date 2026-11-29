@@ -116,7 +116,9 @@ const headers = [
   { title: "Acties", value: "actions", sortable: false },
 ];
 
-const { tags, remove, refreshTags } = useTagsApi();
+const tagsApi = useTagsApi();
+const { remove, refreshTags } = tagsApi;
+const { tags } = storeToRefs(tagsApi);
 const editorRef = ref();
 const editorOpen = ref(false);
 const deleteDialog = ref(false);

@@ -14,7 +14,7 @@ import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getDb } from "~~/server/utils/db";
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import {
   MAX_TAGS_PER_ISSUE,
@@ -314,7 +314,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
   await removeImportImages(imageIds);
 
   // One notification for the whole import instead of one per issue.
-  getEmitter().emit("issues:imported", {
+  emitEvent("issues:imported", {
     count: issues.length,
     createdBy: user?.name || user?.username || "Onbekend",
     createdByUserId: user?.id || 0,

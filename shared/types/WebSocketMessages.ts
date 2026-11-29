@@ -1,6 +1,6 @@
 // Shared WebSocket message types for both client and server
 
-import type { Issue } from "./Issue";
+import type { IssueRecord } from "./Issue";
 import type { Comment } from "./Comment";
 
 export interface OnlineUser {
@@ -37,8 +37,11 @@ export interface WebSocketEvents {
   "peer-connected": string; // peer ID
 
   // Issue notification messages
-  "issue-created": Issue & { createdBy: string; createdByUserId: number };
-  "issue-modified": Issue & { modifiedBy: string; modifiedByUserId: number };
+  "issue-created": IssueRecord & { createdBy: string; createdByUserId: number };
+  "issue-modified": IssueRecord & {
+    modifiedBy: string;
+    modifiedByUserId: number;
+  };
   "issue-deleted": {
     id: number;
     title: string;
@@ -58,6 +61,10 @@ export interface WebSocketEvents {
     deletedBy: string;
     deletedByUserId: number;
   };
+
+  // Category or tag added, changed or removed: clients reload the list.
+  "categories-changed": undefined;
+  "tags-changed": undefined;
 
   // Comment notification messages (authenticated channel only)
   "comment-created": Comment & { createdBy: string; createdByUserId: number };

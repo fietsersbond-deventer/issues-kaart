@@ -436,11 +436,19 @@ describe("issue persistence contracts with the migrated schema", () => {
     });
   });
   it("supports tags-only updates and preserves tags when changing only title", async () => {
+    const tagsChanged = vi.fn();
+    getEmitter().on("tags:changed", tagsChanged);
     await create();
+    expect(tagsChanged).toHaveBeenCalledTimes(1);
     h.input.body = { tags: ["only"] };
     expect((await routes.update(h.event)).tags).toEqual(["only"]);
+    expect(tagsChanged).toHaveBeenCalledTimes(2);
     h.input.body = { title: "Rename" };
     expect((await routes.update(h.event)).tags).toEqual(["only"]);
+    // Existing tags: other clients already know them.
+    h.input.body = { tags: ["only", "bike"] };
+    await routes.update(h.event);
+    expect(tagsChanged).toHaveBeenCalledTimes(2);
   });
   it.each(["create", "update", "remove"] as const)(
     "denies unauthenticated %s before writing",

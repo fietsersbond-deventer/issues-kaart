@@ -22,8 +22,8 @@ import {
 } from "../server/utils/peerSession";
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
-let locks: typeof import("../server/utils/lockHandler");
-let presence: typeof import("../server/utils/presenceHandler");
+let locks: typeof import("../server/realtime/locks.gateway");
+let presence: typeof import("../server/realtime/presence.gateway");
 function peer(id: string) {
   return {
     toString: () => id,
@@ -48,8 +48,8 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   db = await migratedDatabase();
   seed(db);
-  locks = await import("../server/utils/lockHandler");
-  presence = await import("../server/utils/presenceHandler");
+  locks = await import("../server/realtime/locks.gateway");
+  presence = await import("../server/realtime/presence.gateway");
   setPeerSession("a", user());
   setPeerSession("b", user(member));
   a.send.mockClear();

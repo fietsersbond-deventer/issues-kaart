@@ -24,6 +24,14 @@ export type Issue = BaseIssue & {
   imageUrl: string | null; // URL path to image endpoint if issue has image
 };
 
+/**
+ * An issue as the server reads it from the database: geometry as GeoJSON
+ * text and only the legend ID. Clients parse and enrich it.
+ */
+export type IssueRecord = Omit<Issue, "geometry" | "legend"> & {
+  geometry: string;
+};
+
 export type NewIssue = Omit<
   Issue,
   | "id"

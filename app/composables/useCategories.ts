@@ -19,6 +19,15 @@ export const useCategories = defineStore("categories", () => {
   // Use manual refresh approach for better reactivity control
   const { data: categories, refresh } = useFetch<Legend[]>("/api/legends", {});
 
+  // Changes by other clients, and those missed while disconnected.
+  const ws = useRealtime();
+  onScopeDispose(
+    ws.subscribe((message) => {
+      if (message.type === "categories-changed") void refresh();
+    }),
+  );
+  onScopeDispose(ws.onReconnect(() => void refresh()));
+
   async function getUsage() {
     const result = await $fetch<
       Record<
@@ -34,12 +43,14 @@ export const useCategories = defineStore("categories", () => {
     return result as LegendUsage;
   }
 
-  function create(legend: Partial<Legend>) {
-    return $fetch<Legend>("/api/legends", {
+  async function create(legend: Partial<Legend>) {
+    const result = await $fetch<Legend>("/api/legends", {
       method: "POST",
       body: legend,
       headers: headers.value,
     });
+    await refresh();
+    return result;
   }
 
   async function update(id: number, updates: Partial<Legend>) {

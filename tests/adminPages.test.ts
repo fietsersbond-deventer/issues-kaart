@@ -143,7 +143,11 @@ it("creates/edits categories and displays protected-delete errors without droppi
   const table = wrapper.findAllComponents(Child)[0]!;
   const dialog = wrapper.findAllComponents(Child)[1]!;
   const deletion = wrapper.findAllComponents(Child)[2]!;
-  create.mockResolvedValueOnce({ id: 2, name: "New" });
+  // The store refreshes its list after creation.
+  create.mockImplementationOnce(async () => {
+    categories.value = [...categories.value, { id: 2, name: "New" }];
+    return { id: 2, name: "New" };
+  });
   dialog.vm.$emit("save", { name: "New", color: "#fff", description: "" });
   await flushPromises();
   expect(categories.value).toHaveLength(2);

@@ -26,6 +26,12 @@ export function normalizeTags(tags: unknown): string[] {
   return [...new Set(normalizedTags)].slice(0, MAX_TAGS_PER_ISSUE);
 }
 
+/** Whether any of these tags does not exist yet. */
+export function hasUnknownTags(db: DatabaseSync, tags: unknown): boolean {
+  const findTag = db.prepare("SELECT 1 FROM tags WHERE tag = ?");
+  return normalizeTags(tags).some((tag) => !findTag.get(tag));
+}
+
 export function ensureTagMetadata(db: DatabaseSync, tags: unknown): string[] {
   const normalizedTags = normalizeTags(tags);
 

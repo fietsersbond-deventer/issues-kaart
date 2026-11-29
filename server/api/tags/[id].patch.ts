@@ -1,3 +1,4 @@
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { normalizeTag } from "~~/server/utils/issueTags";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
@@ -108,6 +109,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  emitEvent("tags:changed");
   return toTagType({
     id: row.id,
     tag: row.tag,

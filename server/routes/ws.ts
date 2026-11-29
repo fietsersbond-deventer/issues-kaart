@@ -7,23 +7,7 @@ import {
   removePeerSession,
   updatePeerActivity,
 } from "../utils/peerSession";
-import {
-  handleLockMessage,
-  initializeLockForPeer,
-  cleanupLockForPeer,
-} from "../utils/lockHandler";
-import {
-  initializePresenceForPeer,
-  cleanupPresenceForPeer,
-} from "../utils/presenceHandler";
-import {
-  registerIssueBroadcastPeer,
-  unregisterIssueBroadcastPeer,
-} from "../utils/broadcastIssue";
-import {
-  registerCommentBroadcastPeer,
-  unregisterCommentBroadcastPeer,
-} from "../utils/broadcastComment";
+import { closePeer, dispatchMessage, openPeer } from "../realtime/gateway";
 
 const AUTH_COOKIE = "auth.token";
 
@@ -69,32 +53,32 @@ async function userFromHandshake(
   }
 }
 
+// Peers that closed while their handshake was still being verified.
+const closedPeers = new WeakSet<WebSocketPeer>();
+
 /**
- * The single realtime connection. Every visitor receives issue notifications;
- * logged-in users also get locks, presence and comments.
+ * The single realtime connection. It identifies the user and keeps the
+ * session; the features that use the connection are gateways, registered in
+ * server/plugins/realtime.ts.
  */
 export default defineWebSocketHandler({
   async open(peer: WebSocketPeer) {
-    registerIssueBroadcastPeer(peer);
-
     const user = await userFromHandshake(peer);
-    if (!user) return;
-
-    setPeerSession(peer.toString(), user);
-    registerCommentBroadcastPeer(peer);
-    peer.send(
-      JSON.stringify({ type: "peer-connected", payload: peer.toString() }),
-    );
-    initializeLockForPeer(peer);
-    initializePresenceForPeer(peer, user);
+    if (closedPeers.has(peer)) return;
+    if (user) {
+      setPeerSession(peer.toString(), user);
+      peer.send(
+        JSON.stringify({ type: "peer-connected", payload: peer.toString() }),
+      );
+    }
+    openPeer(peer, user);
   },
 
   message(peer, message) {
     try {
       updatePeerActivity(peer.toString());
       const data = JSON.parse(message.toString());
-      // Lock messages from visitors are refused: they have no session.
-      if (!handleLockMessage(peer, data)) {
+      if (!dispatchMessage(peer, data)) {
         console.log("[ws] Onbekend berichttype:", data.type);
       }
     } catch (error) {
@@ -103,11 +87,9 @@ export default defineWebSocketHandler({
   },
 
   close(peer: WebSocketPeer) {
-    unregisterIssueBroadcastPeer(peer);
-    unregisterCommentBroadcastPeer(peer);
+    closedPeers.add(peer);
+    closePeer(peer);
     removePeerSession(peer.toString());
-    cleanupLockForPeer(peer);
-    cleanupPresenceForPeer(peer);
   },
 
   error(peer: WebSocketPeer, error: Error) {

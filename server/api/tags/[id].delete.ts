@@ -1,3 +1,4 @@
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 
@@ -23,5 +24,6 @@ export default defineEventHandler(async (event) => {
   db.prepare("DELETE FROM issue_tags WHERE tag_id = ?").run(tagId);
   db.prepare("DELETE FROM tags WHERE id = ?").run(tagId);
 
+  emitEvent("tags:changed");
   return { success: true };
 });

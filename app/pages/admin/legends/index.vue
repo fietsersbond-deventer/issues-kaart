@@ -100,10 +100,7 @@ async function save(
       await update(editedLegend.value.id, legendItem);
     } else {
       // Creating
-      const newItem = await create(legendItem);
-      if (categories.value) {
-        categories.value = [...categories.value, newItem];
-      }
+      await create(legendItem);
     }
     dialog.value = false;
     editedLegend.value = undefined;

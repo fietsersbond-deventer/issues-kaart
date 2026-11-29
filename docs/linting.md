@@ -16,7 +16,7 @@ De postinstall-stap (`nuxt prepare`) maakt de Nuxt-configuratie die ESLint nodig
 | `pnpm lint:fix`     | ESLint past beschikbare fixes toe, daarna draait `pnpm format`.                              | Ja                                            |
 | `pnpm format:check` | Alleen Prettier-controle van de hele checkout (met `.gitignore` gerespecteerd).              | Nee                                           |
 | `pnpm format`       | Alleen Prettier-opmaak van de hele checkout.                                                 | Ja                                            |
-| `pnpm typecheck`    | Nuxt/TypeScript controleert typen; dit staat los van ESLint.                                 | Nee, afgezien van gegenereerde Nuxt-bestanden |
+| `pnpm typecheck`    | Nuxt/TypeScript controleert typen van app én server; dit staat los van ESLint.               | Nee, afgezien van gegenereerde Nuxt-bestanden |
 
 De vervolgstap na `&&` draait alleen als de eerste stap slaagt. Blijft ESLint bij
 `lint:fix` een niet automatisch herstelbare fout melden, los die dan eerst op of
@@ -80,7 +80,8 @@ proef vond 182 typed diagnostics in de overige code; verdere invoering is gekopp
 aan het herstellen van die runtimecontracten (Task 4). Een geslaagde lintcontrole
 betekent dus niet dat alle promises of alle onveilige waarden in de app en server
 zijn gecontroleerd. Evenmin bewijst het lintproject welke bestanden het aparte
-`pnpm typecheck` controleert.
+`pnpm typecheck` controleert. `nuxt typecheck` slaat `server/` over; daarom
+controleert het script daarna ook `.nuxt/tsconfig.server.json`.
 
 ## Importgrenzen met voorbeelden
 

@@ -1,6 +1,7 @@
 import type { Peer as WebSocketPeer } from "crossws";
-import { getDb } from "./db";
-import { getPeerSession } from "./peerSession";
+import { getDb } from "../utils/db";
+import { getPeerSession } from "../utils/peerSession";
+import { defineGateway } from "./gateway";
 
 // Store editing status: { issueId: { peer: string, username: string, displayName: string, lockedAt: number } }
 type PeerInfo = {
@@ -25,7 +26,7 @@ setInterval(() => {
     if (editor && now - editor.lockedAt > LOCK_IDLE_TIMEOUT_MS) {
       const issueTitle = getIssueTitle(Number(issueId));
       console.log(
-        `[lockHandler] Lock op ${issueTitle} door ${editor.displayName} verlopen na idle timeout`,
+        `[locks] Lock op ${issueTitle} door ${editor.displayName} verlopen na idle timeout`,
       );
 
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
@@ -36,7 +37,7 @@ setInterval(() => {
 
   if (cleanedCount > 0) {
     console.log(
-      `[lockHandler] ${cleanedCount} verlopen locks opgeruimd na idle timeout`,
+      `[locks] ${cleanedCount} verlopen locks opgeruimd na idle timeout`,
     );
   }
 }, 60 * 1000); // Check every minute
@@ -78,9 +79,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
     const session = getPeerSession(peerId);
 
     if (!session) {
-      console.error(
-        "[lockHandler] Geen geverifieerde sessie gevonden voor peer",
-      );
+      console.error("[locks] Geen geverifieerde sessie gevonden voor peer");
       return false;
     }
 
@@ -108,7 +107,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
       const now = Date.now();
       if (now - currentEditor.lockedAt > LOCK_IDLE_TIMEOUT_MS) {
         console.log(
-          `[lockHandler] Lock op issue ${issueId} door ${currentEditor.displayName} was verlopen, wordt overschreven`,
+          `[locks] Lock op issue ${issueId} door ${currentEditor.displayName} was verlopen, wordt overschreven`,
         );
         // Lock has expired, allow new lock
       } else {
@@ -155,9 +154,7 @@ export function handleLockMessage(peer: WebSocketPeer, data: unknown): boolean {
     // Get verified user data from peer session (server-side)
     const session = getPeerSession(peerId);
     if (!session) {
-      console.error(
-        "[lockHandler] Geen geverifieerde sessie gevonden voor peer",
-      );
+      console.error("[locks] Geen geverifieerde sessie gevonden voor peer");
       return false;
     }
 
@@ -240,3 +237,16 @@ export function cleanupLockForPeer(peer: WebSocketPeer) {
     );
   }, 500);
 }
+
+/**
+ * Issue locks for logged-in users. Lock messages from visitors are refused:
+ * they have no session.
+ */
+export default defineGateway({
+  name: "locks",
+  open(peer, user) {
+    if (user) initializeLockForPeer(peer);
+  },
+  message: handleLockMessage,
+  close: cleanupLockForPeer,
+});

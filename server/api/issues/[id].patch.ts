@@ -1,10 +1,12 @@
+import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import {
   getTagsForIssueId,
+  hasUnknownTags,
   replaceTagsForIssue,
 } from "~~/server/utils/issueTags";
 import {
@@ -18,7 +20,6 @@ import {
 
 export default defineEventHandler(async (event) => {
   requireUserSession(event);
-  const eventEmitter = getEmitter();
   const id = getRouterParam(event, "id");
   if (!id) {
     throw createError({
@@ -126,6 +127,7 @@ export default defineEventHandler(async (event) => {
   values.push(issueId);
 
   let normalizedTags: string[] | null = null;
+  let createsTags = false;
   let result;
 
   db.exec("BEGIN IMMEDIATE");
@@ -159,6 +161,7 @@ export default defineEventHandler(async (event) => {
     }
 
     if (updates.tags !== undefined && result.changes > 0) {
+      createsTags = hasUnknownTags(db, updates.tags);
       normalizedTags = replaceTagsForIssue(db, String(issueId), updates.tags);
     }
 
@@ -180,7 +183,8 @@ export default defineEventHandler(async (event) => {
   const selectStmt = db.prepare(
     "SELECT id, slug, title, description, legend_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
   );
-  const row = selectStmt.get(issueId);
+  const row = selectStmt.get(issueId) as
+    Omit<IssueRecord, "imageUrl" | "tags"> | undefined;
   if (!row) {
     throw createError({
       statusCode: 404,
@@ -199,7 +203,8 @@ export default defineEventHandler(async (event) => {
   const modifiedByUserId = user?.id || 0;
 
   // Emit with user info
-  eventEmitter.emit("issue:modified", {
+  if (createsTags) emitEvent("tags:changed");
+  emitEvent("issue:modified", {
     ...row,
     imageUrl,
     tags: currentTags,

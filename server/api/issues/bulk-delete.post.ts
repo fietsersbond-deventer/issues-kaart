@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { getEmitter } from "~~/server/utils/getEmitter";
+import { emitEvent } from "~~/server/utils/serverEvents";
 
 /**
  * Deletes several issues at once, e.g. a selection in the list. Unknown ids are
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
 
   if (deletedIds.length > 0) {
     const user = event.context.user;
-    getEmitter().emit("issues:deleted", {
+    emitEvent("issues:deleted", {
       ids: deletedIds,
       deletedBy: user?.name || user?.username || "Onbekend",
       deletedByUserId: user?.id || 0,

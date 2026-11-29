@@ -7,7 +7,19 @@ const data = ref<unknown[]>([]);
 const refresh = vi.fn().mockResolvedValue(undefined);
 const fetch = vi.fn();
 let scope: import("vue").EffectScope;
+let receive: (message: { type: string; payload: unknown }) => void;
+let reconnect: () => void;
 beforeEach(async () => {
+  vi.stubGlobal("useRealtime", () => ({
+    subscribe: (fn: typeof receive) => {
+      receive = fn;
+      return vi.fn();
+    },
+    onReconnect: (fn: () => void) => {
+      reconnect = fn;
+      return vi.fn();
+    },
+  }));
   vueGlobals();
   scope = (await import("vue")).effectScope();
   vi.stubGlobal("useAuth", () => ({ token }));
@@ -102,8 +114,8 @@ describe("API composable contracts", () => {
     data.value = [
       { id: 1, tag: "bike", label: "Bicycle", description: null, icon: null },
     ];
-    const tags = useTagsApi();
-    expect(tags.list.value).toEqual(["bike"]);
+    const tags = scope.run(() => useTagsApi())!;
+    expect(tags.list).toEqual(["bike"]);
     expect(tags.getTag("bike").label).toBe("Bicycle");
     expect(tags.getTag("unknown")).toMatchObject({
       tag: "unknown",
@@ -123,6 +135,13 @@ describe("API composable contracts", () => {
     refresh.mockClear();
     await tags.remove(999);
     expect(refresh).not.toHaveBeenCalled();
+    // Changes by other clients and after a reconnect.
+    receive({ type: "categories-changed", payload: {} });
+    expect(refresh).not.toHaveBeenCalled();
+    receive({ type: "tags-changed", payload: {} });
+    reconnect();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    tags.$dispose();
   });
   it("refreshes user data after successful writes and retains data on failed updates", async () => {
     const { useUsersApi } = await import("../app/composables/useUsersApi");
@@ -145,7 +164,7 @@ describe("API composable contracts", () => {
     ).rejects.toThrow("denied");
     expect(refresh).not.toHaveBeenCalled();
   });
-  it("loads category usage and refreshes after updates and successful deletion", async () => {
+  it("loads category usage and refreshes after creation, updates and successful deletion", async () => {
     const { useCategories } = await import("../app/composables/useCategories");
     const categories = scope.run(() => useCategories())!;
     await categories.getUsage();
@@ -156,11 +175,17 @@ describe("API composable contracts", () => {
     await categories.create({ name: "Routes", color: "#fff" });
     await categories.update(1, { name: "New" });
     await categories.remove(1);
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(3);
     fetch.mockResolvedValueOnce({ success: false });
     refresh.mockClear();
     await categories.remove(1);
     expect(refresh).not.toHaveBeenCalled();
+    // Changes by other clients and after a reconnect.
+    receive({ type: "tags-changed", payload: {} });
+    expect(refresh).not.toHaveBeenCalled();
+    receive({ type: "categories-changed", payload: {} });
+    reconnect();
+    expect(refresh).toHaveBeenCalledTimes(2);
     categories.$dispose();
   });
   it("handles comments CRUD with authorization headers and deletion flags", async () => {

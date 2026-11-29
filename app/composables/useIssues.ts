@@ -5,8 +5,8 @@ import {
   type NewIssue,
   type MapIssue,
 } from "~~/shared/types/Issue";
-import type { WebSocketMessage } from "~~/shared/types/WebSocketMessages";
 import { useThrottleFn } from "@vueuse/core";
+import { parseIssueRecord } from "~~/shared/utils/parseIssueRecord";
 
 export const useIssues = defineStore("issues", () => {
   const ws = useRealtime();
@@ -15,6 +15,8 @@ export const useIssues = defineStore("issues", () => {
   // Get categories for enriching issues
   const categoryStore = useCategories();
   const { categories } = storeToRefs(categoryStore);
+  const tagsApi = useTagsApi();
+  const { tags } = storeToRefs(tagsApi);
 
   const fetchOptions = {
     query: { fields: "id,slug,title,legend_id,geometry,imageUrl,tags" },
@@ -53,10 +55,10 @@ export const useIssues = defineStore("issues", () => {
   }
 
   // Subscribe to WebSocket messages
-  const unsubscribe = ws.subscribe((parsed: WebSocketMessage) => {
+  const unsubscribe = ws.subscribe((parsed) => {
     switch (parsed.type) {
       case "issue-created": {
-        const issue = processIssue(parsed.payload as Issue);
+        const issue = processIssue(parseIssueRecord(parsed.payload));
         const existingIndex = issues.value.findIndex(
           (entry) => entry.id === issue.id,
         );
@@ -65,7 +67,7 @@ export const useIssues = defineStore("issues", () => {
         break;
       }
       case "issue-modified": {
-        const issue = processIssue(parsed.payload as Issue);
+        const issue = processIssue(parseIssueRecord(parsed.payload));
         const existingIndex = issues.value.findIndex(
           (i) => "id" in i && i.id === ("id" in issue ? issue.id : undefined),
         );
@@ -78,14 +80,13 @@ export const useIssues = defineStore("issues", () => {
         break;
       }
       case "issue-deleted": {
-        const payload = (parsed as WebSocketMessage<"issue-deleted">).payload;
-        const issueId = payload.id;
+        const issueId = parsed.payload.id;
 
         issues.value = issues.value.filter((i) => i.id !== issueId);
         break;
       }
       case "issues-deleted": {
-        const { ids } = (parsed as WebSocketMessage<"issues-deleted">).payload;
+        const { ids } = parsed.payload;
         issues.value = issues.value.filter(
           (i) => i.id === undefined || !ids.includes(i.id),
         );
@@ -167,13 +168,9 @@ export const useIssues = defineStore("issues", () => {
   );
 
   // Refresh issues when tags change (tags are removed/updated)
-  const tagsApi = useTagsApi();
-  watch(
-    () => tagsApi.tags.value,
-    () => {
-      refreshIssues();
-    },
-  );
+  watch(tags, () => {
+    refreshIssues();
+  });
 
   async function load() {
     // refresh() resolves after useFetch updates data and the synchronous watcher

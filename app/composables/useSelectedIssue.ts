@@ -5,6 +5,7 @@ import {
   type ExistingIssue,
 } from "~~/shared/types/Issue";
 import { onServerPrefetch } from "vue";
+import { parseIssueRecord } from "~~/shared/utils/parseIssueRecord";
 
 export const useSelectedIssue = defineStore("selectedIssue", () => {
   const route = useRoute();
@@ -53,15 +54,10 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     if (!selectedId.value) return;
 
     if (parsed.type === "issue-modified") {
-      let updatedIssue = parsed.payload as ExistingIssue;
-
-      // Parse geometry if it's a string
-      if (updatedIssue.geometry && typeof updatedIssue.geometry === "string") {
-        updatedIssue.geometry = JSON.parse(updatedIssue.geometry);
-      }
-
       // Enrich with legend info from categories store
-      updatedIssue = enrichIssueWithLegend(updatedIssue);
+      const updatedIssue = enrichIssueWithLegend(
+        parseIssueRecord(parsed.payload),
+      );
 
       // Only update if this is the issue we're viewing
       if (updatedIssue.id === selectedId.value) {
