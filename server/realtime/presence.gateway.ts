@@ -2,6 +2,7 @@ import type { Peer as WebSocketPeer } from "crossws";
 import type { OnlineUser } from "~~/shared/types/WebSocketMessages";
 import type { User } from "../database/schema";
 import { defineGateway } from "./gateway";
+import { broadcast } from "./peers";
 
 const onlineUsers = new Map<string, OnlineUser>();
 
@@ -11,12 +12,10 @@ function getPublicUserList(): OnlineUser[] {
 }
 
 /**
- * Marks a verified user as online and shares the updated list with everyone,
- * including the user who just connected.
+ * Marks a verified user as online and shares the updated list with every
+ * logged-in user, including the one who just connected.
  */
 export function initializePresenceForPeer(peer: WebSocketPeer, user: User) {
-  peer.subscribe("presence");
-
   const peerId = peer.toString();
   onlineUsers.set(peerId, {
     peerId,
@@ -27,12 +26,7 @@ export function initializePresenceForPeer(peer: WebSocketPeer, user: User) {
   });
   console.log(`${user.name || user.username} is nu online`);
 
-  const message = JSON.stringify({
-    type: "online-users",
-    payload: getPublicUserList(),
-  });
-  peer.publish("presence", message);
-  peer.send(message);
+  broadcast("users", "online-users", getPublicUserList());
 }
 
 export function cleanupPresenceForPeer(peer: WebSocketPeer) {
@@ -46,14 +40,7 @@ export function cleanupPresenceForPeer(peer: WebSocketPeer) {
 
     // Broadcast updated user list after a short delay to handle reconnections
     setTimeout(() => {
-      const userList = getPublicUserList();
-      peer.publish(
-        "presence",
-        JSON.stringify({
-          type: "online-users",
-          payload: userList,
-        }),
-      );
+      broadcast("users", "online-users", getPublicUserList());
     }, 1000);
   }
 }

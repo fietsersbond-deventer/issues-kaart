@@ -20,6 +20,7 @@ import {
   setPeerSession,
   updatePeerActivity,
 } from "../server/utils/peerSession";
+import { addPeer, removePeer } from "../server/realtime/peers";
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
 let locks: typeof import("../server/realtime/locks.gateway");
@@ -28,8 +29,6 @@ function peer(id: string) {
   return {
     toString: () => id,
     send: vi.fn(),
-    publish: vi.fn(),
-    subscribe: vi.fn(),
     close: vi.fn(),
     request: { url: "http://localhost/ws", headers: new Headers() },
   };
@@ -52,10 +51,10 @@ beforeEach(async () => {
   presence = await import("../server/realtime/presence.gateway");
   setPeerSession("a", user());
   setPeerSession("b", user(member));
+  addPeer(asPeer(a), "users");
+  addPeer(asPeer(b), "users");
   a.send.mockClear();
-  a.publish.mockClear();
   b.send.mockClear();
-  b.publish.mockClear();
 });
 afterEach(() => {
   locks.cleanupLockForPeer(asPeer(a));
@@ -63,6 +62,8 @@ afterEach(() => {
   presence.cleanupPresenceForPeer(asPeer(a));
   presence.cleanupPresenceForPeer(asPeer(b));
   vi.advanceTimersByTime(1000);
+  removePeer(asPeer(a));
+  removePeer(asPeer(b));
   getAllPeerSessions().forEach((s) => removePeerSession(s.peerId));
   db.close();
   vi.restoreAllMocks();
@@ -80,14 +81,10 @@ describe("verified peer sessions, editing locks and presence", () => {
     removePeerSession("a");
     expect(getAllPeerSessions()).toEqual([]);
   });
-  it("provides peer identity and subscribes new peers to existing lock state", () => {
-    expect(locks.handleLockMessage(asPeer(a), { type: "get-peer-id" })).toBe(
-      true,
-    );
-    expect(lastMessage(a)).toEqual({ type: "peer-connected", payload: "a" });
+  it("sends new peers the existing lock state", () => {
     locks.initializeLockForPeer(asPeer(a));
-    expect(a.subscribe).toHaveBeenCalledWith("editing-status");
     expect(lastMessage(a)).toEqual({ type: "editing-status", payload: {} });
+    expect(b.send).not.toHaveBeenCalled();
   });
   it("takes identity from the verified session and rejects competing lock/unlock attempts", () => {
     expect(
@@ -101,6 +98,8 @@ describe("verified peer sessions, editing locks and presence", () => {
       displayName: admin.name,
       peer: "a",
     });
+    // Every logged-in user sees the lock.
+    expect(lastMessage(b)).toEqual(lastMessage(a));
     for (const type of ["lockIssue", "unlockIssue"])
       expect(
         locks.handleLockMessage(asPeer(b), { type, payload: { issueId: 1 } }),
@@ -145,9 +144,10 @@ describe("verified peer sessions, editing locks and presence", () => {
     expect(locks.handleLockMessage(asPeer(a), { type: "clearMyLocks" })).toBe(
       true,
     );
+    removePeer(asPeer(b));
     locks.cleanupLockForPeer(asPeer(b));
     vi.advanceTimersByTime(500);
-    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toEqual({});
+    expect(lastMessage(a).payload).toEqual({});
   });
   it("expires idle locks and allows another peer after the timeout", () => {
     locks.handleLockMessage(asPeer(a), {
@@ -162,23 +162,24 @@ describe("verified peer sessions, editing locks and presence", () => {
       }),
     ).toBe(true);
     expect(lastMessage(b).payload[3].peer).toBe("b");
+    // Expired locks are announced, so clients stop showing them.
+    a.send.mockClear();
     vi.advanceTimersByTime(16 * 60000);
-    locks.initializeLockForPeer(asPeer(a));
-    expect(lastMessage(a).payload).toEqual({});
+    expect(lastMessage(a)).toEqual({ type: "editing-status", payload: {} });
   });
   it("announces verified users when they connect and removes them when they leave", () => {
     presence.initializePresenceForPeer(asPeer(a), user());
-    expect(a.subscribe).toHaveBeenCalledWith("presence");
     expect(lastMessage(a).payload).toEqual([
       expect.objectContaining({ userId: 1, username: admin.username }),
     ]);
     expect(lastMessage(a).payload[0]).not.toHaveProperty("password_hash");
     presence.initializePresenceForPeer(asPeer(b), user(member));
     expect(lastMessage(b).payload).toHaveLength(2);
-    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toHaveLength(2);
+    expect(lastMessage(a).payload).toHaveLength(2);
+    removePeer(asPeer(b));
     presence.cleanupPresenceForPeer(asPeer(b));
     vi.advanceTimersByTime(1000);
-    expect(JSON.parse(b.publish.mock.calls.at(-1)![1]).payload).toEqual([
+    expect(lastMessage(a).payload).toEqual([
       expect.objectContaining({ peerId: "a" }),
     ]);
     presence.cleanupPresenceForPeer(asPeer(b));
