@@ -1450,7 +1450,7 @@ describe("afdrukpagina", () => {
   });
 
   describe("gekozen kolommen", () => {
-    const chosen = ["notes", "id", "categories", "map"];
+    const chosen = ["notes", "id", "category", "tags", "map"];
 
     it("toont de gekozen kolommen in de vaste afdrukvolgorde", async () => {
       await mountPrintPage();
@@ -1490,6 +1490,22 @@ describe("afdrukpagina", () => {
           .findAll(".print-col-categories .app-icon")
           .map((icon) => icon.attributes("data-icon")),
       ).toEqual(["mdi-road", "mdi-bike", "mdi-tag-outline"]);
+    });
+
+    it("toont alleen de categorie als tags niet gekozen zijn", async () => {
+      await mountPrintPage();
+      await chooseColumns(["category"]);
+      expect(columnTitles()).toEqual(["Categorie"]);
+      expect(rows()[0]!.get(".print-category").text()).toBe("Routes");
+      expect(rows()[0]!.find(".print-tag").exists()).toBe(false);
+    });
+
+    it("toont alleen de tags als de categorie niet gekozen is", async () => {
+      await mountPrintPage();
+      await chooseColumns(["tags"]);
+      expect(columnTitles()).toEqual(["Tags"]);
+      expect(rows()[0]!.find(".print-category").exists()).toBe(false);
+      expect(rows()[0]!.findAll(".print-tag")).toHaveLength(2);
     });
 
     it("laat de categorie weg als die niet bestaat", async () => {

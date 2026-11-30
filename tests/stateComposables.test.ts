@@ -560,6 +560,12 @@ describe("printkolommen", () => {
     const { value: print } = await mountComposable(usePrintColumns);
     expect(print.columns.value).toEqual(["map"]);
   });
+
+  it("zetten de oude kolom categorie en tags om naar beide keuzes", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(["categories", "qr"]));
+    const { value: print } = await mountComposable(usePrintColumns);
+    expect(print.columns.value).toEqual(["category", "tags", "qr"]);
+  });
 });
 
 describe("printrichting", () => {

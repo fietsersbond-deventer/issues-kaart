@@ -3,7 +3,7 @@
     <thead>
       <tr>
         <th
-          v-for="column in visibleColumns"
+          v-for="column in tableColumns"
           :key="column.value"
           :class="`print-col-${column.value}`"
         >
@@ -40,6 +40,25 @@ const { columns, renderingMaps = false } = defineProps<{
 const visibleColumns = computed(() =>
   PRINT_COLUMNS.filter((column) => columns.includes(column.value)),
 );
+
+// Category and tags share one column; its heading names what is shown.
+const tableColumns = computed(() => {
+  const showCategory = columns.includes("category");
+  const showTags = columns.includes("tags");
+  const title =
+    showCategory && showTags
+      ? "Categorie en tags"
+      : showCategory
+        ? "Categorie"
+        : "Tags";
+  return visibleColumns.value.flatMap((column) => {
+    if (column.value === "tags" && showCategory) return [];
+    if (column.value === "category" || column.value === "tags") {
+      return [{ value: "categories", title }];
+    }
+    return [column];
+  });
+});
 </script>
 
 <style scoped>
