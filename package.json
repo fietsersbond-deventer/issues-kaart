@@ -24,6 +24,7 @@
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --reporter=verbose --coverage.enabled=false",
     "gebieden": "tsx scripts/gebieden.ts",
+    "migrate": "tsx server/database/runMigrations.ts",
     "test:e2e": "pnpm run typecheck:e2e && playwright test",
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "test:e2e:debug": "pnpm run typecheck:e2e && playwright test --debug=inspector",
