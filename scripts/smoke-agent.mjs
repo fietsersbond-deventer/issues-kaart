@@ -103,8 +103,8 @@ try {
   const locations = Array.from(sitemap.getElementsByTagName("loc")).map(
     (element) => element.textContent,
   );
+  // "/" staat bewust niet in de sitemap: die verwijst alleen door naar /kaart.
   const expectedPaths = [
-    "/",
     "/kaart",
     "/lijst",
     ...sitemapUrls.map((entry) => entry.loc),
