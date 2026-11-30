@@ -30,8 +30,10 @@ fi
 rsync -avz package.json "$DEPLOYMENT_TARGET/package.json"
 
 
-# Update .output contents on remote (server/, public/, nitro.json), excluding server/node_modules
-rsync -avz --delete --exclude='node_modules' .output/server/ "$DEPLOYMENT_TARGET/server/"
+# Update .output contents on remote (server/, public/, nitro.json).
+# server/node_modules is part of the build: Nitro generates files there (e.g.
+# vue/index.mjs) that cannot be installed from npm, so it must not be reinstalled.
+rsync -avz --delete .output/server/ "$DEPLOYMENT_TARGET/server/"
 rsync -avz .output/public/ "$DEPLOYMENT_TARGET/public/"
 rsync -avz .output/nitro.json "$DEPLOYMENT_TARGET/nitro.json"
 
@@ -43,9 +45,6 @@ rsync -avz server/database/ "$DEPLOYMENT_TARGET/server/database/"
 
 # ssh runs a non-interactive shell, which skips ~/.bashrc (and thus nvm) by default, so source nvm explicitly
 NVM_INIT='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"'
-
-echo "Installing production server dependencies on remote..."
-ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; cd ${DEPLOYMENT_TARGET##*:}/server && pnpm install --prod"
 
 echo "Restarting PM2 on remote..."
 ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; pm2 restart all"

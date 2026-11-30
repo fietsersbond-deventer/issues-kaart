@@ -41,15 +41,14 @@ jobs:
         run: pnpm build
 
       # De deploy-job gebruikt deze build, zodat precies de geteste versie
-      # naar productie gaat. node_modules wordt op de server geïnstalleerd.
+      # naar productie gaat. server/node_modules hoort bij de build: Nitro
+      # genereert daar o.a. vue/index.mjs, dat niet via npm te installeren is.
       - name: Upload build
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: build
-          path: |
-            .output/
-            !.output/server/node_modules/
+          path: .output/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
