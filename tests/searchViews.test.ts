@@ -1208,6 +1208,12 @@ describe("afdrukpagina", () => {
     updated_at: "2026-11-20 10:00:00",
     excerpt: "Fietsen staan overal",
     geometry: { type: "Point", coordinates: [6.1, 52.2] },
+    lastComment: {
+      excerpt: "Gemeente zegt toe",
+      author_name: "Jan",
+      created_at: "2026-11-12 09:00:00",
+      count: 4,
+    },
   };
   /** Zonder slug, met een onbekende categorie en zonder samenvatting. */
   const printedCrossing = {
@@ -1220,6 +1226,7 @@ describe("afdrukpagina", () => {
     updated_at: "invalid",
     excerpt: "",
     geometry: { type: "Point", coordinates: [6.1, 52.2] },
+    lastComment: null,
   };
 
   let fetchIssues: ReturnType<typeof vi.fn>;
@@ -1512,6 +1519,44 @@ describe("afdrukpagina", () => {
       await mountPrintPage();
       await chooseColumns(chosen);
       expect(rows()[1]!.find(".print-category").exists()).toBe(false);
+    });
+
+    it("toont de laatste opmerking met auteur, datum en aantal opmerkingen", async () => {
+      await mountPrintPage();
+      await chooseColumns(["comment"]);
+      expect(columnTitles()).toEqual(["Laatste opmerking"]);
+      const comment = rows()[0]!.get(".print-col-comment");
+      expect(comment.get(".print-comment").text()).toBe("Gemeente zegt toe");
+      expect(comment.get(".print-comment-meta").text()).toBe(
+        "Jan, 12 november 2026 · 4 opmerkingen",
+      );
+    });
+
+    it("laat de kolom Laatste opmerking leeg voor een onderwerp zonder opmerkingen", async () => {
+      await mountPrintPage();
+      await chooseColumns(["comment"]);
+      expect(rows()[1]!.get(".print-col-comment").text()).toBe("");
+    });
+
+    it("meldt een opmerking zonder tekst en telt één opmerking enkelvoudig", async () => {
+      fetchIssues.mockResolvedValue([
+        {
+          ...printedParking,
+          lastComment: {
+            excerpt: "",
+            author_name: null,
+            created_at: "2026-11-12 09:00:00",
+            count: 1,
+          },
+        },
+      ]);
+      await mountPrintPage();
+      await chooseColumns(["comment"]);
+      const comment = rows()[0]!.get(".print-col-comment");
+      expect(comment.get(".print-comment").text()).toBe("(zonder tekst)");
+      expect(comment.get(".print-comment-meta").text()).toBe(
+        "12 november 2026 · 1 opmerking",
+      );
     });
 
     it("houdt de kolom Notities vrij om in te schrijven", async () => {

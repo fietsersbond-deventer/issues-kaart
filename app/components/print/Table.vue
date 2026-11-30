@@ -94,6 +94,10 @@ const tableColumns = computed(() => {
   width: 35mm;
 }
 
+.print-col-comment {
+  width: 50mm;
+}
+
 .print-col-qr {
   width: 25mm;
 }

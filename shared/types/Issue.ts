@@ -109,4 +109,15 @@ export type PrintIssue = Pick<
 > & {
   /** Start of the description as plain text */
   excerpt: string;
+  /** The most recent comment that is not deleted, or null without comments. */
+  lastComment: PrintComment | null;
+};
+
+export type PrintComment = {
+  /** Start of the comment as plain text; empty for e.g. only an image. */
+  excerpt: string;
+  author_name: string | null;
+  created_at: string;
+  /** Number of comments on the issue that are not deleted. */
+  count: number;
 };

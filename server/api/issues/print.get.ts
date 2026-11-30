@@ -1,8 +1,10 @@
+import { getLastCommentsForIssueIds } from "~~/server/utils/comments";
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds } from "~~/server/utils/issueTags";
 import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { PrintIssue } from "~~/shared/types/Issue";
+import { getPlainText } from "~~/shared/utils/getPlainText";
 
 const MAX_IDS = 1000;
 const EXCERPT_LENGTH = 100;
@@ -53,16 +55,26 @@ export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
     )
     .all(...ids) as PrintIssueRow[];
 
-  const tagsByIssueId = getTagsForIssueIds(
-    db,
-    rows.map((row) => row.id),
-  );
+  const issueIds = rows.map((row) => row.id);
+  const tagsByIssueId = getTagsForIssueIds(db, issueIds);
+  const lastCommentByIssueId = getLastCommentsForIssueIds(db, issueIds);
 
-  return rows.map(({ image_version, plain_text, geometry, ...issue }) => ({
-    ...issue,
-    excerpt: toExcerpt(plain_text),
-    geometry: JSON.parse(geometry),
-    tags: tagsByIssueId.get(issue.id) ?? [],
-    imageUrl: issueImageUrl(issue.id, image_version),
-  }));
+  return rows.map(({ image_version, plain_text, geometry, ...issue }) => {
+    const comment = lastCommentByIssueId.get(issue.id);
+    return {
+      ...issue,
+      excerpt: toExcerpt(plain_text),
+      geometry: JSON.parse(geometry),
+      tags: tagsByIssueId.get(issue.id) ?? [],
+      imageUrl: issueImageUrl(issue.id, image_version),
+      lastComment: comment
+        ? {
+            excerpt: toExcerpt(getPlainText(comment.body)),
+            author_name: comment.author_name,
+            created_at: comment.created_at,
+            count: comment.count,
+          }
+        : null,
+    };
+  });
 });

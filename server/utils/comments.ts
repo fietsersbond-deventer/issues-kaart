@@ -98,6 +98,40 @@ export function getCommentsForIssueIds(
   return bodiesByIssueId;
 }
 
+export type LastCommentRow = {
+  issue_id: number;
+  body: string;
+  created_at: string;
+  author_name: string | null;
+  count: number;
+};
+
+/** Per issue its most recent comment that is not deleted, with the number of those comments. */
+export function getLastCommentsForIssueIds(
+  db: DatabaseSync,
+  issueIds: number[],
+): Map<number, LastCommentRow> {
+  const lastByIssueId = new Map<number, LastCommentRow>();
+  if (issueIds.length === 0) return lastByIssueId;
+
+  const rows = db
+    .prepare(
+      `SELECT issue_id, body, created_at, author_name, count FROM (
+         SELECT c.issue_id, c.body, c.created_at,
+           COALESCE(NULLIF(u.name, ''), u.username) AS author_name,
+           COUNT(*) OVER (PARTITION BY c.issue_id) AS count,
+           ROW_NUMBER() OVER (PARTITION BY c.issue_id ORDER BY c.created_at DESC, c.id DESC) AS position
+         FROM comments c
+         LEFT JOIN users u ON u.id = c.author_id
+         WHERE c.deleted_at IS NULL AND c.issue_id IN (${issueIds.map(() => "?").join(", ")})
+       ) WHERE position = 1`,
+    )
+    .all(...issueIds) as unknown as LastCommentRow[];
+
+  for (const row of rows) lastByIssueId.set(row.issue_id, row);
+  return lastByIssueId;
+}
+
 export function getCommentById(
   db: DatabaseSync,
   id: number,

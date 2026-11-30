@@ -1,7 +1,15 @@
 import { useLocalStorage } from "@vueuse/core";
 
 export type PrintColumn =
-  "id" | "image" | "title" | "category" | "tags" | "map" | "qr" | "notes";
+  | "id"
+  | "image"
+  | "title"
+  | "category"
+  | "tags"
+  | "comment"
+  | "map"
+  | "qr"
+  | "notes";
 
 /** All print columns, in the order in which they are printed. */
 export const PRINT_COLUMNS: { value: PrintColumn; title: string }[] = [
@@ -10,6 +18,7 @@ export const PRINT_COLUMNS: { value: PrintColumn; title: string }[] = [
   { value: "title", title: "Onderwerp" },
   { value: "category", title: "Categorie" },
   { value: "tags", title: "Tags" },
+  { value: "comment", title: "Laatste opmerking" },
   { value: "map", title: "Kaartje" },
   { value: "qr", title: "QR-code" },
   { value: "notes", title: "Notities" },
