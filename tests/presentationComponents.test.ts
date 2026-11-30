@@ -1625,11 +1625,13 @@ describe("CommentEditor", () => {
     getSelection: () => ({ index: 0, length: 0 }),
     insertEmbed: vi.fn(),
     setSelection: vi.fn(),
+    setText: vi.fn(),
   };
   const fetchMock = vi.fn();
 
   beforeEach(() => {
     quill.insertEmbed.mockReset();
+    quill.setText.mockReset();
     fetchMock.mockReset();
     vi.stubGlobal("$fetch", fetchMock);
     vi.stubGlobal("useAuth", () => ({ token: ref("Bearer token") }));
@@ -1681,6 +1683,14 @@ describe("CommentEditor", () => {
     await button("Plaatsen").trigger("click");
 
     expect(wrapper.emitted("submit")?.at(-1)).toEqual([CONTENT]);
+  });
+
+  it("maakt de editor leeg als de inhoud van buitenaf wordt gewist", async () => {
+    mountEditor({ modelValue: CONTENT });
+
+    await wrapper.setProps({ modelValue: "" });
+
+    expect(quill.setText).toHaveBeenCalledWith("");
   });
 
   it("meldt annuleren", async () => {

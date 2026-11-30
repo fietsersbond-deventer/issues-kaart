@@ -109,6 +109,15 @@ const { isConnected } = useConnectionStatus();
 const quillEditorRef = ref<InstanceType<typeof QuillEditor> | null>(null);
 const errorMessage = ref("");
 
+// vue-quill negeert een lege `content`, dus wissen van buitenaf (bv. na
+// plaatsen) moet direct op de Quill-instantie.
+watch(
+  () => modelValue,
+  (value) => {
+    if (!value) quillEditorRef.value?.getQuill()?.setText("");
+  },
+);
+
 const canSubmit = computed(() => {
   return !!content.value && isConnected.value && !loading;
 });
