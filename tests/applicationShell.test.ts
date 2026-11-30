@@ -17,7 +17,15 @@ import {
   flushPromises,
   type VueWrapper,
 } from "@vue/test-utils";
-import { defineComponent, ref, effectScope, h, Suspense } from "vue";
+import {
+  defineComponent,
+  ref,
+  reactive,
+  effectScope,
+  h,
+  Suspense,
+  type Ref,
+} from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
 import NavBar from "../app/components/NavBar.vue";
@@ -867,12 +875,19 @@ describe("Matomo", () => {
   /** De plugin wacht zo lang na een titelwijziging voordat hij een paginaweergave meldt. */
   const DEBOUNCE_MS = 500;
   let scope: ReturnType<typeof effectScope>;
+  let title: Ref<string>;
+  let route: { path: string; fullPath: string };
+
+  const pageViews = () =>
+    window._paq.filter(([command]) => command === "trackPageView").length;
 
   beforeEach(async () => {
     vi.useFakeTimers();
     Reflect.deleteProperty(window, "_paq");
-    vi.stubGlobal("useTitle", () => ({ currentTitle: ref("Map") }));
-    vi.stubGlobal("useRoute", () => ({ fullPath: "/kaart" }));
+    title = ref("Map");
+    route = reactive({ path: "/kaart", fullPath: "/kaart" });
+    vi.stubGlobal("useTitle", () => ({ currentTitle: title }));
+    vi.stubGlobal("useRoute", () => route);
     vi.stubGlobal("useRuntimeConfig", () => ({
       public: { matomo: { siteId: "1" } },
     }));
@@ -897,6 +912,31 @@ describe("Matomo", () => {
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
 
     expect(window._paq).toContainEqual(["trackPageView"]);
+  });
+
+  it("meldt geen nieuwe paginaweergave als alleen de titel wijzigt", async () => {
+    route.path = route.fullPath = "/kaart/new";
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+    title.value = "Van Cleef";
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+    title.value = "Van Cleeffkade 30 km/u";
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+
+    expect(pageViews()).toBe(1);
+  });
+
+  it("meldt een paginaweergave met de geladen titel bij een nieuw pad", async () => {
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+    route.path = route.fullPath = "/kaart/171";
+    title.value = "Vrijliggend fietspad";
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+
+    expect(pageViews()).toBe(2);
+    expect(window._paq).toContainEqual([
+      "setDocumentTitle",
+      "Vrijliggend fietspad",
+    ]);
+    expect(window._paq).toContainEqual(["setCustomUrl", "/kaart/171"]);
   });
 
   it("meldt een gebeurtenis via useMatomoTracking", async () => {
