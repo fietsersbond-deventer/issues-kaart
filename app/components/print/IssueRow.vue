@@ -23,17 +23,26 @@
         </span>
       </a>
     </td>
-    <td v-if="isVisible('categories')" class="print-col-categories">
+    <td
+      v-if="isVisible('category') || isVisible('tags')"
+      class="print-col-categories"
+    >
       <a class="print-link" :href="link">
         <!-- Same icons as CategoryChip and Tag, without their filter clicks. -->
-        <span v-if="category" class="print-category" :style="categoryStyle">
+        <span
+          v-if="isVisible('category') && category"
+          class="print-category"
+          :style="categoryStyle"
+        >
           <AppIcon v-if="category.icon" :icon="category.icon" size="12" />
           {{ category.name }}
         </span>
-        <span v-for="tag in tags" :key="tag.tag" class="print-tag">
-          <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" />
-          {{ tag.label || tag.tag }}
-        </span>
+        <template v-if="isVisible('tags')">
+          <span v-for="tag in tags" :key="tag.tag" class="print-tag">
+            <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" />
+            {{ tag.label || tag.tag }}
+          </span>
+        </template>
       </a>
     </td>
     <td v-if="isVisible('map')" class="print-col-map">
