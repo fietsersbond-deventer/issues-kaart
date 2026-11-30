@@ -45,6 +45,14 @@
         </template>
       </a>
     </td>
+    <td v-if="isVisible('comment')" class="print-col-comment">
+      <a v-if="issue.lastComment" class="print-link" :href="link">
+        <span class="print-comment">
+          {{ issue.lastComment.excerpt || "(zonder tekst)" }}
+        </span>
+        <span class="print-comment-meta">{{ commentMeta }}</span>
+      </a>
+    </td>
     <td v-if="isVisible('map')" class="print-col-map">
       <a class="print-link" :href="link">
         <img
@@ -107,6 +115,18 @@ const changedOn = computed(() => {
   return date ? dateFormat.format(date) : "";
 });
 
+// "Jan, 12 november 2026 · 4 opmerkingen"
+const commentMeta = computed(() => {
+  const comment = issue.lastComment;
+  if (!comment) return "";
+  const date = parseDbTimestamp(comment.created_at);
+  const writtenBy = [comment.author_name, date && dateFormat.format(date)]
+    .filter(Boolean)
+    .join(", ");
+  const count = `${comment.count} ${comment.count === 1 ? "opmerking" : "opmerkingen"}`;
+  return [writtenBy, count].filter(Boolean).join(" · ");
+});
+
 const tags = computed(() => issue.tags.map((tag) => getTag(tag)));
 
 const category = computed(() =>
@@ -151,17 +171,26 @@ const categoryStyle = computed(() =>
 
 .print-col-title strong,
 .print-date,
-.print-excerpt {
+.print-excerpt,
+.print-comment,
+.print-comment-meta {
   display: block;
 }
 
 .print-date,
-.print-excerpt {
+.print-excerpt,
+.print-comment,
+.print-comment-meta {
   font-size: 9pt;
 }
 
-.print-date {
+.print-date,
+.print-comment-meta {
   color: #555;
+}
+
+.print-comment-meta {
+  margin-top: 2px;
 }
 
 .print-excerpt {
