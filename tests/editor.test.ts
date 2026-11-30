@@ -15,7 +15,7 @@
 // - ingelogd als "Tester" met token "Bearer token".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { computed, defineComponent, ref } from "vue";
+import { computed, defineComponent, reactive, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Form, uiStubs } from "./helpers/ui";
 import type { Issue, NewIssue } from "../shared/types/Issue";
@@ -134,7 +134,8 @@ function mountEditor(
   errorHandler?: () => void,
 ) {
   wrapper = mount(EditForm, {
-    props: { modelValue: issue, dialog: true },
+    // EditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
+    props: { modelValue: reactive(issue), dialog: true },
     global: {
       stubs: {
         ...uiStubs,

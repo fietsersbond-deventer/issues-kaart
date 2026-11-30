@@ -26,7 +26,7 @@ Deze applicatie is gebouwd met Nuxt 4 en biedt:
 
 ## 📦 Vereisten
 
-- **Node.js**: versie 22.21 of hoger binnen Node 22 (of een ondersteunde Node 24/26-versie); `.nvmrc` legt de versie voor lokaal gebruik en CI vast
+- **Node.js**: versie 22.22.3 of hoger binnen Node 22, 24.15 of hoger binnen Node 24, of Node 26; `.nvmrc` legt de versie voor lokaal gebruik en CI vast
 - **pnpm**: versie 10.11.0 of hoger
 
 ## 🛠️ Installatie
