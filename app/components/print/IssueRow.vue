@@ -28,18 +28,19 @@
       class="print-col-categories"
     >
       <a class="print-link" :href="link">
-        <!-- Same icons as CategoryChip and Tag, without their filter clicks. -->
+        <!-- Same icons as CategoryChip and Tag, without their filter clicks;
+             as SVG, which every browser keeps in the PDF. -->
         <span
           v-if="isVisible('category') && category"
           class="print-category"
           :style="categoryStyle"
         >
-          <AppIcon v-if="category.icon" :icon="category.icon" size="12" />
+          <AppIcon v-if="category.icon" :icon="category.icon" size="12" svg />
           {{ category.name }}
         </span>
         <template v-if="isVisible('tags')">
           <span v-for="tag in tags" :key="tag.tag" class="print-tag">
-            <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" />
+            <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" svg />
             {{ tag.label || tag.tag }}
           </span>
         </template>
