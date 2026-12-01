@@ -270,11 +270,58 @@ describe("navigatiebalk op desktop", () => {
     });
   });
 
-  it("logt uit en gaat naar de startpagina", async () => {
+  it("logt uit en blijft op de huidige pagina", async () => {
     await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
     await flushPromises();
 
-    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+    expect(signOut).toHaveBeenCalledWith({ redirect: false });
+    expect(globalThis.navigateTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "een beheerpagina",
+      [{ meta: { middleware: ["sidebase-auth", "admin"] } }, { meta: {} }],
+    ],
+    ["de afdrukpagina", [{ meta: { middleware: "sidebase-auth" } }]],
+  ])(
+    "toont na uitloggen op %s het loginscherm met de pagina als redirect",
+    async (_label, matched) => {
+      vi.stubGlobal("useRoute", () => ({
+        query: {},
+        fullPath: "/admin/users?page=2",
+        matched,
+      }));
+      wrapper = mount(NavBar, {
+        global: { stubs, directives: { tooltip: () => {} } },
+      });
+
+      await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
+      await flushPromises();
+
+      expect(signOut).toHaveBeenCalledWith({ redirect: false });
+      expect(globalThis.navigateTo).toHaveBeenCalledWith({
+        path: "/login",
+        query: { redirect: "/admin/users?page=2" },
+      });
+    },
+  );
+
+  it("gaat na uitloggen naar de pagina die de beveiligde pagina opgeeft", async () => {
+    vi.stubGlobal("useRoute", () => ({
+      query: {},
+      fullPath: "/kaart/new",
+      meta: { auth: { navigateUnauthenticatedTo: "/kaart" } },
+      matched: [{ meta: {} }, { meta: { middleware: "sidebase-auth" } }],
+    }));
+    wrapper = mount(NavBar, {
+      global: { stubs, directives: { tooltip: () => {} } },
+    });
+
+    await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
+    await flushPromises();
+
+    expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
   });
 
   it("toont bezoekers een link naar de website van de afdeling", async () => {
@@ -344,7 +391,7 @@ describe("navigatiebalk op mobiel", () => {
     await menuItems()[1]!.trigger("click");
     await flushPromises();
 
-    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/" });
+    expect(signOut).toHaveBeenCalledWith({ redirect: false });
   });
 
   it("zet voor bezoekers afdeling, contact en inloggen in het menu", async () => {
