@@ -65,27 +65,11 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Determine Playwright version
-        id: playwright
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Chromium
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
-
-      # De browser komt uit de cache; de systeemlibraries niet.
-      - name: Install Chromium system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
-
+      # De runner-image bevat Google Chrome met alle systeemlibraries. Dat
+      # scheelt het downloaden van Chromium en het installeren van apt-pakketten.
       - name: Run browser tests
+        env:
+          E2E_BROWSER_CHANNEL: chrome
         run: pnpm test:e2e:ci
 
       - name: Upload Playwright results

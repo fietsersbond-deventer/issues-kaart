@@ -91,10 +91,11 @@ Bekijk het rapport in `coverage/index.html`. JSON-rapporten staan in
 `.github/workflows/ci.yml` draait bij pushes en pull requests naar `main`. Een
 nieuwe push naar een PR stopt de vorige run; runs op `main` worden niet
 afgebroken. Na installatie volgen lint, typecheck, tests met dekkingscontrole
-en de build. Een aparte job installeert Chromium en draait `pnpm test:e2e:ci`,
-dat eerst de Playwright-code typecontroleert; bij een fout wordt het
-artifact `playwright-results` geüpload. Chromium wordt per Playwright-versie
-gecachet. Deploy wacht op beide jobs en gebruikt de build uit de `test`-job. Zie
+en de build. Een aparte job draait `pnpm test:e2e:ci`, dat eerst de
+Playwright-code typecontroleert; bij een fout wordt het artifact
+`playwright-results` geüpload. Die job gebruikt via `E2E_BROWSER_CHANNEL=chrome`
+de Google Chrome van de runner-image, zodat er geen browser of systeemlibraries
+geïnstalleerd hoeven te worden. Deploy wacht op beide jobs en gebruikt de build uit de `test`-job. Zie
 [browsertests](e2e.md) voor lokale reproductie en debugging. Als een stap faalt,
 stoppen de volgende stappen.
 

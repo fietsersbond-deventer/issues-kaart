@@ -19,7 +19,18 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // CI gebruikt de Chrome die al op de runner staat; lokaal de Chromium van Playwright.
+        ...(process.env.E2E_BROWSER_CHANNEL
+          ? { channel: process.env.E2E_BROWSER_CHANNEL }
+          : {}),
+      },
+    },
+  ],
   webServer: {
     command: "pnpm exec tsx e2e/server.ts",
     url: "http://127.0.0.1:3100/login",
