@@ -51,30 +51,15 @@
     <v-alert v-if="loadError" type="error" class="ma-4">{{
       loadError
     }}</v-alert>
-    <div v-if="issue" class="pa-4">
-      <template v-if="isExistingIssue(issue)">
-        <EditForm
-          v-if="isEditing"
-          v-model="issue"
-          :is-new="false"
-          @save="setEditing(false)"
-          @cancel="setEditing(false)"
-        />
-        <IssueDetails v-else ref="descriptionRef" :issue="issue" />
-      </template>
-      <template v-else>
-        <template v-if="isEditing">
-          <EditForm
-            v-model="issue"
-            :is-new="true"
-            @save="setEditing(false)"
-            @cancel="setEditing(false)"
-          />
-        </template>
-        <div v-else>
-          Klik op de edit knop om een nieuw {{ singular }} toe te voegen
-        </div>
-      </template>
+    <div v-if="issue && isExistingIssue(issue)" class="pa-4">
+      <EditForm
+        v-if="isEditing"
+        v-model="issue"
+        :is-new="false"
+        @save="setEditing(false)"
+        @cancel="setEditing(false)"
+      />
+      <IssueDetails v-else ref="descriptionRef" :issue="issue" />
 
       <IssueEditDialog
         v-model:issue="issue"
@@ -92,7 +77,6 @@
 import { isExistingIssue } from "~~/shared/types/Issue";
 
 const route = useRoute("kaart-id");
-const { singular } = useIssueTerms();
 const { id } = route.params;
 const { status } = useAuth();
 const showEditDialog = ref(false);
@@ -122,8 +106,6 @@ useIssueOpenGraph(
 
 if (!id || typeof id !== "string") {
   navigateTo("/kaart");
-} else if (id === "new") {
-  setEditing(true);
 }
 
 onUnmounted(() => {

@@ -176,6 +176,7 @@ const valid = ref(true);
 const { navigateOnSlugChange } = defineProps<{
   navigateOnSlugChange?: boolean;
 }>();
+const emit = defineEmits<{ cancel: [] }>();
 const showDialog = defineModel<boolean>("dialog", { required: false });
 const issue = defineModel<Issue | NewIssue>({ required: true });
 const route = useRoute();
@@ -301,6 +302,7 @@ function onCancel() {
   issue.value = { ...oldValue };
   showDialog.value = false;
   isEditing.value = false;
+  emit("cancel");
 }
 
 async function onDelete() {

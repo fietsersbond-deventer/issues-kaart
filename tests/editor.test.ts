@@ -291,6 +291,12 @@ describe("annuleren", () => {
     await button("Annuleren").trigger("click");
     expect(editing.value).toBe(false);
   });
+
+  it("meldt het annuleren aan de pagina", async () => {
+    mountEditor();
+    await button("Annuleren").trigger("click");
+    expect(wrapper!.emitted("cancel")).toHaveLength(1);
+  });
 });
 
 describe("verwijderen", () => {
