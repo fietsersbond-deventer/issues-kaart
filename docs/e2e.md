@@ -114,7 +114,9 @@ pnpm exec playwright show-report
 ```
 
 De CI-workflow voert lint, typechecks, unit-tests met coverage en de build uit,
-en draait in een aparte job `pnpm test:e2e:ci` met Chromium. Faalt die job, dan
+en draait in een aparte job `pnpm test:e2e:ci` met de Google Chrome van de
+runner-image (`E2E_BROWSER_CHANNEL=chrome`). Zonder die variabele gebruikt
+Playwright zijn eigen Chromium. Faalt die job, dan
 staan rapport en traces in het artifact `playwright-results`. De lokale
 HTML-/JUnit-rapporten, failure-screenshots en traces staan in `playwright-report/`
 en `test-results/` (beide genegeerd door Git).
@@ -125,8 +127,10 @@ en `test-results/` (beide genegeerd door Git).
    Gebruik die exacte commit in een aparte checkout; een nieuwere branch kan de
    fout al hebben veranderd.
 2. Voer `nvm use`, `pnpm install --frozen-lockfile` en
-   `pnpm exec playwright install chromium` uit. Node, pnpm, app en browser komen
-   daarmee uit dezelfde vastgelegde versies als in de pipeline.
+   `pnpm exec playwright install chromium` uit. Node, pnpm en app komen daarmee
+   uit dezelfde vastgelegde versies als in de pipeline. De pipeline test met
+   Google Chrome; zet `E2E_BROWSER_CHANNEL=chrome` als een fout alleen daar
+   optreedt en Chrome lokaal geïnstalleerd is.
 3. Download het artifact `playwright-results` uit die run en pak het uit in een
    aparte map, bijvoorbeeld `/tmp/issues-kaart-ci-failure`. Bewaar dit buiten
    `test-results/`: een nieuwe testrun maakt die lokale uitvoermap opnieuw aan.
