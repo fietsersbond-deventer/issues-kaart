@@ -4,8 +4,9 @@
 // PasswordInput, NewPassword en UserForm.
 //
 // Echt: de componenten. Nep: Vuetify (eenvoudige stubs uit helpers/ui; een
-// tekstveld is een <input>), useAuth().signIn, $fetch (de servercontrole van
-// de wachtwoordsterkte) en navigateTo. In UserForm zijn VSelect en
+// tekstveld is een <input>), useAuth().signIn, useRoute (de query van de
+// loginpagina), $fetch (de servercontrole van de wachtwoordsterkte) en
+// navigateTo. In UserForm zijn VSelect en
 // NewPassword ook gewone tekstvelden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -46,6 +47,7 @@ const existingUser = {
 const signIn = vi.fn();
 const fetch = vi.fn();
 const navigate = vi.fn();
+let routeQuery: Record<string, unknown> = {};
 
 let wrapper: VueWrapper;
 
@@ -75,10 +77,12 @@ beforeEach(() => {
   vi.stubGlobal("useAuth", () => ({ signIn, data: ref({ role: "admin" }) }));
   vi.stubGlobal("$fetch", fetch);
   vi.stubGlobal("navigateTo", navigate);
+  vi.stubGlobal("useRoute", () => ({ query: routeQuery }));
   vi.spyOn(console, "error").mockImplementation(() => {});
   signIn.mockReset();
   fetch.mockReset();
   navigate.mockReset();
+  routeQuery = {};
 });
 
 afterEach(() => {
@@ -92,16 +96,24 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("inlogformulier", () => {
-  beforeEach(async () => {
+  function mountLoginForm() {
     wrapper = mount(LoginForm, {
       global: {
         mocks: { navigateTo: navigate },
         stubs: { ...uiStubs, PasswordInput: Field },
       },
     });
+  }
+
+  async function fillIn() {
     const [usernameInput, passwordInput] = wrapper.findAll("input");
     await usernameInput!.setValue(USERNAME);
     await passwordInput!.setValue(PASSWORD);
+  }
+
+  beforeEach(async () => {
+    mountLoginForm();
+    await fillIn();
   });
 
   it("logt in met gebruikersnaam en wachtwoord en gaat daarna naar de startpagina", async () => {
@@ -111,6 +123,37 @@ describe("inlogformulier", () => {
       { username: USERNAME, password: PASSWORD },
       { callbackUrl: "/" },
     );
+  });
+
+  it("gaat na het inloggen terug naar de pagina uit ?redirect", async () => {
+    wrapper.unmount();
+    routeQuery = { redirect: "/admin/users?page=2" };
+    mountLoginForm();
+    await fillIn();
+
+    await submit();
+
+    expect(signIn).toHaveBeenCalledWith(expect.anything(), {
+      callbackUrl: "/admin/users?page=2",
+    });
+  });
+
+  it.each([
+    ["een externe URL", "https://example.test/admin"],
+    ["een protocol-relatieve URL", "//example.test/admin"],
+    ["een pad met backslash", "/\\example.test"],
+    ["meerdere waarden", ["/admin", "/lijst"]],
+  ])("negeert %s in ?redirect", async (_label, redirect) => {
+    wrapper.unmount();
+    routeQuery = { redirect };
+    mountLoginForm();
+    await fillIn();
+
+    await submit();
+
+    expect(signIn).toHaveBeenCalledWith(expect.anything(), {
+      callbackUrl: "/",
+    });
   });
 
   it("toont een foutmelding als inloggen mislukt", async () => {
