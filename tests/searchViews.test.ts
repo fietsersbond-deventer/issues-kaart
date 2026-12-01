@@ -1296,8 +1296,9 @@ describe("afdrukpagina", () => {
           }),
           VChip: Slot,
           AppIcon: defineComponent({
-            props: ["icon"],
-            template: '<i class="app-icon" :data-icon="icon" />',
+            props: { icon: String, svg: Boolean },
+            template:
+              '<i class="app-icon" :data-icon="icon" :data-svg="svg" />',
           }),
           VBtnToggle: defineComponent({
             name: "VBtnToggle",
@@ -1497,6 +1498,16 @@ describe("afdrukpagina", () => {
           .findAll(".print-col-categories .app-icon")
           .map((icon) => icon.attributes("data-icon")),
       ).toEqual(["mdi-road", "mdi-bike", "mdi-tag-outline"]);
+    });
+
+    it("tekent de iconen als SVG, zodat de browser ze ook in een PDF zet", async () => {
+      await mountPrintPage();
+      await chooseColumns(chosen);
+      expect(
+        rows()[0]!
+          .findAll(".print-col-categories .app-icon")
+          .map((icon) => icon.attributes("data-svg")),
+      ).toEqual(["true", "true", "true"]);
     });
 
     it("toont alleen de categorie als tags niet gekozen zijn", async () => {

@@ -1,15 +1,9 @@
 import { loadIcon } from "@iconify/vue";
+import { toIconifyName } from "./toIconifyName";
 
 const DISPLAY_SIZE = 32;
 const SCALE = 2; // render at 2x for crisp display
 const ICON_SIZE = 18;
-
-// Legacy icons are stored as "mdi-name"; all others as "prefix:name"
-function toIconifyName(iconName: string): string {
-  return iconName.includes(":")
-    ? iconName
-    : `mdi:${iconName.replace(/^mdi-/, "")}`;
-}
 
 function createCanvas(color: string) {
   const canvas = document.createElement("canvas");

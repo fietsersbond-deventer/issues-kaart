@@ -66,8 +66,8 @@ const VIconStub = defineComponent({
   template: '<i :data-icon="icon"><slot /></i>',
 });
 const IconifyStub = defineComponent({
-  props: ["name", "color", "size"],
-  template: '<i :data-iconify="name" />',
+  props: ["name", "color", "size", "mode"],
+  template: '<i :data-iconify="name" :data-mode="mode" />',
 });
 const stubs = {
   ...uiStubs,
@@ -188,6 +188,25 @@ describe("AppIcon", () => {
     });
 
     expect(exists('i[data-iconify="tabler:bike"]')).toBe(true);
+  });
+
+  it("tekent met svg elk icoon als SVG, ook een naam als mdi-bike", () => {
+    wrapper = mount(AppIcon, {
+      props: { icon: "mdi-bike", svg: true },
+      global: { stubs },
+    });
+
+    expect(exists('i[data-iconify="mdi:bike"][data-mode="svg"]')).toBe(true);
+    expect(exists("i[data-icon]")).toBe(false);
+  });
+
+  it("tekent met svg een Iconify-icoon als SVG", () => {
+    wrapper = mount(AppIcon, {
+      props: { icon: "tabler:bike", svg: true },
+      global: { stubs },
+    });
+
+    expect(exists('i[data-iconify="tabler:bike"][data-mode="svg"]')).toBe(true);
   });
 });
 
