@@ -87,6 +87,7 @@
 import { NuxtLink } from "#components";
 
 const { status, signOut } = useAuth();
+const route = useRoute();
 const filterQuery = useFilterQuery();
 const { listQuery } = useListQuery();
 const { getText } = useCachedTexts();
@@ -105,8 +106,35 @@ const contactUrl = computed(() => {
   return getText("navbar.contactUrl")?.text ?? "";
 });
 
+/**
+ * Where to go after logout: nowhere on a public page. A protected page goes to
+ * its `navigateUnauthenticatedTo`, or else to the login screen, which returns
+ * here afterwards.
+ */
+function pageAfterLogout() {
+  const isProtected = (route.matched ?? []).some(({ meta }) =>
+    [meta.middleware].flat().includes("sidebase-auth"),
+  );
+  if (!isProtected) return null;
+  const auth = route.meta?.auth;
+  if (
+    auth &&
+    typeof auth === "object" &&
+    "navigateUnauthenticatedTo" in auth &&
+    typeof auth.navigateUnauthenticatedTo === "string"
+  ) {
+    return auth.navigateUnauthenticatedTo;
+  }
+  return { path: "/login", query: { redirect: route.fullPath } };
+}
+
+/** Only removes the login data; see pageAfterLogout for the page shown next. */
 async function handleLogout() {
-  await signOut({ callbackUrl: "/" });
+  const destination = pageAfterLogout();
+  await signOut({ redirect: false });
+  if (destination) {
+    await navigateTo(destination);
+  }
 }
 
 interface NavAction {
