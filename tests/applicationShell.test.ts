@@ -35,6 +35,7 @@ import Desktop from "../app/components/layout/Desktop.vue";
 import Mobile from "../app/components/layout/Mobile.vue";
 import MapPage from "../app/pages/kaart.vue";
 import IssuePage from "../app/pages/kaart/[id].vue";
+import NewIssuePage from "../app/pages/kaart/new.vue";
 import { useIssueEditAvailability } from "../app/composables/useIssueEditAvailability";
 import AdminPage from "../app/pages/admin.vue";
 import LoginPage from "../app/pages/login.vue";
@@ -116,6 +117,7 @@ const connected = ref(true);
 const lockedBy = ref<string | false>(false);
 const mapMenuOpen = ref(false);
 const signOut = vi.fn();
+const startNewIssue = vi.fn();
 
 let wrapper: VueWrapper;
 enableAutoUnmount(afterEach);
@@ -172,7 +174,9 @@ beforeEach(() => {
     }),
   }));
   vi.stubGlobal("storeToRefs", (x: unknown) => x);
+  startNewIssue.mockReset();
   vi.stubGlobal("useSelectedIssue", () => ({
+    startNewIssue,
     issue: ref({
       id: 1,
       title: "Issue",
@@ -815,6 +819,50 @@ describe("onderwerppagina", () => {
 
     expect(editing.value).toBe(false);
   });
+});
+
+describe("pagina voor een nieuw onderwerp", () => {
+  const CANCEL = 'button[aria-label="Annuleren"]';
+
+  beforeEach(() => {
+    wrapper = mount(NewIssuePage, {
+      global: {
+        stubs: { ...stubs, EditForm: true, IssueEditDialog: true },
+        mocks: { $vuetify: { display: { mobile: false } } },
+      },
+    });
+  });
+
+  it("is alleen voor ingelogde gebruikers en stuurt anderen naar de kaart", () => {
+    expect(globalThis.definePageMeta).toHaveBeenCalledWith({
+      middleware: "sidebase-auth",
+      auth: { unauthenticatedOnly: false, navigateUnauthenticatedTo: "/kaart" },
+    });
+  });
+
+  it("begint bij het openen met een leeg concept", () => {
+    expect(startNewIssue).toHaveBeenCalledOnce();
+  });
+
+  it("toont direct het formulier voor een nieuw onderwerp", () => {
+    expect(wrapper.get("edit-form-stub").attributes("is-new")).toBe("true");
+  });
+
+  it("gaat bij annuleren terug naar de kaart", async () => {
+    await wrapper.get(CANCEL).trigger("click");
+
+    expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
+  });
+
+  it.each(["EditForm", "IssueEditDialog"])(
+    "gaat terug naar de kaart als %s wordt geannuleerd",
+    async (name) => {
+      wrapper.getComponent({ name }).vm.$emit("cancel");
+      await flushPromises();
+
+      expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
+    },
+  );
 });
 
 describe("beheerpagina", () => {

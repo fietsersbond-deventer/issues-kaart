@@ -75,7 +75,7 @@ const BACK_TO_MAP = { path: "/kaart", query: undefined };
 
 let receive: (message: { type: string; payload: unknown }) => void;
 let reconnect: () => void = () => {};
-let route: { params: { id: string } };
+let route: { name?: string; params: { id?: string } };
 const categories = ref<{ id: number; name: string }[]>([]);
 const navigate = vi.fn();
 const unsubscribe = vi.fn();
@@ -206,9 +206,30 @@ describe("onderwerp uit de route laden", () => {
   });
 
   it("maakt een leeg concept bij het openen van een nieuw onderwerp", async () => {
-    await setRouteId("new");
+    route.name = "kaart-new";
+    delete route.params.id;
+    await nextTick();
+
     expect(store.selectedId).toBeNull();
     expect(store.issue).toEqual({ title: "", description: "", tags: [] });
+  });
+
+  it("maakt een leeg concept zodra een nieuw onderwerp begint, nog voor de route wijzigt", async () => {
+    await openRoute("2");
+
+    store.startNewIssue();
+
+    expect(store.selectedId).toBeNull();
+    expect(store.issue).toEqual({ title: "", description: "", tags: [] });
+  });
+
+  it("geeft elk nieuw concept eigen tags", () => {
+    store.startNewIssue();
+    store.issue!.tags.push({ tag: "oud" } as never);
+
+    store.startNewIssue();
+
+    expect(store.issue!.tags).toEqual([]);
   });
 
   it("voegt de categorie toe aan het opgehaalde onderwerp", async () => {

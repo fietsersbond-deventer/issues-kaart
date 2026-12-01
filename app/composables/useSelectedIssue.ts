@@ -109,7 +109,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     });
     loadError.value = "";
     if (newId === "new") {
-      selectedId.value = null;
+      // The page may already have started the draft; keep what is typed.
+      if (selectedId.value !== null || !isNewDraft()) startNewIssue();
       isEditing.value = true;
       return;
     }
@@ -162,8 +163,11 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     }
   };
 
+  // The page for a new issue has its own route without an id.
+  const routeId = () => (route.name === "kaart-new" ? "new" : route.params.id);
+
   watch(
-    [() => route.params.id, reload],
+    [routeId, reload],
     ([newId], _oldValue, onCleanup) => {
       pendingLoad = loadSelectedIssue(newId, onCleanup);
       return pendingLoad;
@@ -182,17 +186,31 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   // Deze hook draait alleen tijdens SSR; browsernavigatie blijft de watcher gebruiken.
   onServerPrefetch(() => pendingLoad);
 
-  const newIssue: NewIssue = {
-    title: "",
-    description: "",
-    tags: [],
-  };
+  function isNewDraft() {
+    return issue.value !== null && !isExistingIssue(issue.value);
+  }
+
+  /** An empty draft; every draft gets its own tags array. */
+  function createNewIssue(): NewIssue {
+    return { title: "", description: "", tags: [] };
+  }
+
+  /**
+   * Starts a new issue. The page for a new issue calls this during setup: the
+   * global route only changes after that page has rendered, so waiting for the
+   * route watcher would mount the form with the previously selected issue.
+   */
+  function startNewIssue() {
+    selectedId.value = null;
+    issue.value = createNewIssue();
+    isEditing.value = true;
+  }
 
   watch(
     selectedId,
     (id) => {
-      if (id === null) {
-        issue.value = { ...newIssue };
+      if (id === null && !isNewDraft()) {
+        issue.value = createNewIssue();
       }
     },
     { immediate: true },
@@ -202,5 +220,6 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     selectedId,
     issue,
     loadError,
+    startNewIssue,
   };
 });
