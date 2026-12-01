@@ -1570,6 +1570,28 @@ describe("afdrukpagina", () => {
       );
     });
 
+    it("biedt de kolom Laatste opmerking alleen aan als een onderwerp opmerkingen heeft", async () => {
+      await mountPrintPage();
+      expect(printWrapper.get(".print-toolbar").text()).toContain(
+        "Laatste opmerking",
+      );
+    });
+
+    it("laat de kolom Laatste opmerking weg zonder opmerkingen, maar onthoudt de keuze", async () => {
+      fetchIssues.mockResolvedValue([printedCrossing]);
+      await mountPrintPage();
+      await chooseColumns(["comment", "id"]);
+      expect(printWrapper.get(".print-toolbar").text()).not.toContain(
+        "Laatste opmerking",
+      );
+      expect(columnTitles()).toEqual(["Nummer"]);
+      await chooseColumns(["notes"]);
+      expect(JSON.parse(localStorage.getItem("print-columns")!)).toEqual([
+        "notes",
+        "comment",
+      ]);
+    });
+
     it("houdt de kolom Notities vrij om in te schrijven", async () => {
       await mountPrintPage();
       await chooseColumns(chosen);

@@ -59,9 +59,15 @@ import type { PrintColumn } from "~/composables/usePrintColumns";
 import type { PrintOrientation } from "~/composables/usePrintOrientation";
 import { PRINT_COLUMNS } from "~/composables/usePrintColumns";
 
-const { disabled = false, loading = false } = defineProps<{
+const {
+  disabled = false,
+  loading = false,
+  hiddenColumns = [],
+} = defineProps<{
   disabled?: boolean;
   loading?: boolean;
+  /** Columns not offered, e.g. because they would stay empty. */
+  hiddenColumns?: PrintColumn[];
 }>();
 const emit = defineEmits<{ print: [] }>();
 
@@ -74,10 +80,11 @@ const { listQuery } = useListQuery();
 const { capitalSingular } = useIssueTerms();
 
 const columnOptions = computed(() =>
-  PRINT_COLUMNS.map((column) =>
-    column.value === "title"
-      ? { ...column, title: capitalSingular.value }
-      : column,
+  PRINT_COLUMNS.filter((column) => !hiddenColumns.includes(column.value)).map(
+    (column) =>
+      column.value === "title"
+        ? { ...column, title: capitalSingular.value }
+        : column,
   ),
 );
 </script>
