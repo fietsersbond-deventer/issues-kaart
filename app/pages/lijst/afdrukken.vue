@@ -1,9 +1,10 @@
 <template>
   <div class="print-page">
     <PrintToolbar
-      v-model:columns="columns"
+      v-model:columns="shownColumns"
       v-model:orientation="orientation"
-      :disabled="loading || !issues.length || !columns.length"
+      :hidden-columns="hiddenColumns"
+      :disabled="loading || !issues.length || !shownColumns.length"
       :loading="preparing || renderingMaps"
       @print="print"
     />
@@ -40,7 +41,7 @@
       </header>
       <PrintTable
         :issues="issues"
-        :columns="columns"
+        :columns="shownColumns"
         :map-images="mapImages"
         :rendering-maps="renderingMaps"
       />
@@ -49,6 +50,8 @@
 </template>
 
 <script setup lang="ts">
+import type { PrintColumn } from "~/composables/usePrintColumns";
+
 definePageMeta({ middleware: "sidebase-auth" });
 const { plural, capitalPlural } = useIssueTerms();
 useTitle(computed(() => `${capitalPlural.value} afdrukken`));
@@ -60,6 +63,22 @@ const { mapImages, renderingMaps } = usePrintMapImages(issues, () =>
   isVisible("map"),
 );
 const { public: publicConfig } = useRuntimeConfig();
+
+// Without any comments that column would stay empty.
+const hiddenColumns = computed<PrintColumn[]>(() =>
+  issues.value.some((issue) => issue.lastComment) ? [] : ["comment"],
+);
+// Keeps a hidden choice stored, for a selection that does have comments.
+const shownColumns = computed({
+  get: () =>
+    columns.value.filter((column) => !hiddenColumns.value.includes(column)),
+  set: (value: PrintColumn[]) => {
+    columns.value = [
+      ...value,
+      ...columns.value.filter((column) => hiddenColumns.value.includes(column)),
+    ];
+  },
+});
 
 useHead(() => ({
   style: [
