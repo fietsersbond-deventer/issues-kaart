@@ -11,6 +11,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   const route = useRoute();
 
   const { isEditing } = useIsEditing();
+  const { capitalSingular } = useIssueTerms();
 
   const selectedId = ref<number | null>(null);
 
@@ -155,8 +156,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
         const status = (error as { statusCode?: number }).statusCode;
         loadError.value =
           status === 404
-            ? "Onderwerp niet gevonden"
-            : "Onderwerp kon niet worden geladen";
+            ? `${capitalSingular.value} niet gevonden`
+            : `${capitalSingular.value} kon niet worden geladen`;
       }
     }
   };

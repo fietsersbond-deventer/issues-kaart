@@ -3,7 +3,7 @@
     icon
     size="small"
     class="reset-extent-button"
-    title="Toon alle onderwerpen"
+    :title="`Toon alle ${plural}`"
     @click="resetExtent"
   >
     <v-icon>mdi-fit-to-page-outline</v-icon>
@@ -11,6 +11,8 @@
 </template>
 
 <script setup lang="ts">
+const { plural } = useIssueTerms();
+
 const emit = defineEmits<{
   reset: [];
 }>();

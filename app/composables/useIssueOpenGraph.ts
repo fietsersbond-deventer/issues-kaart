@@ -17,6 +17,7 @@ export function useIssueOpenGraph(source: MaybeRefOrGetter<Issue | null>) {
   const requestURL = useRequestURL();
   const baseUrl = requestURL.origin;
   const { organization } = useRuntimeConfig().public;
+  const { singular, capitalSingular } = useIssueTerms();
 
   useHead(() => {
     const issue = toValue(source);
@@ -24,10 +25,10 @@ export function useIssueOpenGraph(source: MaybeRefOrGetter<Issue | null>) {
     // Een lege registratie verwijdert ook de eerdere metadata als de selectie wordt gewist.
     if (!issue) return {};
 
-    const title = issue.title || "Onderwerp";
+    const title = issue.title || capitalSingular.value;
     const description = issue.description
       ? issue.description.replace(/<[^>]*>/g, "").substring(0, 200)
-      : "Bekijk dit onderwerp op de kaart";
+      : `Bekijk dit ${singular.value} op de kaart`;
 
     const url = `${baseUrl}/kaart/${issue.slug || issue.id}`;
     const imageUrl = issue.imageUrl

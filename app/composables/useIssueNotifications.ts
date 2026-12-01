@@ -8,6 +8,7 @@ export function useIssueNotifications() {
   const { status, data: authData } = useAuth();
   const isAuthenticated = computed(() => status.value === "authenticated");
   const ws = useRealtime();
+  const { singular, plural, capitalSingular } = useIssueTerms();
 
   // Subscribe to WebSocket messages and show appropriate notifications
   const unsubscribe = ws.subscribe((parsed) => {
@@ -21,11 +22,11 @@ export function useIssueNotifications() {
 
         if (isOwnAction) {
           // Short confirmation for editor
-          snackbar.showMessage("Onderwerp aangemaakt");
+          snackbar.showMessage(`${capitalSingular.value} aangemaakt`);
         } else {
           // Full info for others
           snackbar.showPersistent(
-            `Onderwerp "${payload.title}" aangemaakt door ${payload.createdBy}`,
+            `${capitalSingular.value} "${payload.title}" aangemaakt door ${payload.createdBy}`,
             "info",
           );
         }
@@ -42,7 +43,7 @@ export function useIssueNotifications() {
         } else {
           // Full info for others
           snackbar.showPersistent(
-            `Onderwerp "${payload.title}" gewijzigd door ${payload.modifiedBy}`,
+            `${capitalSingular.value} "${payload.title}" gewijzigd door ${payload.modifiedBy}`,
             "info",
           );
         }
@@ -54,7 +55,7 @@ export function useIssueNotifications() {
           Number(authData.value?.id) === payload.createdByUserId;
         if (!isOwnAction) {
           snackbar.showPersistent(
-            `${payload.count} onderwerpen geïmporteerd door ${payload.createdBy}`,
+            `${payload.count} ${plural.value} geïmporteerd door ${payload.createdBy}`,
             "info",
           );
         }
@@ -66,10 +67,12 @@ export function useIssueNotifications() {
         const isOwnAction =
           Number(authData.value?.id) === payload.deletedByUserId;
         if (isOwnAction) {
-          snackbar.showMessage(`${count} onderwerpen verwijderd`);
+          snackbar.showMessage(
+            `${count} ${count === 1 ? singular.value : plural.value} verwijderd`,
+          );
         } else {
           snackbar.showPersistent(
-            `${count} onderwerpen verwijderd door ${payload.deletedBy}`,
+            `${count} ${count === 1 ? singular.value : plural.value} verwijderd door ${payload.deletedBy}`,
             "info",
           );
         }
@@ -91,7 +94,7 @@ export function useIssueNotifications() {
         } else {
           // Full info for others
           snackbar.showPersistent(
-            `Onderwerp "${payload.title}" verwijderd door ${payload.deletedBy}`,
+            `${capitalSingular.value} "${payload.title}" verwijderd door ${payload.deletedBy}`,
             "info",
           );
         }

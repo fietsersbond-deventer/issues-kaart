@@ -54,7 +54,7 @@
 
             <template v-else>
               <template v-if="issueEntries.length > 0">
-                <v-list-subheader>Onderwerpen</v-list-subheader>
+                <v-list-subheader>{{ capitalPlural }}</v-list-subheader>
                 <v-list-item
                   v-for="item in issueEntries"
                   :key="`issue-${item.id}`"
@@ -131,6 +131,8 @@
 
 <script setup lang="ts">
 import type { Geometry } from "geojson";
+
+const { capitalPlural } = useIssueTerms();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getLabel(item: any): string {

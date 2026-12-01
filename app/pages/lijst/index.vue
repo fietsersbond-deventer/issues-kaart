@@ -40,7 +40,7 @@
           <v-tooltip
             activator="parent"
             location="top"
-            text="Onderwerpen selecteren om af te drukken of te verwijderen"
+            :text="`${capitalPlural} selecteren om af te drukken of te verwijderen`"
           />
         </v-btn>
       </template>
@@ -94,7 +94,8 @@ import { refDebounced } from "@vueuse/core";
 import type { Issue } from "~~/shared/types/Issue";
 import type { IssueSearchItem } from "~/types/IssueSearch";
 
-useTitle("Onderwerpen");
+const { capitalSingular, capitalPlural } = useIssueTerms();
+useTitle(capitalPlural);
 
 const { trackSiteSearch } = useMatomoTracking();
 const issueLocks = useIssueLocks();
@@ -232,7 +233,7 @@ async function openEditDialog(item: IssueSearchItem) {
       if (!issueLocks.getEditAvailability(item.id).canEdit) {
         editDialog.value = false;
         activeEditLockId.value = null;
-        showError("Onderwerp wordt door iemand anders bewerkt");
+        showError(`${capitalSingular.value} wordt door iemand anders bewerkt`);
         return;
       }
       issueToEdit.value = issue;
@@ -426,7 +427,7 @@ async function deleteSelection() {
     if (result.ids.length > 0) await refreshResults();
   } catch (error) {
     console.error("Failed to delete selected issues:", error);
-    showError("Onderwerpen konden niet worden verwijderd");
+    showError(`${capitalPlural.value} konden niet worden verwijderd`);
   } finally {
     deletingSelection.value = false;
   }

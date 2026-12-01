@@ -109,6 +109,22 @@ describe("migratierunner", () => {
     expect(intro).toContain("Test &lt;Organization&gt;");
   });
 
+  it("noemt een onderwerp standaard 'onderwerp'", async () => {
+    await runMigrations();
+
+    const terms = readDatabase((db) =>
+      db
+        .prepare(
+          "SELECT key, text FROM text WHERE key LIKE 'issue.%' ORDER BY key",
+        )
+        .all(),
+    );
+    expect(terms).toEqual([
+      { key: "issue.plural", text: "onderwerpen" },
+      { key: "issue.singular", text: "onderwerp" },
+    ]);
+  });
+
   it("maakt de actuele kolommen van issues en reacties aan", async () => {
     await runMigrations();
 

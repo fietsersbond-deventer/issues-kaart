@@ -2,6 +2,7 @@ import * as Vue from "vue";
 import { createPinia, defineStore, setActivePinia, storeToRefs } from "pinia";
 import { mount } from "@vue/test-utils";
 import { vi } from "vitest";
+import { useIssueTerms } from "../../app/composables/useIssueTerms";
 export function vueGlobals() {
   for (const name of [
     "ref",
@@ -33,6 +34,13 @@ export function vueGlobals() {
     if (!states.has(key)) states.set(key, Vue.ref(init()));
     return states.get(key);
   });
+  // Echte useIssueTerms; de tekstcache is leeg, dus het standaardwoord
+  // "onderwerp". Een suite kan useCachedTexts daarna zelf vervangen.
+  vi.stubGlobal("useCachedTexts", () => ({
+    texts: Vue.ref([]),
+    getText: () => undefined,
+  }));
+  vi.stubGlobal("useIssueTerms", useIssueTerms);
   return pinia;
 }
 export function withSetup<T>(setup: () => T) {

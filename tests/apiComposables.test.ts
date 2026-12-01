@@ -18,7 +18,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, ref, type EffectScope } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { useIssuesMethods } from "../app/composables/useIssuesMethods";
-import { useAdminTexts, useTexts } from "../app/composables/useTexts";
+import {
+  useAdminTexts,
+  useCachedTexts,
+  useTexts,
+} from "../app/composables/useTexts";
+import { useIssueTerms } from "../app/composables/useIssueTerms";
 import { useUsersApi } from "../app/composables/useUsersApi";
 import { useCommentsApi } from "../app/composables/useCommentsApi";
 import { useImportApi } from "../app/composables/useImportApi";
@@ -215,6 +220,70 @@ describe("teksten", () => {
 
   it("useAdminTexts geeft de geladen beheerteksten terug", () => {
     expect(useAdminTexts()).toMatchObject({ data, refresh });
+  });
+});
+
+// useIssueTerms leest de echte useCachedTexts; useNuxtData geeft de teksten
+// uit `data`, zoals app.vue ze in de cache zet.
+describe("woord voor een onderwerp", () => {
+  beforeEach(() => {
+    vi.stubGlobal("useNuxtData", () => ({ data }));
+    vi.stubGlobal("useCachedTexts", useCachedTexts);
+  });
+
+  /** Zet issue.singular en issue.plural in de tekstcache. */
+  function setTerms(singular: string, plural: string) {
+    data.value = [
+      { key: "issue.singular", text: singular, text_type: "plain" },
+      { key: "issue.plural", text: plural, text_type: "plain" },
+    ];
+  }
+
+  it("gebruikt de woorden uit de teksttabel", () => {
+    setTerms("knelpunt", "knelpunten");
+
+    const { singular, plural } = useIssueTerms();
+
+    expect([singular.value, plural.value]).toEqual(["knelpunt", "knelpunten"]);
+  });
+
+  it("geeft de woorden ook met een hoofdletter, voor het begin van een zin", () => {
+    setTerms("aandachtspunt", "aandachtspunten");
+
+    const { capitalSingular, capitalPlural } = useIssueTerms();
+
+    expect([capitalSingular.value, capitalPlural.value]).toEqual([
+      "Aandachtspunt",
+      "Aandachtspunten",
+    ]);
+  });
+
+  it("zet een woord met hoofdletter midden in een zin in kleine letters", () => {
+    setTerms("Knelpunt", "Knelpunten");
+
+    expect(useIssueTerms().singular.value).toBe("knelpunt");
+  });
+
+  it("valt terug op onderwerp zolang de teksten niet geladen zijn", () => {
+    data.value = null;
+
+    const { singular, plural } = useIssueTerms();
+
+    expect([singular.value, plural.value]).toEqual([
+      "onderwerp",
+      "onderwerpen",
+    ]);
+  });
+
+  it("valt terug op onderwerp als het woord leeg is gemaakt", () => {
+    setTerms("  ", "");
+
+    const { singular, plural } = useIssueTerms();
+
+    expect([singular.value, plural.value]).toEqual([
+      "onderwerp",
+      "onderwerpen",
+    ]);
   });
 });
 

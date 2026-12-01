@@ -7,6 +7,7 @@ import type { PrintIssue } from "~~/shared/types/Issue";
 export function usePrintIssues() {
   const { selectedIds } = useIssueSelection();
   const { token } = useAuth();
+  const { plural } = useIssueTerms();
 
   const issues = ref<PrintIssue[]>([]);
   const loading = ref(true);
@@ -28,7 +29,7 @@ export function usePrintIssues() {
       });
     } catch (fetchError) {
       console.error("Failed to load issues for printing:", fetchError);
-      error.value = "De onderwerpen konden niet worden geladen";
+      error.value = `De ${plural.value} konden niet worden geladen`;
     } finally {
       loading.value = false;
     }

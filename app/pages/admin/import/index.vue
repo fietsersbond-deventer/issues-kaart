@@ -4,14 +4,15 @@
 
     <div v-if="result">
       <v-alert type="success" class="mb-4">
-        {{ result.issues }} onderwerpen geïmporteerd. Ze hebben allemaal de tag
-        <strong>{{ result.tag }}</strong>, zodat je ze later terugvindt.
+        {{ result.issues }} {{ plural }} geïmporteerd. Ze hebben allemaal de tag
+        <strong>{{ result.tag }}</strong
+        >, zodat je ze later terugvindt.
       </v-alert>
       <h3 class="text-subtitle-1 mb-1">Verslag</h3>
       <v-list density="compact" class="mb-4">
         <v-list-item
           prepend-icon="mdi-map-marker-multiple"
-          :title="`${result.issues} onderwerpen aangemaakt`"
+          :title="`${result.issues} ${plural} aangemaakt`"
         />
         <v-list-item
           prepend-icon="mdi-palette"
@@ -19,7 +20,7 @@
         />
         <v-list-item
           prepend-icon="mdi-image"
-          :title="`${result.issuesWithImage} onderwerpen met afbeelding, ${result.issues - result.issuesWithImage} zonder`"
+          :title="`${result.issuesWithImage} ${plural} met afbeelding, ${result.issues - result.issuesWithImage} zonder`"
           :subtitle="`${result.images} afbeeldingen opgeslagen`"
         />
         <v-list-item
@@ -134,6 +135,7 @@ useTitle("Importeren");
 const categoriesStore = useCategories();
 const { categories } = storeToRefs(categoriesStore);
 const { importIssues } = useImportApi();
+const { plural } = useIssueTerms();
 const {
   images,
   failed,

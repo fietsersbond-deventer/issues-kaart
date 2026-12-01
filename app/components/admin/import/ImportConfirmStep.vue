@@ -5,12 +5,12 @@
     </v-alert>
     <template v-else>
       <p class="mb-4">
-        Er worden <strong>{{ issueCount }}</strong> onderwerpen
-        aangemaakt<template v-if="newCategoryCount">
+        Er worden <strong>{{ issueCount }}</strong>
+        {{ plural }} aangemaakt<template v-if="newCategoryCount">
           en <strong>{{ newCategoryCount }}</strong> nieuwe
           categorieën</template
         >. Objecten met meerdere geometrieën worden gesplitst in meerdere
-        onderwerpen.
+        {{ plural }}.
       </p>
 
       <template v-if="images.length">
@@ -90,6 +90,7 @@ const {
 const skipFailed = defineModel<boolean>("skipFailed", { default: false });
 
 const emit = defineEmits<{ previous: []; retry: []; import: [] }>();
+const { plural } = useIssueTerms();
 
 const failed = computed(() =>
   images.filter(({ status }) => status === "failed"),

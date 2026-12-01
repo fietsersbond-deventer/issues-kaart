@@ -2,7 +2,9 @@
   <v-dialog v-model="dialog" max-width="420px">
     <v-card>
       <v-card-title>{{
-        count === null ? "Issue verwijderen" : "Onderwerpen verwijderen"
+        count === null
+          ? `${capitalSingular} verwijderen`
+          : `${capitalPlural} verwijderen`
       }}</v-card-title>
       <v-card-text>
         <template v-if="count === null">
@@ -10,11 +12,11 @@
         </template>
         <template v-else>
           Weet je zeker dat je {{ count }}
-          {{ count === 1 ? "onderwerp" : "onderwerpen" }} wilt verwijderen?
+          {{ count === 1 ? singular : plural }} wilt verwijderen?
         </template>
         <p v-if="skipped > 0" class="mt-2">
           {{ skipped }}
-          {{ skipped === 1 ? "onderwerp wordt" : "onderwerpen worden" }}
+          {{ skipped === 1 ? `${singular} wordt` : `${plural} worden` }}
           door iemand anders bewerkt en
           {{ skipped === 1 ? "wordt" : "worden" }} overgeslagen.
         </p>
@@ -53,4 +55,5 @@ const {
 }>();
 const emit = defineEmits<{ confirm: [] }>();
 const dialog = defineModel<boolean>({ required: true });
+const { singular, plural, capitalSingular, capitalPlural } = useIssueTerms();
 </script>

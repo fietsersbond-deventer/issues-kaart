@@ -547,8 +547,8 @@ describe("tags", () => {
 
 describe("teksten", () => {
   it("toont alle teksten", async () => {
-    // De vier teksten uit migratie 0012.
-    expect(await call("texts/index.get")).toHaveLength(4);
+    // De vier teksten uit migratie 0012 en de twee uit 0023.
+    expect(await call("texts/index.get")).toHaveLength(6);
   });
 
   it("wijzigt een tekst", async () => {

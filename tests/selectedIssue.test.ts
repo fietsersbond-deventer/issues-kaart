@@ -29,6 +29,7 @@ import { mount, type VueWrapper } from "@vue/test-utils";
 import { renderToString } from "vue/server-renderer";
 import { resolveFocusTarget } from "../app/utils/mapFocusTarget";
 import { useIssueOpenGraph } from "../app/composables/useIssueOpenGraph";
+import { useIssueTerms } from "../app/composables/useIssueTerms";
 
 // De store roept bij het laden van zijn module al `defineStore` aan.
 vi.stubGlobal("defineStore", defineStore);
@@ -102,6 +103,8 @@ beforeEach(async () => {
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useIsEditing", () => ({ isEditing: ref(false) }));
+  vi.stubGlobal("useCachedTexts", () => ({ getText: () => undefined }));
+  vi.stubGlobal("useIssueTerms", useIssueTerms);
   vi.stubGlobal("useCategories", () => ({ categories }));
   vi.stubGlobal("useRealtime", () => ({
     onReconnect: (handler: () => void) => {

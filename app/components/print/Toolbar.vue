@@ -16,7 +16,7 @@
       aria-label="Kolommen"
     >
       <v-chip
-        v-for="column in PRINT_COLUMNS"
+        v-for="column in columnOptions"
         :key="column.value"
         :value="column.value"
         size="small"
@@ -71,6 +71,15 @@ const orientation = defineModel<PrintOrientation>("orientation", {
 });
 
 const { listQuery } = useListQuery();
+const { capitalSingular } = useIssueTerms();
+
+const columnOptions = computed(() =>
+  PRINT_COLUMNS.map((column) =>
+    column.value === "title"
+      ? { ...column, title: capitalSingular.value }
+      : column,
+  ),
+);
 </script>
 
 <style scoped>

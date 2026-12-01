@@ -3,11 +3,15 @@
     icon
     variant="text"
     class="flex-shrink-0 shareButton"
-    aria-label="Deel dit onderwerp"
+    :aria-label="`Deel dit ${singular}`"
     @click="shareUrl"
   >
     <v-icon size="28">mdi-share-variant</v-icon>
-    <v-tooltip activator="parent" location="top" text="Deel dit onderwerp" />
+    <v-tooltip
+      activator="parent"
+      location="top"
+      :text="`Deel dit ${singular}`"
+    />
   </v-btn>
 </template>
 
@@ -21,6 +25,7 @@ const { title, url } = defineProps<{
 
 const { isSupported, share } = useShare();
 const { showSuccess, showError, showPersistent } = useSnackbar();
+const { singular } = useIssueTerms();
 
 async function shareUrl() {
   const sharedUrl = url ?? window.location.href;

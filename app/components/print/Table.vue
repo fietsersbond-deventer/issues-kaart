@@ -37,8 +37,15 @@ const { columns, renderingMaps = false } = defineProps<{
   renderingMaps?: boolean;
 }>();
 
+const { capitalSingular } = useIssueTerms();
+
 const visibleColumns = computed(() =>
-  PRINT_COLUMNS.filter((column) => columns.includes(column.value)),
+  PRINT_COLUMNS.filter((column) => columns.includes(column.value)).map(
+    (column) =>
+      column.value === "title"
+        ? { ...column, title: capitalSingular.value }
+        : column,
+  ),
 );
 
 // Category and tags share one column; its heading names what is shown.

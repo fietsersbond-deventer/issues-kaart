@@ -72,7 +72,7 @@
           />
         </template>
         <div v-else>
-          Klik op de edit knop om een nieuw onderwerp toe te voegen
+          Klik op de edit knop om een nieuw {{ singular }} toe te voegen
         </div>
       </template>
 
@@ -92,6 +92,7 @@
 import { isExistingIssue } from "~~/shared/types/Issue";
 
 const route = useRoute("kaart-id");
+const { singular } = useIssueTerms();
 const { id } = route.params;
 const { status } = useAuth();
 const showEditDialog = ref(false);

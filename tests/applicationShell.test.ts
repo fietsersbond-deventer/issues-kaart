@@ -104,6 +104,8 @@ const stubs = {
 const DESKTOP_WIDTH = 1280;
 const ORGANIZATION = "Organization";
 const WEBSITE_URL = "https://example.test";
+/** De teksttabel; zonder issue.singular geldt het standaardwoord "onderwerp". */
+let texts: Record<string, string> = {};
 
 const status = ref("authenticated");
 const mobile = ref(false);
@@ -130,11 +132,13 @@ beforeEach(() => {
   lockedBy.value = false;
   vi.stubGlobal("useAuth", () => ({ status, signOut }));
   vi.stubGlobal("useTexts", vi.fn());
-  // De koptekst is "Organization"; elke andere tekst (website, contact) een URL.
+  texts = {
+    "navbar.header": ORGANIZATION,
+    "navbar.websiteUrl": WEBSITE_URL,
+    "navbar.contactUrl": WEBSITE_URL,
+  };
   vi.stubGlobal("useCachedTexts", () => ({
-    getText: (key: string) => ({
-      text: key === "navbar.header" ? ORGANIZATION : WEBSITE_URL,
-    }),
+    getText: (key: string) => (key in texts ? { text: texts[key] } : undefined),
   }));
   vi.stubGlobal("useVDisplay", () => ({ mobile, width: displayWidth }));
   vi.stubGlobal("onServerPrefetch", vi.fn());
@@ -241,6 +245,15 @@ describe("navigatiebalk op desktop", () => {
 
   it("toont de koptekst van de afdeling", () => {
     expect(wrapper.text()).toContain(ORGANIZATION);
+  });
+
+  it("noemt de knop voor iets nieuws met het woord van de afdeling", () => {
+    texts["issue.singular"] = "knelpunt";
+    wrapper = mount(NavBar, {
+      global: { stubs, directives: { tooltip: () => {} } },
+    });
+
+    expect(exists('button[aria-label="Nieuw knelpunt toevoegen"]')).toBe(true);
   });
 
   it("houdt in de kaartlink de categorie- en tagfilters vast", () => {

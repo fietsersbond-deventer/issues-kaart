@@ -35,9 +35,9 @@
         :class="mobile ? 'mr-1' : 'mr-4'"
       />
       <v-btn
-        v-tooltip:top="'Nieuw onderwerp toevoegen'"
+        v-tooltip:top="`Nieuw ${singular} toevoegen`"
         to="/kaart/new"
-        aria-label="Nieuw onderwerp toevoegen"
+        :aria-label="`Nieuw ${singular} toevoegen`"
         variant="text"
         :density="mobile ? 'comfortable' : 'default'"
         icon="mdi-plus-circle"
@@ -90,6 +90,7 @@ const { status, signOut } = useAuth();
 const filterQuery = useFilterQuery();
 const { listQuery } = useListQuery();
 const { getText } = useCachedTexts();
+const { singular } = useIssueTerms();
 const { mobile } = useVDisplay();
 
 const headerText = computed(() => {

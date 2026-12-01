@@ -23,7 +23,7 @@
       variant="tonal"
       class="d-print-none"
     >
-      Er zijn geen onderwerpen geselecteerd. Selecteer ze in de lijst met de
+      Er zijn geen {{ plural }} geselecteerd. Selecteer ze in de lijst met de
       knop Afdrukken.
     </v-alert>
 
@@ -36,7 +36,7 @@
     >
       <header class="print-header">
         <h1>{{ heading }}</h1>
-        <p>{{ issues.length }} onderwerpen · {{ printDate }}</p>
+        <p>{{ issues.length }} {{ plural }} · {{ printDate }}</p>
       </header>
       <PrintTable
         :issues="issues"
@@ -50,7 +50,8 @@
 
 <script setup lang="ts">
 definePageMeta({ middleware: "sidebase-auth" });
-useTitle("Onderwerpen afdrukken");
+const { plural, capitalPlural } = useIssueTerms();
+useTitle(computed(() => `${capitalPlural.value} afdrukken`));
 
 const { columns, isVisible } = usePrintColumns();
 const { orientation } = usePrintOrientation();
@@ -70,7 +71,9 @@ useHead(() => ({
 }));
 
 const heading = computed(() =>
-  [publicConfig.organization?.name, "Onderwerpen"].filter(Boolean).join(" – "),
+  [publicConfig.organization?.name, capitalPlural.value]
+    .filter(Boolean)
+    .join(" – "),
 );
 const printDate = new Intl.DateTimeFormat("nl-NL", {
   dateStyle: "long",
