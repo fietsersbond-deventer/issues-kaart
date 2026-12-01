@@ -48,6 +48,24 @@ const error = ref("");
 const isLoading = ref(false);
 
 const { signIn } = useAuth();
+const route = useRoute();
+
+/**
+ * The page to return to after login. The auth middleware passes it as
+ * `?redirect=`; only local paths are accepted to prevent open redirects.
+ */
+const callbackUrl = computed(() => {
+  const redirect = route.query.redirect;
+  if (
+    typeof redirect === "string" &&
+    redirect.startsWith("/") &&
+    !redirect.startsWith("//") &&
+    !redirect.includes("\\")
+  ) {
+    return redirect;
+  }
+  return "/";
+});
 
 async function handleSubmit() {
   error.value = "";
@@ -56,9 +74,7 @@ async function handleSubmit() {
   try {
     await signIn(
       { username: username.value, password: password.value },
-      {
-        callbackUrl: "/",
-      },
+      { callbackUrl: callbackUrl.value },
     );
   } catch (e) {
     console.error(e);
