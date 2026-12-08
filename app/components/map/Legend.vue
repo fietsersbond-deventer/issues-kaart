@@ -17,8 +17,17 @@
         <td>
           <LegendIndicator :legend="item" :size="24" />
         </td>
-        <td class="text-body-2 text-truncate pa-2">
+        <td
+          class="text-body-2 text-truncate pa-2"
+          @mouseenter="checkTruncated($event, `cat-${item.id}`)"
+        >
           {{ item.name }}
+          <v-tooltip
+            activator="parent"
+            location="top"
+            :text="item.name"
+            :disabled="truncatedKey !== `cat-${item.id}`"
+          />
         </td>
         <td>
           <MapLegendDescription
@@ -32,10 +41,11 @@
         </td>
       </tr>
     </v-table>
-    <v-table v-if="usedTags.length" class="legend-list tags-list pa-2">
+    <v-table v-if="visibleTags.length" class="legend-list tags-list pa-2">
       <tr
-        v-for="tag in usedTags"
+        v-for="tag in visibleTags"
         :key="`tag-${tag.tag}`"
+        :data-tag="tag.tag"
         class="legend-item clickable"
         :class="{ 'legend-item--disabled': isTagDisabled(tag.tag) }"
         density="compact"
@@ -47,9 +57,19 @@
         @keydown.enter.prevent="onTagClick(tag.tag)"
         @keydown.space.prevent="onTagClick(tag.tag)"
       >
-        <td colspan="2" class="py-1">
+        <td
+          colspan="2"
+          class="py-1"
+          @mouseenter="checkTruncated($event, `tag-${tag.tag}`)"
+        >
           <!-- description is shown via the info icon, not Tag's own tooltip -->
-          <Tag :tag="{ ...tag, description: null }" class="w-100" />
+          <Tag :tag="{ ...tag, description: null }" class="legend-tag w-100" />
+          <v-tooltip
+            activator="parent"
+            location="top"
+            :text="tag.label ?? tag.tag"
+            :disabled="truncatedKey !== `tag-${tag.tag}`"
+          />
         </td>
         <td>
           <MapLegendDescription
@@ -63,6 +83,14 @@
         </td>
       </tr>
     </v-table>
+    <IssueFilter v-if="hiddenTagCount">
+      <template #activator="{ open }">
+        <button type="button" class="legend-more-tags" @click="open">
+          en {{ hiddenTagCount }} andere
+          {{ hiddenTagCount === 1 ? "tag" : "tags" }}
+        </button>
+      </template>
+    </IssueFilter>
   </div>
 </template>
 
@@ -84,14 +112,50 @@ const selectedIssuesTagCount = computed(() => {
   return counts;
 });
 
-// All tags that occur on any issue, so tags don't vanish while filtering.
-const usedTags = computed(() => {
-  const slugs = new Set<string>();
+// The legend shows only the most used tags. Departments with many tags see
+// most of them disappear behind a link, which nudges them to keep few tags.
+const MAX_LEGEND_TAGS = 8;
+
+// How often each tag occurs over all issues, so tags don't vanish or move
+// while filtering.
+const tagUsage = computed(() => {
+  const counts = new Map<string, number>();
   for (const issue of issues.value) {
-    for (const tag of issue.tags ?? []) slugs.add(tag);
+    for (const tag of issue.tags ?? []) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
   }
-  return [...slugs].sort().map(getTag);
+  return counts;
 });
+
+// Most used first; equally used tags in alphabetical order.
+const usedTags = computed(() =>
+  [...tagUsage.value.keys()].sort(
+    (a, b) =>
+      tagUsage.value.get(b)! - tagUsage.value.get(a)! || a.localeCompare(b),
+  ),
+);
+
+// An active tag outside the top stays visible so it can be switched off.
+const visibleTags = computed(() => {
+  const top = usedTags.value.slice(0, MAX_LEGEND_TAGS);
+  const activeOutsideTop = usedTags.value
+    .slice(MAX_LEGEND_TAGS)
+    .filter((tag) => hasTag(tag));
+  return [...top, ...activeOutsideTop].map(getTag);
+});
+
+// Long names are cut off; only then a tooltip shows the full name.
+const truncatedKey = ref<string | null>(null);
+function checkTruncated(event: MouseEvent, key: string) {
+  const cell = event.currentTarget as HTMLElement;
+  const text = cell.querySelector<HTMLElement>(".tag-label") ?? cell;
+  truncatedKey.value = text.scrollWidth > text.clientWidth ? key : null;
+}
+
+const hiddenTagCount = computed(
+  () => usedTags.value.length - visibleTags.value.length,
+);
 
 // An active tag stays clickable so it can always be deselected.
 function isTagDisabled(tag: string) {
@@ -114,53 +178,62 @@ const countIssues = computed(() => {
 </script>
 
 <style>
+/* Categorieën en tags scrollen samen; de container begrenst de hoogte. */
 .legend-container {
   height: auto;
   max-height: 100%;
   display: flex;
   flex-direction: column;
   background: white;
-  overflow: hidden;
-  /* Contain the overflow */
+  overflow-y: auto;
 }
 
 .legend-list {
   padding: 0;
-}
-
-/* Categorieën scrollen nooit: deze moeten altijd volledig zichtbaar zijn. */
-.categories-list {
   flex: 0 0 auto;
 }
 
-/*
- * Vuetify rendert de daadwerkelijke scrollcontainer als een interne
- * .v-table__wrapper div (niet het buitenste .v-table-element), dus
- * overflow en scrollbar-gutter moeten daar worden toegepast (style is niet
- * scoped, dus zonder :deep()).
- * We forceren scrollbar-gutter: stable hier ook (zelfs zonder scrollbar),
- * zodat deze tabel dezelfde breedte reserveert als de tags-tabel eronder.
- * Zo blijven de tellerkolommen van beide tabellen mooi uitgelijnd.
- */
-.categories-list .v-table__wrapper {
-  overflow-y: hidden;
-  scrollbar-gutter: stable;
+/* Vaste kolombreedtes, zodat lange namen worden afgekapt in plaats van de legenda breder te maken. */
+.legend-list table {
+  table-layout: fixed;
+  width: 100%;
 }
 
-/* Tags nemen alleen de ruimte die ze nodig hebben en scrollen zodra max-height wordt overschreden. */
-.tags-list {
-  flex: 0 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+.categories-list td:first-child {
+  width: 56px;
 }
 
-.tags-list .v-table__wrapper {
-  overflow-y: auto;
-  height: auto;
-  min-height: 0;
-  max-height: var(--legend-tags-max-height, 10em);
-  scrollbar-gutter: stable;
+.legend-list td:nth-last-child(2) {
+  width: 28px;
+}
+
+.legend-tag {
+  max-width: 100%;
+}
+
+.legend-tag .v-chip__content {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.legend-tag .tag-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-more-tags {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 16px 4px;
+  font-size: 0.8125rem;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.legend-more-tags:hover {
+  color: rgba(0, 0, 0, 0.87);
+  text-decoration: underline;
 }
 
 .legend-item {

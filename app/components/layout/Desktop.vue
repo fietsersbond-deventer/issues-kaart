@@ -73,9 +73,19 @@ const drawerWidth = computed(() => Math.min(width.value * 0.5, 600));
   transition: width 0.3s ease;
 }
 
+/* Vaste breedte: lange namen in de legenda worden afgekapt. */
 .map-menu-panel {
-  min-width: 250px;
+  width: 300px;
   background: white;
+}
+
+.map-menu-panel :deep(.v-expansion-panel-title) {
+  padding-inline: 16px;
+}
+
+/* Smalle zijmarges, zodat namen in de legenda de ruimte krijgen */
+.map-menu-panel :deep(.v-expansion-panel-text__wrapper) {
+  padding: 0 4px;
 }
 
 /* Beperk de hoogte zodat de legenda scrolt in plaats van het paneel te laten groeien */
@@ -90,8 +100,18 @@ const drawerWidth = computed(() => Math.min(width.value * 0.5, 600));
   min-height: 0;
 }
 
+/* Kaartlagen in een eigen vak, los van categorieën en tags */
 .map-menu-panel-layers {
   flex-shrink: 0;
-  padding: 8px;
+  margin: 0 -4px;
+  padding: 12px 16px;
+  background: #f6f6f2;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.map-menu-panel-layers :deep(.mini-maps) {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 </style>

@@ -17,7 +17,7 @@
       />
       <AppIcon :icon="iconName" size="16" class="mr-2" />
     </template>
-    {{ tag.label || tag.tag }}
+    <span class="tag-label">{{ tag.label || tag.tag }}</span>
     <template #append>
       <slot name="append" />
     </template>

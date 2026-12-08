@@ -1,13 +1,17 @@
 <template>
-  <v-badge :model-value="hasActiveFilters" color="primary" dot>
-    <v-btn
-      v-tooltip:top="'Filter op categorie en tag'"
-      icon="mdi-filter-cog"
-      variant="text"
-      aria-label="Filter"
-      @click="dialog = true"
-    />
-  </v-badge>
+  <!-- The activator slot lets another element open the dialog, such as the
+       legend's link to the tags it doesn't show. -->
+  <slot name="activator" :open="open">
+    <v-badge :model-value="hasActiveFilters" color="primary" dot>
+      <v-btn
+        v-tooltip:top="'Filter op categorie en tag'"
+        icon="mdi-filter-cog"
+        variant="text"
+        aria-label="Filter"
+        @click="open"
+      />
+    </v-badge>
+  </slot>
 
   <v-dialog v-model="dialog" max-width="480" scrollable>
     <v-card title="Filter">
@@ -49,6 +53,9 @@
 
 <script setup lang="ts">
 const dialog = ref(false);
+function open() {
+  dialog.value = true;
+}
 const route = useRoute();
 const categoryFilters = useCategoryFilters();
 const tagFilters = useTagFilters();

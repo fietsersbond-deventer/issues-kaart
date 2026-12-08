@@ -379,6 +379,59 @@ describe("Legenda (Legend)", () => {
     await bikeRow().trigger("click");
     expect(toggleTag).not.toHaveBeenCalled();
   });
+
+  describe("met veel tags", () => {
+    // Tien tags: t1 komt het vaakst voor, t10 het minst. De tag t10 staat aan.
+    const tagNames = Array.from({ length: 10 }, (_, i) => `t${i + 1}`);
+    const openFilter = vi.fn();
+    // Het filterdialoog zelf: geeft alleen zijn activator een open-functie.
+    const IssueFilter = defineComponent({
+      setup:
+        (_, { slots }) =>
+        () =>
+          slots.activator?.({ open: openFilter }),
+    });
+
+    beforeEach(() => {
+      const issues = tagNames.flatMap((tag, i) =>
+        Array.from({ length: 10 - i }, () => ({ tags: [tag] })),
+      );
+      vi.stubGlobal("useIssues", () => ({ issues: ref(issues) }));
+      vi.stubGlobal("useTagFilters", () => ({
+        hasTag: (tag: string) => tag === "t10",
+        toggleTag,
+      }));
+      wrapper = mountComponent(Legend, {
+        global: { stubs: { ...stubs, IssueFilter } },
+      });
+    });
+
+    const tagRows = () =>
+      rows()
+        .slice(2)
+        .map((row) => row.attributes("data-tag"));
+
+    it("toont alleen de 8 meest gebruikte tags, plus een aangezette tag", () => {
+      expect(tagRows()).toEqual([
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7",
+        "t8",
+        "t10",
+      ]);
+    });
+
+    it("opent voor de overige tags het filter met alle tags", async () => {
+      const link = wrapper.get(".legend-more-tags");
+      expect(link.text()).toContain("en 1 andere tag");
+      await link.trigger("click");
+      expect(openFilter).toHaveBeenCalled();
+    });
+  });
 });
 
 describe("Legenda: toelichting (LegendDescription)", () => {
