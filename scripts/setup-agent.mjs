@@ -26,7 +26,6 @@ export function configureEnvironment(root) {
         "<randomly generated strong secret>",
         randomBytes(32).toString("hex"),
       )
-      .replace("<your-postmark-api-key-here>", "")
       .replace(
         "NUXT_DB_PATH=/path/to/fietsersbond.sqlite3",
         `NUXT_DB_PATH=${JSON.stringify(join(dataPath, "development.sqlite3"))}`,
