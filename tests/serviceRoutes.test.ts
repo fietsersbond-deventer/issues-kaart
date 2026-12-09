@@ -1,5 +1,6 @@
 // Ondersteunende serverroutes: sitemap, robots.txt, afbeeldingen van
-// onderwerpen, Street View-voorvertoningen, de Matomo-proxy en CSP-meldingen.
+// onderwerpen, Street View-voorvertoningen, de Matomo-proxy, CSP-meldingen
+// en de lijst met MDI-iconen (uit het echte Iconify-pakket).
 //
 // Echt: de route-handlers, sharp en een gemigreerde in-memory database met
 // twee gebruikers en twee categorieën. Nep:
@@ -189,6 +190,44 @@ describe("robots.txt", () => {
       "User-agent: *\nAllow: /\nSitemap: https://example.test/sitemap.xml\n",
     );
     expect(responseHeader("Content-Type")).toBe("text/plain; charset=utf-8");
+  });
+});
+
+describe("MDI-iconenlijst", () => {
+  type Icon = {
+    name: string;
+    tags: string[];
+    category: string;
+    aliases: string[];
+  };
+
+  async function iconList() {
+    const handler = (await import("../server/api/icons/mdi.get")).default;
+    return handler(harness.event) as Icon[];
+  }
+
+  it("geeft elk icoon met voorvoegsel, tags en aliassen", async () => {
+    const bike = (await iconList()).find((icon) => icon.name === "mdi-bike");
+
+    expect(bike).toEqual({
+      name: "mdi-bike",
+      tags: ["Sport", "Transportation + Other"],
+      category: "Sport",
+      aliases: ["directions-bike"],
+    });
+  });
+
+  it("bevat de hele set, ook iconen zonder tag", async () => {
+    const icons = await iconList();
+
+    expect(icons.length).toBeGreaterThan(7000);
+    expect(icons.some((icon) => icon.category === "uncategorized")).toBe(true);
+  });
+
+  it("laat de browser de lijst een dag bewaren", async () => {
+    await iconList();
+
+    expect(responseHeader("Cache-Control")).toBe("public, max-age=86400");
   });
 });
 

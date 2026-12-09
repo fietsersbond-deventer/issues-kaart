@@ -1,39 +1,14 @@
-/**
- * Utility to fetch all available Material Design Icons
- * You can use this to get the complete list of MDI icons
- */
+import type { MdiIcon } from "~~/shared/types/MdiIcon";
 
-export interface MdiIcon {
-  name: string;
-  tags: string[];
-  category: string;
-  aliases: string[];
-}
+export type { MdiIcon };
 
 /**
- * Fetch all MDI icons from the official CDN metadata
- * This gives you access to 7000+ icons
+ * Alle MDI-iconen met tags en aliassen, van de eigen server (uit het lokale
+ * Iconify-pakket). Een lege lijst als dat niet lukt.
  */
-interface MdiIconRaw {
-  name: string;
-  tags?: string[];
-  category?: string;
-  aliases?: string[];
-}
-
 export async function getAllMdiIcons(): Promise<MdiIcon[]> {
   try {
-    const response = await fetch(
-      "https://raw.githubusercontent.com/Templarian/MaterialDesign/master/meta.json",
-    );
-    const icons: MdiIconRaw[] = await response.json();
-
-    return icons.map((icon) => ({
-      name: `mdi-${icon.name}`,
-      tags: icon.tags || [],
-      category: icon.category || "uncategorized",
-      aliases: icon.aliases || [],
-    }));
+    return await $fetch<MdiIcon[]>("/api/icons/mdi");
   } catch (error) {
     console.error("Failed to fetch MDI icons:", error);
     return [];

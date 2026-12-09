@@ -176,7 +176,6 @@ export default defineNuxtConfig({
           "'self'",
           "https://eu1.locationiq.com",
           "https://api.iconify.design",
-          "https://raw.githubusercontent.com",
           "https://service.pdok.nl",
         ],
         // https: omdat beschrijvingen afbeeldingen van elders kunnen bevatten.

@@ -72,6 +72,7 @@
 
 <script setup lang="ts">
 import {
+  getAllMdiIcons,
   searchIcons,
   getTagOptions,
   getIconsByTag,
@@ -203,31 +204,8 @@ onMounted(async () => {
   loading.value = true;
   loadingMessage.value = "Loading all MDI icons...";
 
-  try {
-    const response = await fetch(
-      "https://raw.githubusercontent.com/Templarian/MaterialDesign/master/meta.json",
-    );
-    const icons = await response.json();
-
-    allIcons.value = icons.map(
-      (icon: {
-        name: string;
-        tags?: string[];
-        category?: string;
-        aliases?: string[];
-      }) => ({
-        name: `mdi-${icon.name}`,
-        tags: icon.tags || [],
-        category: icon.category || "uncategorized",
-        aliases: icon.aliases || [],
-      }),
-    );
-  } catch (error) {
-    console.error("Failed to load full icon set:", error);
-    loadingMessage.value = "Failed to load icons";
-  } finally {
-    loading.value = false;
-  }
+  allIcons.value = await getAllMdiIcons();
+  loading.value = false;
 });
 
 // Reset pagination when filters change
