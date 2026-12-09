@@ -21,6 +21,15 @@ function rateLimit(requests: number, minutes: number) {
   };
 }
 
+/** Voor routes zonder login die alleen kleine bodies verwachten. */
+const SMALL_BODY = { maxRequestSizeInBytes: 100 * 1024 };
+
+/** Rate limit plus een kleine maximale body voor een publieke route. */
+function publicRoute(requests: number, minutes: number) {
+  const { security } = rateLimit(requests, minutes);
+  return { security: { ...security, requestSizeLimiter: SMALL_BODY } };
+}
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2025-04-25",
@@ -217,13 +226,12 @@ export default defineNuxtConfig({
     "/api/auth/reset-password/confirm": rateLimit(10, 5),
     // Wordt tijdens het typen aangeroepen.
     "/api/auth/check-password": rateLimit(120, 5),
-    "/api/csp-report": rateLimit(30, 1),
+    "/api/csp-report": publicRoute(30, 1),
+    // Matomo-proxy: stuurt door naar de Matomo-server. Ruim genoeg voor een
+    // bezoeker die snel door de kaart klikt, ook achter een gedeeld IP.
+    "/api/profile": publicRoute(120, 1),
     // Bereikbaar zonder login, met alleen kleine bodies.
-    "/api/auth/**": {
-      security: {
-        requestSizeLimiter: { maxRequestSizeInBytes: 100 * 1024 },
-      },
-    },
+    "/api/auth/**": { security: { requestSizeLimiter: SMALL_BODY } },
   },
   devtools: { enabled: true },
   vuetify: {
