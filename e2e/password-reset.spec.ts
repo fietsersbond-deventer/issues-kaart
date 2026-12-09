@@ -36,7 +36,8 @@ test("10 — local email reset, single use, expired/invalid tokens and account p
       insertExpiredResetToken(103, invalid);
     }
     await app.passwordReset.goto(invalid);
-    await app.passwordReset.changePassword(newPassword);
+    // De sterktecontrole weigert een ongeldige link al tijdens het typen.
+    await app.passwordReset.enterNewPassword(newPassword);
     await expect(app.passwordReset.error).toBeVisible();
   }
   await app.passwordReset.goto();

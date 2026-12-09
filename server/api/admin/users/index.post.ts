@@ -1,49 +1,64 @@
-import bcrypt from "bcryptjs";
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
-import { testPassword } from "~~/server/utils/testPassword";
 import { getDb } from "~~/server/utils/db";
+import {
+  ADMIN_LINK_VALID_DAYS,
+  createPasswordResetToken,
+  NO_PASSWORD_HASH,
+  passwordResetLink,
+  trySendPasswordResetMail,
+} from "~~/server/utils/passwordResetTokens";
 
-function hashPassword(password: string): string {
-  const salt = bcrypt.genSaltSync(10);
-  return bcrypt.hashSync(password, salt);
-}
-
+/**
+ * Maakt een gebruiker zonder wachtwoord. De gebruiker krijgt per mail een
+ * link om er zelf een in te stellen. De link komt ook één keer terug, zodat de
+ * admin hem kan doorsturen als de mail niet aankomt.
+ */
 export default defineEventHandler(async (event) => {
   requireAdminSession(event);
 
-  const { username, password, name, role = "user" } = await readBody(event);
+  const { username, name, role = "user" } = await readBody(event);
 
-  if (!username || !password) {
+  if (!username) {
     throw createError({
       statusCode: 400,
-      message: "Gebruikersnaam en wachtwoord zijn verplicht",
-    });
-  }
-
-  const { isStrong } = testPassword(password);
-  if (!isStrong) {
-    throw createError({
-      statusCode: 400,
-      message: "Wachtwoord is niet sterk genoeg",
+      message: "Gebruikersnaam is verplicht",
     });
   }
 
   const db = getDb();
-  const passwordHash = hashPassword(password);
 
   try {
-    const insertStmt = db.prepare(
-      "INSERT INTO users (username, password_hash, name, role) VALUES (?, ?, ?, ?)",
-    );
-    const result = insertStmt.run(username, passwordHash, name || null, role);
-    const selectStmt = db.prepare(
-      "SELECT id, username, name, role, created_at FROM users WHERE id = ?",
-    );
-    const user = selectStmt.get(result.lastInsertRowid);
+    const result = db
+      .prepare(
+        "INSERT INTO users (username, password_hash, name, role) VALUES (?, ?, ?, ?)",
+      )
+      .run(username, NO_PASSWORD_HASH, name || null, role);
+    const user = db
+      .prepare(
+        "SELECT id, username, name, role, created_at FROM users WHERE id = ?",
+      )
+      .get(result.lastInsertRowid) as
+      { id: number; username: string; name: string | null } | undefined;
     if (!user) {
       throw new Error("User not found after insert");
     }
-    return user;
+
+    const { token, expiresAt } = createPasswordResetToken(
+      user.id,
+      ADMIN_LINK_VALID_DAYS,
+    );
+    const resetLink = passwordResetLink(token);
+    const mailSent = await trySendPasswordResetMail(user, resetLink, {
+      validDays: ADMIN_LINK_VALID_DAYS,
+      invitation: true,
+    });
+
+    return {
+      ...user,
+      reset_link_expires_at: expiresAt,
+      resetLink,
+      mailSent,
+    };
   } catch (error) {
     if (error instanceof Error && error.message.includes("unique constraint")) {
       throw createError({

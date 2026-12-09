@@ -10,12 +10,10 @@
       item-value="name"
       required
     />
-    <NewPassword
-      v-if="!editMode"
-      v-model="form.password"
-      label="Wachtwoord"
-      :disabled="loading"
-    />
+    <p v-if="!editMode" class="text-body-2 mb-4">
+      De gebruiker krijgt een mail met een link om zelf een wachtwoord in te
+      stellen.
+    </p>
     <v-card-actions>
       <v-spacer />
       <v-btn
@@ -48,7 +46,6 @@ const emit = defineEmits<{
       username: string;
       name: string | null;
       role: string;
-      password?: string;
     },
   ];
   cancel: [];
@@ -62,7 +59,6 @@ const form = ref({
   username: user?.username ?? "",
   name: user?.name ?? "",
   role: user?.role ?? "user",
-  password: "",
 });
 
 function handleSubmit() {
@@ -72,7 +68,6 @@ function handleSubmit() {
     username: form.value.username,
     name: form.value.name || null,
     role: form.value.role,
-    ...(editMode.value ? {} : { password: form.value.password }),
   });
 }
 </script>

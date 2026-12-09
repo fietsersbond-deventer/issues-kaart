@@ -51,13 +51,17 @@
 <script setup lang="ts">
 const password = defineModel<string>({ required: true });
 
-defineProps<{
+const { label, disabled, token } = defineProps<{
   label?: string;
   disabled?: boolean;
+  /** Token uit de resetlink: de server controleert alleen met een geldige link. */
+  token: string;
 }>();
 
 const emit = defineEmits<{
   "strength-change": [value: { score: number; isStrong: boolean }];
+  /** De server weigert de controle: de resetlink is ongeldig of verlopen. */
+  "invalid-token": [];
 }>();
 
 const showPassword = ref(false);
@@ -110,7 +114,7 @@ async function checkPassword(password: string) {
       isStrong: boolean;
     }>("/api/auth/check-password", {
       method: "POST",
-      body: { password },
+      body: { password, token },
     });
 
     strength.value = response;
@@ -119,9 +123,13 @@ async function checkPassword(password: string) {
       isStrong: response.isStrong,
     });
   } catch (error) {
+    emit("strength-change", { score: 0, isStrong: false });
+    if ((error as { statusCode?: number }).statusCode === 401) {
+      emit("invalid-token");
+      return;
+    }
     console.error("Failed to check password strength:", error);
     errorMessage.value = "Kan wachtwoordsterkte niet controleren";
-    emit("strength-change", { score: 0, isStrong: false });
   } finally {
     checking.value = false;
   }

@@ -17,6 +17,7 @@ import {
   routeHarness,
   seed,
 } from "./helpers/server";
+import { createHash } from "node:crypto";
 
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
@@ -119,10 +120,24 @@ function storedResetTokens() {
     .map((row) => String(row.token));
 }
 
+/** De server bewaart tokens alleen als SHA-256-hash. */
+function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Slaat een hersteltoken op zoals de server dat doet: alleen de hash. */
 function insertResetToken(token: string, expiresAt: string) {
   db.prepare(
     "INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (?, ?, ?)",
-  ).run(admin.id, token, expiresAt);
+  ).run(admin.id, hashToken(token), expiresAt);
+}
+
+const tomorrow = () => new Date(Date.now() + ONE_DAY_MS).toISOString();
+
+/** Het token uit de link in de laatst verstuurde mail. */
+function mailedResetToken() {
+  const { text } = sendMail.mock.lastCall![0] as { text: string };
+  return text.match(/\/reset-password\/([0-9a-f]+)/)![1]!;
 }
 
 function adminPasswordMatches(password: string) {
@@ -178,6 +193,19 @@ describe("inloggen", () => {
       expect(storedRefreshTokens()).toEqual([]);
     },
   );
+
+  it("weigert een gebruiker die nog geen wachtwoord heeft ingesteld met 401", async () => {
+    const { NO_PASSWORD_HASH } =
+      await import("../server/utils/passwordResetTokens");
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+      NO_PASSWORD_HASH,
+      admin.id,
+    );
+
+    await expect(
+      post("login.post", { username: admin.username, password: "!" }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
 });
 
 describe("sessie", () => {
@@ -314,22 +342,62 @@ describe("refresh tokens intrekken", () => {
 });
 
 describe("wachtwoordsterkte", () => {
+  beforeEach(() => insertResetToken("valid", tomorrow()));
+
   it("weigert een verzoek zonder wachtwoord met 400", async () => {
-    await expect(post("check-password.post", {})).rejects.toMatchObject({
-      statusCode: 400,
-    });
+    await expect(
+      post("check-password.post", { token: "valid" }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it.each([
+    { link: "zonder token", token: undefined },
+    { link: "met een onbekend token", token: "unknown" },
+  ])("weigert een verzoek $link met 401", async ({ token }) => {
+    await expect(
+      post("check-password.post", { password: STRONG_PASSWORD, token }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it("weigert een verlopen token met 401", async () => {
+    insertResetToken("expired", new Date(Date.now() - 1000).toISOString());
+
+    await expect(
+      post("check-password.post", {
+        password: STRONG_PASSWORD,
+        token: "expired",
+      }),
+    ).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it("keurt een zwak wachtwoord af en noemt de minimale score", async () => {
     expect(
-      await post("check-password.post", { password: "password" }),
+      await post("check-password.post", {
+        password: "password",
+        token: "valid",
+      }),
     ).toMatchObject({ isStrong: false, minimumScore: 3 });
   });
 
   it("keurt een sterk wachtwoord goed", async () => {
     expect(
-      await post("check-password.post", { password: STRONG_PASSWORD }),
+      await post("check-password.post", {
+        password: STRONG_PASSWORD,
+        token: "valid",
+      }),
     ).toMatchObject({ isStrong: true });
+  });
+
+  it("keurt een wachtwoord van meer dan 128 tekens af", async () => {
+    expect(
+      await post("check-password.post", {
+        password: STRONG_PASSWORD.repeat(5).slice(0, 129),
+        token: "valid",
+      }),
+    ).toMatchObject({
+      isStrong: false,
+      feedback: { warning: expect.stringContaining("te lang") },
+    });
   });
 });
 
@@ -348,18 +416,35 @@ describe("wachtwoordherstel aanvragen", () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 
-  it("mailt een bekende gebruiker een link met het hersteltoken", async () => {
+  it("mailt een bekende gebruiker een link met een geldig hersteltoken", async () => {
     expect(await post(REQUEST, { email: admin.username })).toEqual({
       success: true,
     });
 
-    const [token] = storedResetTokens();
     expect(sendMail).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        to: admin.username,
-        text: expect.stringContaining(`/reset-password/${token}`),
-      }),
+      expect.objectContaining({ to: admin.username }),
     );
+    const { findPasswordResetUserId } =
+      await import("../server/utils/passwordResetTokens");
+    expect(findPasswordResetUserId(mailedResetToken())).toBe(admin.id);
+  });
+
+  it("slaat het hersteltoken alleen gehasht op", async () => {
+    await post(REQUEST, { email: admin.username });
+
+    expect(storedResetTokens()).toEqual([hashToken(mailedResetToken())]);
+  });
+
+  it("escapet de naam van de gebruiker in de HTML van de mail", async () => {
+    db.prepare("UPDATE users SET name = ? WHERE id = ?").run(
+      "<b>Jan</b>",
+      admin.id,
+    );
+
+    await post(REQUEST, { email: admin.username });
+
+    const { html } = sendMail.mock.lastCall![0] as { html: string };
+    expect(html).toContain("&lt;b&gt;Jan&lt;/b&gt;");
   });
 
   it("vervangt een eerder hersteltoken door een nieuw", async () => {
@@ -377,7 +462,6 @@ describe("wachtwoordherstel aanvragen", () => {
 describe("wachtwoordherstel bevestigen", () => {
   const CONFIRM = "reset-password/confirm.post";
   const NEW_PASSWORD = `${STRONG_PASSWORD}NEW`;
-  const tomorrow = () => new Date(Date.now() + ONE_DAY_MS).toISOString();
 
   it("weigert een verzoek zonder token en wachtwoord met 400", async () => {
     await expect(post(CONFIRM, {})).rejects.toMatchObject({ statusCode: 400 });
@@ -417,6 +501,28 @@ describe("wachtwoordherstel bevestigen", () => {
     await expect(
       post(CONFIRM, { token: "valid", password: NEW_PASSWORD }),
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("weigert een wachtwoord van meer dan 128 tekens met 400", async () => {
+    insertResetToken("valid", tomorrow());
+
+    await expect(
+      post(CONFIRM, {
+        token: "valid",
+        password: NEW_PASSWORD.repeat(5).slice(0, 129),
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("beëindigt de bestaande sessies van de gebruiker", async () => {
+    const { refreshToken } = await login();
+    insertResetToken("valid", tomorrow());
+
+    await post(CONFIRM, { token: "valid", password: NEW_PASSWORD });
+
+    await expect(post("refresh.post", { refreshToken })).rejects.toMatchObject({
+      statusCode: 401,
+    });
   });
 
   it("weigert een token dat vandaag om middernacht (UTC) verliep", async () => {

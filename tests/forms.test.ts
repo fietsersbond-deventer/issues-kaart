@@ -6,8 +6,7 @@
 // Echt: de componenten. Nep: Vuetify (eenvoudige stubs uit helpers/ui; een
 // tekstveld is een <input>), useAuth().signIn, useRoute (de query van de
 // loginpagina), $fetch (de servercontrole van de wachtwoordsterkte) en
-// navigateTo. In UserForm zijn VSelect en
-// NewPassword ook gewone tekstvelden.
+// navigateTo. In UserForm is VSelect ook een gewoon tekstveld.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
@@ -216,7 +215,7 @@ describe("wachtwoordveld", () => {
 describe("nieuw wachtwoord met sterktecontrole", () => {
   beforeEach(() => {
     wrapper = mount(NewPassword, {
-      props: { modelValue: "" },
+      props: { modelValue: "", token: "reset-token" },
       global: { stubs: { ...uiStubs, VProgressLinear: true } },
     });
   });
@@ -234,6 +233,18 @@ describe("nieuw wachtwoord met sterktecontrole", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("Too simple");
+  });
+
+  it("stuurt het token uit de resetlink mee naar de sterktecontrole", async () => {
+    fetch.mockResolvedValueOnce(weakPasswordCheck);
+
+    await wrapper.get("input").setValue("weak");
+    await flushPromises();
+
+    expect(fetch).toHaveBeenCalledWith("/api/auth/check-password", {
+      method: "POST",
+      body: { password: "weak", token: "reset-token" },
+    });
   });
 
   it("toont de suggesties van de server", async () => {
@@ -269,6 +280,18 @@ describe("nieuw wachtwoord met sterktecontrole", () => {
     expect(wrapper.text()).toContain("Kan wachtwoordsterkte niet controleren");
   });
 
+  it("meldt een ongeldige resetlink als de server de controle weigert", async () => {
+    fetch.mockRejectedValueOnce(
+      Object.assign(new Error("401"), { statusCode: 401 }),
+    );
+
+    await wrapper.get("input").setValue("longer");
+    await flushPromises();
+
+    expect(wrapper.emitted("invalid-token")).toHaveLength(1);
+    expect(reportedStrength()).toEqual({ score: 0, isStrong: false });
+  });
+
   it("meldt een zwak wachtwoord als de controle mislukt", async () => {
     fetch.mockRejectedValueOnce(new Error("offline"));
 
@@ -291,22 +314,24 @@ describe("nieuw wachtwoord met sterktecontrole", () => {
 });
 
 describe("gebruikersformulier", () => {
-  const stubs = { ...uiStubs, VSelect: Field, NewPassword: Field };
+  const stubs = { ...uiStubs, VSelect: Field };
 
   describe("nieuwe gebruiker", () => {
     beforeEach(async () => {
       wrapper = mount(UserForm, { global: { stubs } });
-      // Velden: gebruikersnaam, naam, rol, wachtwoord.
-      const [username, , , password] = wrapper.findAll("input");
-      await username!.setValue("new");
-      await password!.setValue("secret");
+      // Velden: gebruikersnaam, naam, rol.
+      await wrapper.findAll("input")[0]!.setValue("new");
     });
 
-    it("verstuurt de gebruiker met wachtwoord en rol 'user'", async () => {
+    it("vraagt geen wachtwoord", () => {
+      expect(wrapper.findAll("input")).toHaveLength(3);
+    });
+
+    it("verstuurt de gebruiker zonder wachtwoord, met rol 'user'", async () => {
       await submit();
 
       expect(wrapper.emitted("submit")?.at(-1)).toEqual([
-        { username: "new", name: null, role: "user", password: "secret" },
+        { username: "new", name: null, role: "user" },
       ]);
     });
 
@@ -326,7 +351,7 @@ describe("gebruikersformulier", () => {
     });
   });
 
-  it("verstuurt bij bewerken de gegevens zonder wachtwoord", async () => {
+  it("verstuurt bij bewerken de gegevens van de gebruiker", async () => {
     wrapper = mount(UserForm, {
       props: { user: existingUser },
       global: { stubs },

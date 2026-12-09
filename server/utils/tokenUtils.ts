@@ -1,5 +1,5 @@
 import * as jose from "jose";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import type { User } from "../database/schema";
 import { getDb } from "./db";
 
@@ -26,6 +26,15 @@ export function generateAccessToken(
     .sign(secret);
 }
 
+/**
+ * Tokens worden als SHA-256-hash opgeslagen, zodat een gelekte database (of
+ * backup) geen bruikbare sessies of resetlinks bevat. De tokens zijn lang en
+ * willekeurig, dus een snelle hash zonder salt volstaat.
+ */
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
 export function generateRefreshToken(userId: number): string {
   const token = randomBytes(40).toString("hex");
   const db = getDb();
@@ -41,7 +50,7 @@ export function generateRefreshToken(userId: number): string {
 
   db.prepare(
     "INSERT INTO refresh_tokens (user_id, token, expires_at) VALUES (?, ?, ?)",
-  ).run(userId, token, expiresAt.toISOString());
+  ).run(userId, hashToken(token), expiresAt.toISOString());
 
   return token;
 }
@@ -56,7 +65,7 @@ export function verifyRefreshToken(token: string) {
      JOIN users u ON u.id = rt.user_id 
      WHERE rt.token = ? AND julianday(rt.expires_at) > julianday('now')`,
     )
-    .get(token);
+    .get(hashToken(token));
 
   if (!result) {
     throw new Error("Ongeldige of verlopen refresh token");
@@ -96,7 +105,9 @@ export function rotateRefreshToken(token: string) {
 
 export function revokeRefreshToken(token: string) {
   const db = getDb();
-  db.prepare("DELETE FROM refresh_tokens WHERE token = ?").run(token);
+  db.prepare("DELETE FROM refresh_tokens WHERE token = ?").run(
+    hashToken(token),
+  );
 }
 
 export function revokeAllUserRefreshTokens(userId: number) {

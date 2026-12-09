@@ -7,7 +7,6 @@
 // de beheerder ingelogd.
 import type { DatabaseSync } from "node:sqlite";
 import type { H3Event } from "h3";
-import bcrypt from "bcryptjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   admin,
@@ -25,7 +24,6 @@ vi.mock("../server/utils/db", () => ({ getDb: () => db }));
 // Testdata
 // ---------------------------------------------------------------------------
 
-const STRONG_PASSWORD = "Long!Random!Giraffe!934";
 /** Kleuren uit het categoriepalet. */
 const PALETTE_BLUE = "#0177A9";
 const PALETTE_RED = "#E31E1E";
@@ -79,6 +77,7 @@ afterEach(() => {
     .forEach(([event, listener]) => getEmitter().off(event, listener));
   db.close();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 // ---------------------------------------------------------------------------
@@ -91,6 +90,7 @@ describe("toegang", () => {
     { route: "admin/users/index.post" },
     { route: "admin/users/[id].patch" },
     { route: "admin/users/[id].delete" },
+    { route: "admin/users/[id]/reset-link.post" },
   ];
 
   it.each(adminRoutes)(
@@ -135,12 +135,27 @@ describe("toegang", () => {
 });
 
 describe("gebruikers", () => {
-  type CreatedUser = { id: number };
+  type CreatedUser = {
+    id: number;
+    resetLink: string;
+    mailSent: boolean;
+    reset_link_expires_at: string;
+  };
+  type ListedUser = { id: number; reset_link_expires_at: string | null };
+
+  const sendMail = vi.fn();
+
+  beforeEach(() => {
+    sendMail.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal("useNodeMailer", () => ({ sendMail }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => vi.restoreAllMocks());
 
   async function createUser() {
     return callWith<CreatedUser>("admin/users/index.post", {
       username: "new@example.test",
-      password: STRONG_PASSWORD,
     });
   }
 
@@ -149,6 +164,33 @@ describe("gebruikers", () => {
       db.prepare("SELECT password_hash FROM users WHERE id = ?").get(id)!
         .password_hash,
     );
+  }
+
+  function tokenOf(link: string) {
+    return link.split("/reset-password/")[1]!;
+  }
+
+  async function listedUser(id: number) {
+    const users = await call<ListedUser[]>("admin/users/index.get");
+    return users.find((user) => user.id === id)!;
+  }
+
+  /** Geeft de gebruiker een refresh token, zoals na inloggen. */
+  async function loggedIn(userId: number) {
+    vi.stubEnv("NUXT_JWT_SECRET", "unit-test-secret-not-for-production");
+    const { generateRefreshToken, verifyRefreshToken } =
+      await import("../server/utils/tokenUtils");
+    const token = generateRefreshToken(userId);
+    return {
+      isValid: () => {
+        try {
+          verifyRefreshToken(token);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    };
   }
 
   it("maakt een gewone gebruiker zonder naam aan en geeft geen wachtwoordhash terug", async () => {
@@ -162,19 +204,115 @@ describe("gebruikers", () => {
     expect(user).not.toHaveProperty("password_hash");
   });
 
-  it("slaat het wachtwoord van een nieuwe gebruiker gehasht op", async () => {
+  it("maakt een nieuwe gebruiker aan zonder bruikbaar wachtwoord", async () => {
     const user = await createUser();
 
-    expect(
-      bcrypt.compareSync(STRONG_PASSWORD, storedPasswordHash(user.id)),
-    ).toBe(true);
+    expect(storedPasswordHash(user.id)).not.toMatch(/^\$2/);
   });
 
-  it("toont een nieuwe gebruiker in de lijst", async () => {
-    await createUser();
+  it("mailt een nieuwe gebruiker een uitnodiging met de link", async () => {
+    const user = await createUser();
+
+    expect(user.mailSent).toBe(true);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "new@example.test",
+        subject: "Je account is aangemaakt",
+        text: expect.stringContaining(user.resetLink),
+      }),
+    );
+  });
+
+  it("geeft een werkende link terug als de mail niet verstuurd kan worden", async () => {
+    sendMail.mockRejectedValue(new Error("refused"));
+
+    const user = await createUser();
+
+    expect(user.mailSent).toBe(false);
+    const { findPasswordResetUserId } =
+      await import("../server/utils/passwordResetTokens");
+    expect(findPasswordResetUserId(tokenOf(user.resetLink))).toBe(user.id);
+  });
+
+  it("toont een nieuwe gebruiker in de lijst, met de vervaldatum van de link", async () => {
+    const user = await createUser();
 
     // De beheerder en de gewone gebruiker uit de seed, plus de nieuwe.
     expect(await call("admin/users/index.get")).toHaveLength(3);
+    expect(await listedUser(user.id)).toMatchObject({
+      reset_link_expires_at: user.reset_link_expires_at,
+    });
+  });
+
+  it("toont de link zelf niet in de lijst", async () => {
+    const user = await createUser();
+
+    expect(JSON.stringify(await call("admin/users/index.get"))).not.toContain(
+      tokenOf(user.resetLink),
+    );
+  });
+
+  it("toont een vandaag verlopen link niet als actief", async () => {
+    db.exec(
+      `INSERT INTO password_reset_tokens (user_id, token, expires_at)
+       VALUES (${member.id}, 'hash', strftime('%Y-%m-%dT00:00:00.000Z', 'now'))`,
+    );
+
+    expect((await listedUser(member.id)).reset_link_expires_at).toBeNull();
+  });
+
+  describe("nieuwe link maken", () => {
+    const RESET_LINK = "admin/users/[id]/reset-link.post";
+
+    beforeEach(() => {
+      harness.event.context.params = { id: String(member.id) };
+    });
+
+    it("mailt de gebruiker een werkende link en geeft die terug", async () => {
+      const result = await call<{ resetLink: string; mailSent: boolean }>(
+        RESET_LINK,
+      );
+
+      expect(result.mailSent).toBe(true);
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: member.username,
+          text: expect.stringContaining(result.resetLink),
+        }),
+      );
+      const { findPasswordResetUserId } =
+        await import("../server/utils/passwordResetTokens");
+      expect(findPasswordResetUserId(tokenOf(result.resetLink))).toBe(
+        member.id,
+      );
+    });
+
+    it("laat een eerdere link vervallen", async () => {
+      const first = await call<{ resetLink: string }>(RESET_LINK);
+
+      await call(RESET_LINK);
+
+      const { findPasswordResetUserId } =
+        await import("../server/utils/passwordResetTokens");
+      expect(findPasswordResetUserId(tokenOf(first.resetLink))).toBeUndefined();
+    });
+
+    it("meldt een mislukte mail, maar geeft de link wel terug", async () => {
+      sendMail.mockRejectedValue(new Error("refused"));
+
+      expect(await call(RESET_LINK)).toMatchObject({
+        mailSent: false,
+        resetLink: expect.stringContaining("/reset-password/"),
+      });
+    });
+
+    it("geeft 404 voor een onbekende gebruiker", async () => {
+      harness.event.context.params = { id: "99" };
+
+      await expect(call(RESET_LINK)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    });
   });
 
   it("wijzigt gebruikersnaam, naam en rol", async () => {
@@ -191,6 +329,31 @@ describe("gebruikers", () => {
     );
   });
 
+  it("beëindigt de sessies van een gebruiker van wie de rol verandert", async () => {
+    const session = await loggedIn(member.id);
+    harness.event.context.params = { id: String(member.id) };
+
+    await callWith("admin/users/[id].patch", {
+      username: member.username,
+      role: "admin",
+    });
+
+    expect(session.isValid()).toBe(false);
+  });
+
+  it("laat de sessies staan als alleen de naam verandert", async () => {
+    const session = await loggedIn(member.id);
+    harness.event.context.params = { id: String(member.id) };
+
+    await callWith("admin/users/[id].patch", {
+      username: member.username,
+      name: "Nieuwe naam",
+      role: member.role,
+    });
+
+    expect(session.isValid()).toBe(true);
+  });
+
   it("verwijdert een gebruiker uit de lijst", async () => {
     const user = await createUser();
     harness.event.context.params = { id: String(user.id) };
@@ -200,21 +363,33 @@ describe("gebruikers", () => {
     expect(await call("admin/users/index.get")).toHaveLength(2);
   });
 
-  it("weigert een nieuwe gebruiker zonder gebruikersnaam en wachtwoord met 400", async () => {
+  it("verwijdert de sessies en links van een verwijderde gebruiker", async () => {
+    const user = await createUser();
+    const session = await loggedIn(user.id);
+    harness.event.context.params = { id: String(user.id) };
+
+    await call("admin/users/[id].delete");
+
+    expect(session.isValid()).toBe(false);
+    expect(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM password_reset_tokens WHERE user_id = ?",
+        )
+        .get(user.id)!.n,
+    ).toBe(0);
+  });
+
+  it("weigert een nieuwe gebruiker zonder gebruikersnaam met 400", async () => {
     await expect(call("admin/users/index.post")).rejects.toMatchObject({
       statusCode: 400,
     });
   });
 
-  it("weigert een nieuwe gebruiker met een zwak wachtwoord met 400", async () => {
-    await expect(
-      callWith("admin/users/index.post", { username: "new", password: "123" }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-  });
-
   it.each([
     { route: "admin/users/[id].patch" },
     { route: "admin/users/[id].delete" },
+    { route: "admin/users/[id]/reset-link.post" },
   ])("weigert $route zonder gebruikers-id met 400", async ({ route }) => {
     await expect(
       callWith(route, { username: "x", role: "user" }),

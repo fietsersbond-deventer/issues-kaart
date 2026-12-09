@@ -1,4 +1,4 @@
-import type { User } from "~~/shared/types/User";
+import type { ResetLink, User } from "~~/shared/types/User";
 export const useUsersApi = () => {
   const { token } = useAuth();
 
@@ -18,19 +18,39 @@ export const useUsersApi = () => {
     refreshUsers();
   }
 
+  /** Maakt een gebruiker zonder wachtwoord; het resultaat bevat de link om er een in te stellen. */
   async function create(body: {
     username: string;
-    password: string;
     name?: string | null;
     role?: string;
   }) {
-    const user = await $fetch<User>("/api/admin/users", {
-      method: "POST",
-      headers: headers.value,
-      body,
-    });
+    const user = await $fetch<User & { resetLink: string; mailSent: boolean }>(
+      "/api/admin/users",
+      {
+        method: "POST",
+        headers: headers.value,
+        body,
+      },
+    );
     refresh();
     return user;
+  }
+
+  /**
+   * Maakt een nieuwe resetlink waarmee de gebruiker zelf een wachtwoord
+   * instelt, en mailt die. Een eerdere link van deze gebruiker werkt daarna
+   * niet meer: er is per gebruiker steeds één geldige link.
+   */
+  async function createResetLink(id: number) {
+    const result = await $fetch<ResetLink>(
+      `/api/admin/users/${id}/reset-link`,
+      {
+        method: "POST",
+        headers: headers.value,
+      },
+    );
+    refresh();
+    return result;
   }
 
   async function update(
@@ -65,6 +85,7 @@ export const useUsersApi = () => {
   return {
     users,
     create,
+    createResetLink,
     update,
     remove,
   };

@@ -106,6 +106,7 @@ const stubs = {
 // ---------------------------------------------------------------------------
 
 const create = vi.fn();
+const createResetLink = vi.fn();
 const update = vi.fn();
 const remove = vi.fn();
 const tags = ref<Record<string, unknown>[]>([]);
@@ -122,6 +123,7 @@ beforeEach(() => {
   vueGlobals();
   vi.clearAllMocks();
   create.mockReset();
+  createResetLink.mockReset();
   update.mockReset();
   remove.mockReset();
   tags.value = [];
@@ -146,7 +148,13 @@ beforeEach(() => {
     remove,
     getUsage: async () => ({}),
   }));
-  vi.stubGlobal("useUsersApi", () => ({ users, create, update, remove }));
+  vi.stubGlobal("useUsersApi", () => ({
+    users,
+    create,
+    createResetLink,
+    update,
+    remove,
+  }));
   vi.stubGlobal("useRuntimeConfig", () => ({
     public: { appUrl: "https://example.test" },
   }));
@@ -271,9 +279,9 @@ describe("gebruikersbeheer", () => {
     username: "user@example.test",
     name: "User",
     role: "user",
-    reset_token: "token",
-    reset_token_expires_at: "2099-01-01T00:00:00Z",
+    reset_link_expires_at: "2099-01-01T00:00:00Z",
   };
+  const RESET_LINK = "https://example.test/reset-password/abc";
   const clipboard = { writeText: vi.fn() };
 
   beforeEach(() => {
@@ -293,36 +301,80 @@ describe("gebruikersbeheer", () => {
       .find((form) => form.props("user") === undefined)!;
   }
 
-  it("maakt geen nieuwe gebruiker aan zonder wachtwoord", async () => {
+  async function submitNewUser() {
     await button("Nieuwe gebruiker").trigger("click");
-
     newUserForm().vm.$emit("submit", {
       username: "new",
       name: null,
       role: "user",
     });
     await flushPromises();
+  }
 
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("maakt een nieuwe gebruiker aan met wachtwoord", async () => {
-    await button("Nieuwe gebruiker").trigger("click");
-
-    newUserForm().vm.$emit("submit", {
-      username: "new",
-      name: null,
-      role: "user",
-      password: "pw",
-    });
+  async function copyLink() {
+    await button("Kopieer link").trigger("click");
     await flushPromises();
+  }
+
+  it("maakt een nieuwe gebruiker aan zonder wachtwoord", async () => {
+    create.mockResolvedValue({
+      ...user,
+      resetLink: RESET_LINK,
+      mailSent: true,
+    });
+
+    await submitNewUser();
 
     expect(create).toHaveBeenCalledWith({
       username: "new",
       name: null,
       role: "user",
-      password: "pw",
     });
+  });
+
+  it("toont na het aanmaken de link om te kopiëren", async () => {
+    create.mockResolvedValue({
+      ...user,
+      resetLink: RESET_LINK,
+      mailSent: true,
+    });
+    await submitNewUser();
+
+    await copyLink();
+
+    expect(clipboard.writeText).toHaveBeenCalledWith(RESET_LINK);
+  });
+
+  it("meldt als de mail met de link niet verstuurd kon worden", async () => {
+    create.mockResolvedValue({
+      ...user,
+      resetLink: RESET_LINK,
+      mailSent: false,
+    });
+
+    await submitNewUser();
+
+    expect(wrapper.text()).toContain("kon niet worden verstuurd");
+  });
+
+  it("toont tot wanneer een openstaande link geldig is, maar niet de link zelf", () => {
+    expect(wrapper.text()).toContain("Actief tot");
+    expect(wrapper.text()).not.toContain("/reset-password/");
+  });
+
+  it("maakt een nieuwe link voor een gebruiker en toont die om te kopiëren", async () => {
+    createResetLink.mockResolvedValue({
+      resetLink: RESET_LINK,
+      expiresAt: "2099-01-01T00:00:00Z",
+      mailSent: true,
+    });
+
+    await wrapper.get('button[icon="mdi-link-variant"]').trigger("click");
+    await flushPromises();
+    await copyLink();
+
+    expect(createResetLink).toHaveBeenCalledWith(user.id);
+    expect(clipboard.writeText).toHaveBeenCalledWith(RESET_LINK);
   });
 
   it("slaat een bewerkte gebruiker op onder zijn id", async () => {
@@ -336,20 +388,6 @@ describe("gebruikersbeheer", () => {
     await flushPromises();
 
     expect(update).toHaveBeenCalledWith(user.id, changes);
-  });
-
-  it("kopieert de resetlink van een gebruiker naar het klembord", async () => {
-    const copyButton = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("Kopieer reset link"))!;
-
-    await copyButton.trigger("click");
-    await flushPromises();
-
-    // appUrl uit de runtimeconfig + /reset-password/ + reset_token
-    expect(clipboard.writeText).toHaveBeenCalledWith(
-      "https://example.test/reset-password/token",
-    );
   });
 
   it("verwijdert een gebruiker na bevestiging", async () => {

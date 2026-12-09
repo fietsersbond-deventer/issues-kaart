@@ -1,27 +1,31 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
 
+/**
+ * De gebruikers, met de vervaldatum van een openstaande resetlink. De link
+ * zelf wordt niet bewaard (alleen de hash) en kan hier dus niet getoond worden.
+ */
 export default defineEventHandler((event) => {
   requireAdminSession(event);
 
-  const db = getDb();
-  const rows = db
+  return getDb()
     .prepare(
       `
-      SELECT 
-        u.id, 
-        u.username, 
-        u.name, 
-        u.role, 
+      SELECT
+        u.id,
+        u.username,
+        u.name,
+        u.role,
         u.created_at,
-        prt.token as reset_token,
-        prt.expires_at as reset_token_expires_at
+        (
+          SELECT MAX(prt.expires_at)
+          FROM password_reset_tokens prt
+          WHERE prt.user_id = u.id
+            AND julianday(prt.expires_at) > julianday('now')
+        ) AS reset_link_expires_at
       FROM users u
-      LEFT JOIN password_reset_tokens prt ON u.id = prt.user_id
-        AND prt.expires_at > datetime('now')
       ORDER BY u.created_at DESC
     `,
     )
     .all();
-  return rows;
 });

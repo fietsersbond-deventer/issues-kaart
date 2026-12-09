@@ -12,7 +12,25 @@ const options = {
 };
 const zxcvbn = new ZxcvbnFactory(options);
 
+/**
+ * zxcvbn wordt veel trager bij lange invoer, en bcrypt gebruikt toch alleen
+ * de eerste 72 bytes.
+ */
+export const MAX_PASSWORD_LENGTH = 128;
+
 export function testPassword(password: string) {
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      score: 0,
+      feedback: {
+        warning: `Wachtwoord is te lang (maximaal ${MAX_PASSWORD_LENGTH} tekens)`,
+        suggestions: [],
+      },
+      minimumScore: 3,
+      isStrong: false,
+    };
+  }
+
   const result = zxcvbn.check(password);
 
   return {

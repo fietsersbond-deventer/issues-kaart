@@ -6,6 +6,9 @@ import {
 } from "../../utils/tokenUtils";
 import { getDb } from "~~/server/utils/db";
 
+/** Zelfde kostfactor als de opgeslagen hashes, voor logins zonder bruikbare hash. */
+const DUMMY_HASH = bcrypt.hashSync("no-user-has-this-password", 10);
+
 export default defineEventHandler(async (event) => {
   const db = getDb();
   const { username, password } = await readBody(event);
@@ -23,19 +26,20 @@ export default defineEventHandler(async (event) => {
     )
     .get(username);
 
-  if (!user) {
-    throw createError({
-      statusCode: 401,
-      message: "Ongeldige inloggegevens",
-    });
-  }
+  // Ook zonder bruikbare hash (onbekende gebruiker, of een nieuwe gebruiker
+  // zonder wachtwoord) draait bcrypt, zodat de responstijd niet verraadt
+  // welke gebruikersnamen bestaan.
+  const storedHash =
+    typeof user?.password_hash === "string" &&
+    user.password_hash.startsWith("$2")
+      ? user.password_hash
+      : undefined;
+  const passwordMatches = await bcrypt.compare(
+    String(password),
+    storedHash ?? DUMMY_HASH,
+  );
 
-  const isValidPassword =
-    typeof user.password_hash === "string"
-      ? await bcrypt.compare(password, user.password_hash)
-      : false;
-
-  if (!isValidPassword) {
+  if (!user || !storedHash || !passwordMatches) {
     console.log("Invalid password for username:", username);
     throw createError({
       statusCode: 401,
@@ -64,7 +68,7 @@ export default defineEventHandler(async (event) => {
     console.error("Error creating JWT:", error);
     throw createError({
       statusCode: 500,
-      message: (error as Error).message || "Interne serverfout",
+      message: "Interne serverfout",
     });
   }
 });

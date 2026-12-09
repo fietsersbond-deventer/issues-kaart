@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
+import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
 
 export default defineEventHandler(async (event) => {
   requireAdminSession(event);
@@ -22,6 +23,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = getDb();
+  const before = db
+    .prepare("SELECT username, role FROM users WHERE id = ?")
+    .get(id) as { username: string; role: string } | undefined;
   try {
     const updateResult = db
       .prepare("UPDATE users SET username = ?, name = ?, role = ? WHERE id = ?")
@@ -39,6 +43,11 @@ export default defineEventHandler(async (event) => {
       .get(id);
     if (!user) {
       throw new Error("User not found after update");
+    }
+    // Gebruikersnaam en rol staan in de sessie: na een wijziging logt de
+    // gebruiker opnieuw in, zodat een teruggezette admin geen adminsessie houdt.
+    if (before && (before.username !== username || before.role !== role)) {
+      revokeAllUserRefreshTokens(Number(id));
     }
     return user;
   } catch (error) {
