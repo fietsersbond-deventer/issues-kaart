@@ -33,6 +33,8 @@ logs
 .env
 .env.*
 !.env.example
+# PM2-configuratie met geheimen; zie ecosystem.config.example.cjs
+ecosystem.config.cjs
 
 # Playwright reports and failure artifacts
 playwright-report/

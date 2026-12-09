@@ -214,12 +214,30 @@ cp ecosystem.config.example.cjs ecosystem.config.cjs
 # Bewerk ecosystem.config.cjs met je eigen waarden
 ```
 
+Het voorbeeld draait meerdere afdelingen op één server, elk met een eigen
+poort, `NUXT_PUBLIC_APP_URL` en database. `ecosystem.config.cjs` bevat
+geheimen en staat daarom in `.gitignore`.
+
 Start de applicatie met PM2:
 
 ```bash
 pm2 start ecosystem.config.cjs
 pm2 save
 ```
+
+Na een wijziging in `ecosystem.config.cjs`:
+
+```bash
+pm2 reload ecosystem.config.cjs --update-env
+pm2 save
+```
+
+`pm2 restart` (zoals `deploy.sh` doet) leest het bestand niet opnieuw in.
+
+De apps luisteren met `HOST: "127.0.0.1"` alleen lokaal; nginx zet ze op
+HTTPS. Laat in de firewall alleen SSH, HTTP en HTTPS toe, bijvoorbeeld met
+`ufw allow OpenSSH`, `ufw allow 80,443/tcp` en `ufw enable`. Docker-containers
+gaan langs ufw heen: publiceer hun poorten op `127.0.0.1` (`"127.0.0.1:8080:80"`).
 
 ## 📁 Project Structuur
 
