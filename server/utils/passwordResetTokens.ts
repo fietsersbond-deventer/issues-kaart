@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { getDb } from "./db";
 import { hashToken } from "./tokenUtils";
+import { appUrl } from "./appUrl";
 import { escapeHtml } from "~~/shared/utils/escapeHtml";
 
 /** Een link die de gebruiker zelf per mail heeft aangevraagd. */
@@ -51,8 +52,7 @@ export function deletePasswordResetTokens(userId: number) {
 }
 
 export function passwordResetLink(token: string) {
-  const appUrl = process.env.NUXT_PUBLIC_APP_URL || "http://localhost:3000";
-  return `${appUrl.replace(/\/$/, "")}/reset-password/${token}`;
+  return `${appUrl()}/reset-password/${token}`;
 }
 
 function validity(days: number) {
