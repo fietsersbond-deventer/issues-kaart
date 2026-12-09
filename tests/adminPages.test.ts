@@ -106,6 +106,7 @@ const stubs = {
 // ---------------------------------------------------------------------------
 
 const create = vi.fn();
+const showError = vi.fn();
 const createResetLink = vi.fn();
 const update = vi.fn();
 const remove = vi.fn();
@@ -123,6 +124,7 @@ beforeEach(() => {
   vueGlobals();
   vi.clearAllMocks();
   create.mockReset();
+  showError.mockReset();
   createResetLink.mockReset();
   update.mockReset();
   remove.mockReset();
@@ -159,7 +161,7 @@ beforeEach(() => {
     public: { appUrl: "https://example.test" },
   }));
   vi.stubGlobal("useSnackbar", () => ({
-    showError: vi.fn(),
+    showError,
     showSuccess: vi.fn(),
   }));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -417,17 +419,59 @@ describe("gebruikersbeheer", () => {
     expect(clipboard.writeText).toHaveBeenCalledWith(RESET_LINK);
   });
 
-  it("slaat een bewerkte gebruiker op onder zijn id", async () => {
+  async function submitEditedUser(changes: Record<string, unknown>) {
     await wrapper.get('button[icon="mdi-pencil"]').trigger("click");
-    const editForm = wrapper
+    wrapper
       .findAllComponents(UserFormStub)
-      .find((form) => form.props("user")?.id === user.id)!;
-
-    const changes = { username: "updated", name: "User", role: "admin" };
-    editForm.vm.$emit("submit", changes);
+      .find((form) => form.props("user")?.id === user.id)!
+      .vm.$emit("submit", changes);
     await flushPromises();
+  }
+
+  it("slaat een bewerkte gebruiker op onder zijn id", async () => {
+    const changes = { username: "updated", name: "User", role: "admin" };
+    await submitEditedUser(changes);
 
     expect(update).toHaveBeenCalledWith(user.id, changes);
+  });
+
+  it.each([
+    { action: "aanmaken", fail: () => create, submit: () => submitNewUser() },
+    {
+      action: "wijzigen",
+      fail: () => update,
+      submit: () =>
+        submitEditedUser({ username: "taken", name: null, role: "user" }),
+    },
+  ])(
+    "meldt bij $action dat de gebruikersnaam al bestaat",
+    async ({ fail, submit }) => {
+      fail().mockRejectedValueOnce({ statusCode: 409 });
+
+      await submit();
+
+      expect(showError).toHaveBeenCalledWith(
+        "Deze gebruikersnaam is al in gebruik",
+      );
+    },
+  );
+
+  it.each([
+    { action: "aanmaken", fail: () => create, submit: () => submitNewUser() },
+    {
+      action: "wijzigen",
+      fail: () => update,
+      submit: () =>
+        submitEditedUser({ username: "x", name: null, role: "user" }),
+    },
+  ])("meldt een andere fout bij $action", async ({ fail, submit }) => {
+    fail().mockRejectedValueOnce({ statusCode: 500 });
+
+    await submit();
+
+    expect(showError).toHaveBeenCalledWith(
+      "De gebruiker kon niet worden opgeslagen",
+    );
   });
 
   it("verwijdert een gebruiker na bevestiging", async () => {

@@ -306,6 +306,15 @@ function editUser(user: User) {
   showEditDialog.value = true;
 }
 
+function showSaveError(error: unknown) {
+  const conflict = (error as { statusCode?: number })?.statusCode === 409;
+  showError(
+    conflict
+      ? "Deze gebruikersnaam is al in gebruik"
+      : "De gebruiker kon niet worden opgeslagen",
+  );
+}
+
 async function createUser(data: {
   username: string;
   name: string | null;
@@ -323,6 +332,7 @@ async function createUser(data: {
     });
   } catch (error) {
     console.error("Error creating user:", error);
+    showSaveError(error);
   } finally {
     loading.value = false;
   }
@@ -342,6 +352,7 @@ async function updateUser(data: {
     editedUser.value = null;
   } catch (error) {
     console.error("Error updating user:", error);
+    showSaveError(error);
   } finally {
     loading.value = false;
   }
