@@ -5,12 +5,12 @@ import {
   COLOR_FIELDS,
   ICON_FIELD,
   STYLE_CATEGORY_FIELD,
-  escapeHtml,
   isStyleField,
   findImageSources,
   parseFeatureCollection,
   replaceImageSources,
 } from "~~/shared/utils/geojsonImport";
+import { escapeHtml } from "~~/shared/utils/escapeHtml";
 
 export const MAX_IMPORT_FILE_BYTES = 25 * 1024 * 1024;
 
