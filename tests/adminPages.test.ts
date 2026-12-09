@@ -284,8 +284,13 @@ describe("gebruikersbeheer", () => {
   const RESET_LINK = "https://example.test/reset-password/abc";
   const clipboard = { writeText: vi.fn() };
 
+  /** De ingelogde admin; standaard een ander account dan `user`. */
+  const currentUser = ref({ id: "99" });
+
   beforeEach(() => {
     users.value = [user];
+    currentUser.value = { id: "99" };
+    vi.stubGlobal("useAuth", () => ({ data: currentUser }));
     clipboard.writeText.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -366,6 +371,19 @@ describe("gebruikersbeheer", () => {
     await wrapper.get('button[icon="mdi-link-variant"]').trigger("click");
     await flushPromises();
   }
+
+  it("schakelt een nieuwe link voor het eigen account uit en legt uit waarom", async () => {
+    wrapper.unmount();
+    currentUser.value = { id: String(user.id) };
+    wrapper = mount(UsersPage, { global: { stubs } });
+
+    expect(
+      wrapper.get('button[icon="mdi-link-variant"]').attributes("disabled"),
+    ).toBeDefined();
+    expect(wrapper.text()).toContain(
+      "Gebruik 'Wachtwoord vergeten' voor je eigen account",
+    );
+  });
 
   it("waarschuwt eerst dat een actieve link vervalt en maakt nog geen link", async () => {
     await requestNewLink();
