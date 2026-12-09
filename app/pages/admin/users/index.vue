@@ -52,7 +52,7 @@
                   size="small"
                   class="mr-2"
                   :loading="creatingLinkFor === user.id"
-                  @click="newResetLink(user)"
+                  @click="confirmResetLink(user)"
                 />
                 <v-btn
                   aria-label="Gebruiker verwijderen"
@@ -146,6 +146,39 @@
       </v-card>
     </v-dialog>
 
+    <!-- Bevestiging voor een nieuwe link om het wachtwoord in te stellen -->
+    <v-dialog v-model="showConfirmLinkDialog" max-width="480px">
+      <v-card v-if="linkUser">
+        <v-card-title>Nieuwe reset-link maken</v-card-title>
+        <v-card-text>
+          <p class="mb-2">
+            Er wordt een nieuwe link gemaakt waarmee
+            {{ linkUser.name || linkUser.username }} een nieuw wachtwoord kan
+            instellen. De link wordt naar {{ linkUser.username }} gemaild.
+          </p>
+          <v-alert
+            v-if="linkUser.reset_link_expires_at"
+            type="warning"
+            variant="tonal"
+            class="mb-2"
+          >
+            Er is al een link actief tot
+            {{ formatExpiryDate(linkUser.reset_link_expires_at) }}. Die werkt
+            daarna niet meer.
+          </v-alert>
+          <p class="text-medium-emphasis">
+            Het huidige wachtwoord blijft werken tot de nieuwe link gebruikt is.
+            Stuur de link alleen naar de gebruiker zelf.
+          </p>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn color="primary" @click="resetLinkConfirmed">Link maken</v-btn>
+          <v-btn @click="showConfirmLinkDialog = false">Annuleren</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <!-- Delete Confirmation Dialog -->
     <v-dialog v-model="showDeleteDialog" max-width="400px">
       <v-card>
@@ -200,6 +233,19 @@ const creatingLinkFor = ref<number | null>(null);
 function showResetLink(username: string, link: ResetLink) {
   shownResetLink.value = { ...link, username };
   showResetLinkDialog.value = true;
+}
+
+const showConfirmLinkDialog = ref(false);
+const linkUser = ref<User | null>(null);
+
+function confirmResetLink(user: User) {
+  linkUser.value = user;
+  showConfirmLinkDialog.value = true;
+}
+
+async function resetLinkConfirmed() {
+  showConfirmLinkDialog.value = false;
+  if (linkUser.value) await newResetLink(linkUser.value);
 }
 
 async function newResetLink(user: User) {

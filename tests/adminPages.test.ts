@@ -362,14 +362,36 @@ describe("gebruikersbeheer", () => {
     expect(wrapper.text()).not.toContain("/reset-password/");
   });
 
-  it("maakt een nieuwe link voor een gebruiker en toont die om te kopiëren", async () => {
+  async function requestNewLink() {
+    await wrapper.get('button[icon="mdi-link-variant"]').trigger("click");
+    await flushPromises();
+  }
+
+  it("waarschuwt eerst dat een actieve link vervalt en maakt nog geen link", async () => {
+    await requestNewLink();
+
+    expect(wrapper.text()).toContain("Er is al een link actief tot");
+    expect(createResetLink).not.toHaveBeenCalled();
+  });
+
+  it("maakt geen link als de waarschuwing geannuleerd wordt", async () => {
+    await requestNewLink();
+
+    await button("Annuleren").trigger("click");
+    await flushPromises();
+
+    expect(createResetLink).not.toHaveBeenCalled();
+  });
+
+  it("maakt na bevestiging een nieuwe link en toont die om te kopiëren", async () => {
     createResetLink.mockResolvedValue({
       resetLink: RESET_LINK,
       expiresAt: "2099-01-01T00:00:00Z",
       mailSent: true,
     });
 
-    await wrapper.get('button[icon="mdi-link-variant"]').trigger("click");
+    await requestNewLink();
+    await button("Link maken").trigger("click");
     await flushPromises();
     await copyLink();
 
