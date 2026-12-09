@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
+import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import {
   ADMIN_LINK_VALID_DAYS,
   createPasswordResetToken,
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
       mailSent,
     };
   } catch (error) {
-    if (error instanceof Error && error.message.includes("unique constraint")) {
+    if (isUniqueConstraintError(error)) {
       throw createError({
         statusCode: 409,
         message: "Username already exists",

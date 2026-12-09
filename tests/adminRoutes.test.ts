@@ -405,6 +405,23 @@ describe("gebruikers", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it("weigert een nieuwe gebruiker met een bestaande gebruikersnaam met 409", async () => {
+    await expect(
+      callWith("admin/users/index.post", { username: member.username }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("weigert een wijziging naar een bestaande gebruikersnaam met 409", async () => {
+    harness.event.context.params = { id: String(member.id) };
+
+    await expect(
+      callWith("admin/users/[id].patch", {
+        username: admin.username,
+        role: "user",
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it("weigert een wijziging zonder gebruikersnaam met 400", async () => {
     harness.event.context.params = { id: String(member.id) };
 

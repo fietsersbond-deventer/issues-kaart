@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
+import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
 
 export default defineEventHandler(async (event) => {
@@ -51,11 +52,7 @@ export default defineEventHandler(async (event) => {
     }
     return user;
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message &&
-      error.message.includes("unique constraint")
-    ) {
+    if (isUniqueConstraintError(error)) {
       throw createError({
         statusCode: 409,
         message: "Username already exists",
