@@ -116,5 +116,7 @@ jobs:
       - name: Deploy
         env:
           DEPLOYMENT_TARGET: ${{ secrets.DEPLOYMENT_TARGET }}
+          # Optionele repository-variabele; leeg herstart alle PM2-apps.
+          PM2_APP_NAME: ${{ vars.PM2_APP_NAME }}
           SKIP_BUILD: "1"
         run: ./deploy.sh

@@ -1,4 +1,5 @@
-#!/bin/bash -x
+#!/bin/bash
+# Geen -x: de trace toont anders elke waarde uit .env, geheimen inbegrepen.
 
 # Deployment script for fietsersbond app
 # Usage: DEPLOYMENT_TARGET=user@host:/path/to/deploy ./deploy.sh
@@ -46,7 +47,10 @@ rsync -avz server/database/ "$DEPLOYMENT_TARGET/server/database/"
 # ssh runs a non-interactive shell, which skips ~/.bashrc (and thus nvm) by default, so source nvm explicitly
 NVM_INIT='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"'
 
-echo "Restarting PM2 on remote..."
-ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; pm2 restart all"
+# Herstart alleen deze app; andere apps van hetzelfde account blijven draaien.
+# Zonder PM2_APP_NAME worden alle apps herstart, zoals voorheen.
+PM2_TARGET="${PM2_APP_NAME:-all}"
+echo "Restarting PM2 app '$PM2_TARGET' on remote..."
+ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; pm2 restart '$PM2_TARGET'"
 
 echo "Deployment and restart complete."
