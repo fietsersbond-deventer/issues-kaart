@@ -6,6 +6,7 @@
 //
 // De DOM is jsdom. Nep zijn per onderwerp:
 // - $fetch voor de lijst met MDI-iconen;
+// - de fetch van @iconify/vue voor de iconen in de kaartmarkers;
 // - window.getComputedStyle voor de vraag of een MDI-icoon een teken heeft;
 // - useSelectedIssue en useVDisplay voor het uitschuifpaneel (mobiel).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +22,8 @@ import {
   searchIcons,
   type MdiIcon,
 } from "../app/utils/getAllMdiIcons";
+import { _api, loadIcon } from "@iconify/vue";
+import { configureLocalIconApi } from "../app/utils/configureLocalIconApi";
 import {
   filterAvailableIcons,
   isMdiIconAvailable,
@@ -177,6 +180,29 @@ describe("MDI-iconen", () => {
       { title: "transport (2)", value: "transport" },
       { title: "outdoors (2)", value: "outdoors" },
     ]);
+  });
+
+  describe("iconen voor de kaartmarkers", () => {
+    it("haalt een icoon bij de eigen server in plaats van bij Iconify", async () => {
+      const fetch = vi.fn().mockResolvedValue({
+        status: 200,
+        json: async () => ({
+          prefix: "mdi",
+          icons: { bike: { body: "<path/>" } },
+          width: 24,
+          height: 24,
+        }),
+      });
+      _api.setFetch(fetch as unknown as typeof globalThis.fetch);
+      configureLocalIconApi("https://kaart.example.test");
+
+      const icon = await loadIcon("mdi:bike");
+
+      expect(icon.body).toBe("<path/>");
+      expect(String(fetch.mock.calls[0]![0])).toBe(
+        "https://kaart.example.test/api/_nuxt_icon/mdi.json?icons=bike",
+      );
+    });
   });
 
   describe("isMdiIconAvailable", () => {
