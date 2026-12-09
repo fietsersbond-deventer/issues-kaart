@@ -11,6 +11,7 @@ import type {
   ImportIssue,
   ImportSettings,
 } from "../types/GeojsonImport";
+import { escapeHtml } from "./escapeHtml";
 
 /**
  * Validates the outer structure of an uploaded GeoJSON file. Geometries are
@@ -155,15 +156,6 @@ export function listCategoryValues(
       ...(icon && { icon }),
     };
   }).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function textToHtml(value: string): string {
