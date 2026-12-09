@@ -5,6 +5,7 @@
 // SQLite-bestand in een tijdelijke map. Nep: dotenv (leest geen .env) en de
 // organisatiegegevens in de omgeving: alleen de naam is gevuld, met tekens
 // die HTML-escaping nodig hebben.
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import fs, { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -299,5 +300,38 @@ describe("aanvullen van bestaande issues", () => {
       { id: 2, image_version: null },
       { id: 3, image_version: null },
     ]);
+  });
+
+  it("hasht bestaande refresh- en resettokens, zodat ze geldig blijven", async () => {
+    const { default: hashTokens } =
+      await import("../server/database/migrations/0024_hash_tokens.js");
+    const sha256 = (token: string) =>
+      createHash("sha256").update(token).digest("hex");
+
+    const tokens = withMemoryDatabase((db) => {
+      for (const table of ["refresh_tokens", "password_reset_tokens"]) {
+        db.exec(`CREATE TABLE ${table} (id INTEGER PRIMARY KEY, token TEXT)`);
+        db.prepare(`INSERT INTO ${table} (token) VALUES (?), (?)`).run(
+          `${table}-a`,
+          `${table}-b`,
+        );
+      }
+      hashTokens(db);
+      return {
+        refresh: db.prepare("SELECT token FROM refresh_tokens").all(),
+        reset: db.prepare("SELECT token FROM password_reset_tokens").all(),
+      };
+    });
+
+    expect(tokens).toEqual({
+      refresh: [
+        { token: sha256("refresh_tokens-a") },
+        { token: sha256("refresh_tokens-b") },
+      ],
+      reset: [
+        { token: sha256("password_reset_tokens-a") },
+        { token: sha256("password_reset_tokens-b") },
+      ],
+    });
   });
 });

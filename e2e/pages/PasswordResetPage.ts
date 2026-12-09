@@ -22,10 +22,14 @@ export class PasswordResetPage {
       .getByRole("button", { name: "Wachtwoord herstellen", exact: true })
       .click();
   }
-  async changePassword(secret: string) {
+  async enterNewPassword(secret: string) {
     await this.page
       .getByLabel("Nieuw wachtwoord", { exact: true })
       .fill(secret);
+  }
+
+  async changePassword(secret: string) {
+    await this.enterNewPassword(secret);
     await this.page
       .getByLabel("Bevestig wachtwoord", { exact: true })
       .fill(secret);

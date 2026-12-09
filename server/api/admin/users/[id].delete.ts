@@ -13,8 +13,20 @@ export default defineEventHandler((event) => {
     });
   }
 
+  // SQLite dwingt de ON DELETE CASCADE van de tokentabellen niet af
+  // (foreign_keys staat uit), dus sessies en resetlinks gaan hier expliciet weg.
   const db = getDb();
-  const result = db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  db.exec("BEGIN IMMEDIATE");
+  let result;
+  try {
+    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(id);
+    result = db.prepare("DELETE FROM users WHERE id = ?").run(id);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
   if (result.changes === 0) {
     throw createError({
       statusCode: 500,

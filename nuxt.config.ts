@@ -92,6 +92,11 @@ export default defineNuxtConfig({
     baseURL: process.env.AUTH_ORIGIN,
     provider: {
       type: "local",
+      // Secure in productie: de cookies gaan dan alleen over HTTPS. Niet
+      // httpOnly: de local provider leest het token in de browser.
+      token: {
+        secureCookieAttribute: process.env.NODE_ENV === "production",
+      },
       session: {
         // hiervan wordt de typescript SessionData type gegenereerd
         dataType: {
@@ -110,6 +115,9 @@ export default defineNuxtConfig({
         isEnabled: true,
         refreshOnlyToken: false,
         endpoint: { path: "/refresh", method: "post" },
+        token: {
+          secureCookieAttribute: process.env.NODE_ENV === "production",
+        },
       },
     },
     sessionRefresh: {

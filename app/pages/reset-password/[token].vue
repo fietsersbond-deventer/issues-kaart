@@ -17,8 +17,10 @@
                 <NewPassword
                   v-model="password"
                   label="Nieuw wachtwoord"
+                  :token="String(route.params.token)"
                   :disabled="isLoading"
                   @strength-change="handleStrengthChange"
+                  @invalid-token="error = INVALID_LINK"
                 />
 
                 <v-text-field
@@ -58,6 +60,9 @@ useTitle("Nieuw wachtwoord instellen");
 
 const route = useRoute();
 
+const INVALID_LINK =
+  "De link is ongeldig of verlopen. Vraag een nieuwe wachtwoord reset aan.";
+
 const password = ref("");
 const confirmPassword = ref("");
 const error = ref("");
@@ -91,8 +96,7 @@ async function handleSubmit() {
     await navigateTo("/login?reset=success");
   } catch (e) {
     console.error(e);
-    error.value =
-      "De link is ongeldig of verlopen. Vraag een nieuwe wachtwoord reset aan.";
+    error.value = INVALID_LINK;
   } finally {
     isLoading.value = false;
   }

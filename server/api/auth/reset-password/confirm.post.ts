@@ -1,6 +1,11 @@
 import bcrypt from "bcryptjs";
 import { testPassword } from "~~/server/utils/testPassword";
 import { getDb } from "~~/server/utils/db";
+import {
+  deletePasswordResetTokens,
+  findPasswordResetUserId,
+} from "~~/server/utils/passwordResetTokens";
+import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
 
 function hashPassword(password: string): string {
   const salt = bcrypt.genSaltSync(10);
@@ -26,18 +31,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const db = getDb();
-
-  // Get reset token and associated user
-  const resetToken = db
-    .prepare(
-      "SELECT prt.*, u.id as user_id FROM password_reset_tokens prt " +
-        "JOIN users u ON u.id = prt.user_id " +
-        "WHERE prt.token = ? AND julianday(prt.expires_at) > julianday('now')",
-    )
-    .get(token) as { user_id: number } | undefined;
-
-  if (!resetToken) {
+  const userId = findPasswordResetUserId(token);
+  if (userId === undefined) {
     throw createError({
       statusCode: 400,
       message: "Invalid or expired token",
@@ -46,12 +41,21 @@ export default defineEventHandler(async (event) => {
 
   const passwordHash = hashPassword(password);
 
-  // Update password and delete used token
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
-    passwordHash,
-    resetToken.user_id,
-  );
-  db.prepare("DELETE FROM password_reset_tokens WHERE token = ?").run(token);
+  // Een nieuw wachtwoord beëindigt alle bestaande sessies van de gebruiker.
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
+      passwordHash,
+      userId,
+    );
+    deletePasswordResetTokens(userId);
+    revokeAllUserRefreshTokens(userId);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 
   return { success: true };
 });

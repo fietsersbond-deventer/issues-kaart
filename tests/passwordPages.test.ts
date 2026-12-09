@@ -147,6 +147,19 @@ describe("nieuw wachtwoord instellen", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("geeft het token uit de link aan de sterktecontrole", () => {
+    expect(wrapper.findAllComponents(Field)[0]!.attributes("token")).toBe(
+      RESET_TOKEN,
+    );
+  });
+
+  it("meldt een ongeldige of verlopen link zodra de sterktecontrole die weigert", async () => {
+    wrapper.findAllComponents(Field)[0]!.vm.$emit("invalid-token");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("De link is ongeldig of verlopen.");
+  });
+
   describe("met een sterk wachtwoord", () => {
     beforeEach(markPasswordStrong);
 

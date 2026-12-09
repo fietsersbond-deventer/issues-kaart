@@ -19,7 +19,7 @@
               <th>Gebruikersnaam</th>
               <th>Naam</th>
               <th>Rol</th>
-              <th v-if="hasActiveResetTokens">Wachtwoord reset link</th>
+              <th>Wachtwoordlink</th>
               <th>Acties</th>
             </tr>
           </thead>
@@ -28,39 +28,11 @@
               <td>{{ user.username }}</td>
               <td>{{ user.name || "-" }}</td>
               <td>{{ user.role }}</td>
-              <td v-if="hasActiveResetTokens">
-                <template
-                  v-if="user.reset_token && user.reset_token_expires_at"
-                >
-                  <div>
-                    <div class="d-flex align-center">
-                      <span
-                        class="text-caption text-truncate"
-                        style="max-width: 200px"
-                        :title="getResetLink(user)"
-                      >
-                        {{ getResetLink(user) }}
-                      </span>
-                      <v-btn
-                        :icon="true"
-                        variant="text"
-                        color="primary"
-                        size="small"
-                        class="ml-2"
-                        @click="copyResetLink(user)"
-                      >
-                        <v-icon>mdi-content-copy</v-icon>
-                        <v-tooltip activator="parent" location="top">
-                          Kopieer reset link
-                        </v-tooltip>
-                      </v-btn>
-                    </div>
-                    <div class="text-caption text-medium-emphasis">
-                      Verloopt:
-                      {{ formatExpiryDate(user.reset_token_expires_at) }}
-                    </div>
-                  </div>
+              <td class="text-caption">
+                <template v-if="user.reset_link_expires_at">
+                  Actief tot {{ formatExpiryDate(user.reset_link_expires_at) }}
                 </template>
+                <template v-else>-</template>
               </td>
               <td>
                 <v-btn
@@ -71,6 +43,16 @@
                   size="small"
                   class="mr-2"
                   @click="editUser(user)"
+                />
+                <v-btn
+                  aria-label="Nieuwe reset-link maken"
+                  icon="mdi-link-variant"
+                  variant="text"
+                  color="primary"
+                  size="small"
+                  class="mr-2"
+                  :loading="creatingLinkFor === user.id"
+                  @click="newResetLink(user)"
                 />
                 <v-btn
                   aria-label="Gebruiker verwijderen"
@@ -117,6 +99,53 @@
       </v-card>
     </v-dialog>
 
+    <!-- Nieuwe link om het wachtwoord in te stellen: één keer getoond, de server bewaart alleen een hash -->
+    <v-dialog v-model="showResetLinkDialog" max-width="560px">
+      <v-card v-if="shownResetLink">
+        <v-card-title>Link om wachtwoord in te stellen</v-card-title>
+        <v-card-text>
+          <v-alert
+            :type="shownResetLink.mailSent ? 'success' : 'warning'"
+            variant="tonal"
+            class="mb-4"
+          >
+            <template v-if="shownResetLink.mailSent">
+              De link is gemaild naar {{ shownResetLink.username }}.
+            </template>
+            <template v-else>
+              De mail naar {{ shownResetLink.username }} kon niet worden
+              verstuurd. Stuur de link zelf door.
+            </template>
+          </v-alert>
+          <div class="d-flex align-center">
+            <span
+              class="text-caption text-truncate"
+              :title="shownResetLink.resetLink"
+            >
+              {{ shownResetLink.resetLink }}
+            </span>
+            <v-btn
+              variant="text"
+              color="primary"
+              prepend-icon="mdi-content-copy"
+              class="ml-2"
+              @click="copyResetLink"
+            >
+              Kopieer link
+            </v-btn>
+          </div>
+          <p class="text-caption text-medium-emphasis mt-2">
+            Geldig tot {{ formatExpiryDate(shownResetLink.expiresAt) }}. De link
+            wordt alleen nu getoond; maak zo nodig een nieuwe.
+          </p>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="showResetLinkDialog = false">Sluiten</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <!-- Delete Confirmation Dialog -->
     <v-dialog v-model="showDeleteDialog" max-width="400px">
       <v-card>
@@ -138,7 +167,7 @@
 </template>
 
 <script setup lang="ts">
-import type { User } from "~~/shared/types/User";
+import type { ResetLink, User } from "~~/shared/types/User";
 
 useTitle("Gebruikers");
 
@@ -152,7 +181,7 @@ definePageMeta({
   ],
 });
 
-const { users, create, update, remove } = useUsersApi();
+const { users, create, createResetLink, update, remove } = useUsersApi();
 const showNewUserDialog = ref(false);
 const showEditDialog = ref(false);
 const showDeleteDialog = ref(false);
@@ -162,21 +191,27 @@ const editedUser = ref<Pick<User, "id" | "username" | "name" | "role"> | null>(
   null,
 );
 
-const hasActiveResetTokens = computed(() => {
-  return (
-    users.value?.some(
-      (user) => user.reset_token && user.reset_token_expires_at,
-    ) ?? false
-  );
-});
-
-const runtimeConfig = useRuntimeConfig();
-const appUrl = runtimeConfig.public.appUrl || useRequestURL().origin;
 const { showSuccess, showError } = useSnackbar();
 
-function getResetLink(user: User): string {
-  if (!user.reset_token) return "";
-  return `${appUrl}/reset-password/${user.reset_token}`;
+const showResetLinkDialog = ref(false);
+const shownResetLink = ref<(ResetLink & { username: string }) | null>(null);
+const creatingLinkFor = ref<number | null>(null);
+
+function showResetLink(username: string, link: ResetLink) {
+  shownResetLink.value = { ...link, username };
+  showResetLinkDialog.value = true;
+}
+
+async function newResetLink(user: User) {
+  creatingLinkFor.value = user.id;
+  try {
+    showResetLink(user.username, await createResetLink(user.id));
+  } catch (error) {
+    console.error("Error creating reset link:", error);
+    showError("Kon geen nieuwe link maken");
+  } finally {
+    creatingLinkFor.value = null;
+  }
 }
 
 function formatExpiryDate(dateStr: string): string {
@@ -186,16 +221,15 @@ function formatExpiryDate(dateStr: string): string {
   });
 }
 
-async function copyResetLink(user: User) {
-  const link = getResetLink(user);
-  if (!link) return;
+async function copyResetLink() {
+  if (!shownResetLink.value) return;
 
   try {
-    await navigator.clipboard.writeText(link);
-    showSuccess("Reset link is gekopieerd naar het klembord");
+    await navigator.clipboard.writeText(shownResetLink.value.resetLink);
+    showSuccess("Link is gekopieerd naar het klembord");
   } catch (err) {
     console.error("Failed to copy link:", err);
-    showError("Kon de reset link niet kopiëren");
+    showError("Kon de link niet kopiëren");
   }
 }
 
@@ -213,22 +247,17 @@ async function createUser(data: {
   username: string;
   name: string | null;
   role: string;
-  password?: string;
 }) {
-  if (!data.password) {
-    console.error("Password is required for new users");
-    return;
-  }
-
   loading.value = true;
   try {
-    await create({
-      username: data.username,
-      password: data.password,
-      name: data.name,
-      role: data.role,
-    });
+    const { resetLink, reset_link_expires_at, mailSent, username } =
+      await create(data);
     showNewUserDialog.value = false;
+    showResetLink(username, {
+      resetLink,
+      expiresAt: reset_link_expires_at ?? "",
+      mailSent,
+    });
   } catch (error) {
     console.error("Error creating user:", error);
   } finally {

@@ -3,6 +3,7 @@
 // Echt: tokenUtils en een SQLite-database in het geheugen. Per test worden
 // alleen de tabellen users en refresh_tokens opnieuw aangemaakt, met één
 // gebruiker "jan".
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 
 process.env.NUXT_DB_PATH = ":memory:";
@@ -77,6 +78,13 @@ describe("refresh token uitgeven en controleren", () => {
     const token = generateRefreshToken(USER_ID);
 
     expect(verifyRefreshToken(token).id).toBe(USER_ID);
+  });
+
+  it("slaat het token alleen als SHA-256-hash op", () => {
+    const token = generateRefreshToken(USER_ID);
+
+    const stored = db.prepare("SELECT token FROM refresh_tokens").get()!.token;
+    expect(stored).toBe(createHash("sha256").update(token).digest("hex"));
   });
 
   it("ruimt verlopen tokens op als er een nieuw token wordt uitgegeven", () => {
