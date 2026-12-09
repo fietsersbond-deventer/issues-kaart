@@ -27,6 +27,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "e2e/**"],
     environment: "node",
     globals: true,
+    // Zoals in productie: de server weigert te werken zonder eigen adres.
+    env: { NUXT_PUBLIC_APP_URL: "http://localhost:3000" },
     coverage: {
       provider: "v8",
       include: [

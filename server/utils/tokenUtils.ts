@@ -2,6 +2,7 @@ import * as jose from "jose";
 import { createHash, randomBytes } from "crypto";
 import type { User } from "../database/schema";
 import { getDb } from "./db";
+import { appUrl } from "./appUrl";
 
 const JWT_SECRET = process.env.NUXT_JWT_SECRET;
 // const REFRESH_TOKEN_EXPIRY = "30d"; // 30 days
@@ -15,6 +16,8 @@ export function generateAccessToken(
   }
 
   const secret = new TextEncoder().encode(JWT_SECRET);
+  // Afdelingen kunnen hetzelfde geheim delen: verifyToken accepteert alleen
+  // tokens die deze site zelf uitgaf.
   return new jose.SignJWT({
     id: user.id,
     username: user.username,
@@ -22,6 +25,8 @@ export function generateAccessToken(
     role: user.role,
   })
     .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(appUrl())
+    .setAudience(appUrl())
     .setExpirationTime(ACCESS_TOKEN_EXPIRY)
     .sign(secret);
 }

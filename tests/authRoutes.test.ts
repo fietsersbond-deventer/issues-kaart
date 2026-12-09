@@ -105,6 +105,19 @@ async function useRealVerifyToken() {
   return verifyToken;
 }
 
+/** Een toegangstoken zoals een site met hetzelfde geheim het zou uitgeven. */
+function signAccessToken(
+  claims: { site?: string; expiresAt?: number | string } = {},
+) {
+  const { site = "http://localhost:3000", expiresAt = "1h" } = claims;
+  return new SignJWT({ ...admin })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(site)
+    .setAudience(site)
+    .setExpirationTime(expiresAt)
+    .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
+}
+
 function setBearer(token: string) {
   harness.input.headers.authorization = `Bearer ${token}`;
 }
@@ -242,14 +255,49 @@ describe("sessie", () => {
   it("herkent een verlopen toegangstoken als TokenExpiredError", async () => {
     const verifyToken = await useRealVerifyToken();
     // Verlopen op 1 seconde na 1 januari 1970.
-    const expired = await new SignJWT(admin)
-      .setProtectedHeader({ alg: "HS256" })
-      .setExpirationTime(1)
-      .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
+    const expired = await signAccessToken({ expiresAt: 1 });
 
     await expect(verifyToken(expired)).rejects.toMatchObject({
       name: "TokenExpiredError",
     });
+  });
+
+  // Alle afdelingen kunnen hetzelfde JWT-geheim hebben: een token is alleen
+  // geldig op de site die het uitgaf.
+  it("weigert een toegangstoken van een andere site met hetzelfde geheim", async () => {
+    const verifyToken = await useRealVerifyToken();
+    const otherSite = await signAccessToken({
+      site: "https://andere-afdeling.example",
+    });
+
+    await expect(verifyToken(otherSite)).rejects.toThrow();
+  });
+
+  it("weigert een toegangstoken zonder site, zoals van vóór deze controle", async () => {
+    const verifyToken = await useRealVerifyToken();
+    const withoutSite = await new SignJWT({ ...admin })
+      .setProtectedHeader({ alg: "HS256" })
+      .setExpirationTime("1h")
+      .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
+
+    await expect(verifyToken(withoutSite)).rejects.toThrow();
+  });
+
+  it("geeft geen toegangstoken uit als NUXT_PUBLIC_APP_URL ontbreekt", async () => {
+    vi.stubEnv("NUXT_PUBLIC_APP_URL", "");
+
+    await expect(login()).rejects.toMatchObject({ statusCode: 500 });
+  });
+
+  it("controleert de site tegen NUXT_PUBLIC_APP_URL, ook met een slash erachter", async () => {
+    vi.stubEnv("NUXT_PUBLIC_APP_URL", "https://deventer.example/");
+    const verifyToken = await useRealVerifyToken();
+
+    const ownSite = await signAccessToken({ site: "https://deventer.example" });
+    const localhost = await signAccessToken();
+
+    expect(await verifyToken(ownSite)).toMatchObject(admin);
+    await expect(verifyToken(localhost)).rejects.toThrow();
   });
 });
 
