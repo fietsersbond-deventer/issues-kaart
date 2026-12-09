@@ -5,7 +5,7 @@
 // voor onderwerpen en websocketberichten, en het uitschuifpaneel op mobiel.
 //
 // De DOM is jsdom. Nep zijn per onderwerp:
-// - fetch voor de MDI-metadata;
+// - $fetch voor de lijst met MDI-iconen;
 // - window.getComputedStyle voor de vraag of een MDI-icoon een teken heeft;
 // - useSelectedIssue en useVDisplay voor het uitschuifpaneel (mobiel).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,33 +140,16 @@ describe("MDI-iconen", () => {
   const names = (found: MdiIcon[]) => found.map((icon) => icon.name);
 
   describe("getAllMdiIcons", () => {
-    /** De MDI-metadata zoals die van GitHub komt: namen zonder mdi-. */
-    function serveMetadata(metadata: unknown[]) {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue({ json: async () => metadata }),
-      );
-    }
+    it("haalt de lijst bij de eigen server", async () => {
+      const fetch = vi.fn().mockResolvedValue([bike]);
+      vi.stubGlobal("$fetch", fetch);
 
-    it("zet mdi- voor de naam", async () => {
-      serveMetadata([
-        {
-          name: "bike",
-          tags: ["transport", "outdoors"],
-          category: "bicycle",
-          aliases: ["cycle"],
-        },
-      ]);
       expect(await getAllMdiIcons()).toEqual([bike]);
+      expect(fetch).toHaveBeenCalledWith("/api/icons/mdi");
     });
 
-    it("vult ontbrekende tags, categorie en aliassen aan", async () => {
-      serveMetadata([{ name: "tree" }]);
-      expect(await getAllMdiIcons()).toEqual([tree]);
-    });
-
-    it("geeft een lege lijst als de metadata niet geladen kan worden", async () => {
-      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    it("geeft een lege lijst als de lijst niet geladen kan worden", async () => {
+      vi.stubGlobal("$fetch", vi.fn().mockRejectedValue(new Error("offline")));
       expect(await getAllMdiIcons()).toEqual([]);
     });
   });
