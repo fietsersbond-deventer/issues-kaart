@@ -116,6 +116,12 @@
   },
   "packageManager": "pnpm@10.11.0",
   "pnpm": {
+    "overrides": {
+      "@mapbox/node-pre-gyp>tar": "^8.0.2",
+      "js-beautify>editorconfig": "^4.0.3",
+      "js-beautify>glob": "^15.0.3",
+      "readdir-glob>minimatch": "^11.0.8"
+    },
     "onlyBuiltDependencies": [
       "@parcel/watcher",
       "esbuild",
