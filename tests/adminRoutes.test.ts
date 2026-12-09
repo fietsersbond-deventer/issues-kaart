@@ -306,6 +306,15 @@ describe("gebruikers", () => {
       });
     });
 
+    it("weigert een link voor het eigen account met 403", async () => {
+      harness.event.context.params = { id: String(admin.id) };
+
+      await expect(call(RESET_LINK)).rejects.toMatchObject({
+        statusCode: 403,
+      });
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
     it("geeft 404 voor een onbekende gebruiker", async () => {
       harness.event.context.params = { id: "99" };
 

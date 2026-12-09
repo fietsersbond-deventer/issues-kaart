@@ -24,6 +24,16 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  // Met een link voor jezelf kan een overgenomen sessie een eigen wachtwoord
+  // instellen en de echte admin buitensluiten. Voor je eigen account gaat het
+  // via 'Wachtwoord vergeten', dus via je eigen mailbox.
+  if (Number(id) === Number(event.context.user?.id)) {
+    throw createError({
+      statusCode: 403,
+      message: "Gebruik 'Wachtwoord vergeten' voor je eigen account",
+    });
+  }
+
   const user = getDb()
     .prepare("SELECT id, username, name FROM users WHERE id = ?")
     .get(id) as

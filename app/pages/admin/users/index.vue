@@ -44,16 +44,26 @@
                   class="mr-2"
                   @click="editUser(user)"
                 />
-                <v-btn
-                  aria-label="Nieuwe reset-link maken"
-                  icon="mdi-link-variant"
-                  variant="text"
-                  color="primary"
-                  size="small"
-                  class="mr-2"
-                  :loading="creatingLinkFor === user.id"
-                  @click="confirmResetLink(user)"
-                />
+                <!-- Een span, omdat een uitgeschakelde knop geen tooltip toont -->
+                <span class="d-inline-block mr-2">
+                  <v-btn
+                    aria-label="Nieuwe reset-link maken"
+                    icon="mdi-link-variant"
+                    variant="text"
+                    color="primary"
+                    size="small"
+                    :disabled="isOwnAccount(user)"
+                    :loading="creatingLinkFor === user.id"
+                    @click="confirmResetLink(user)"
+                  />
+                  <v-tooltip activator="parent" location="top">
+                    {{
+                      isOwnAccount(user)
+                        ? "Gebruik 'Wachtwoord vergeten' voor je eigen account"
+                        : "Nieuwe reset-link maken"
+                    }}
+                  </v-tooltip>
+                </span>
                 <v-btn
                   aria-label="Gebruiker verwijderen"
                   icon="mdi-delete"
@@ -233,6 +243,13 @@ const creatingLinkFor = ref<number | null>(null);
 function showResetLink(username: string, link: ResetLink) {
   shownResetLink.value = { ...link, username };
   showResetLinkDialog.value = true;
+}
+
+const { data: currentUser } = useAuth();
+
+/** Voor je eigen account maak je geen link: dat gaat via 'Wachtwoord vergeten'. */
+function isOwnAccount(user: User) {
+  return String(user.id) === String(currentUser.value?.id);
 }
 
 const showConfirmLinkDialog = ref(false);
