@@ -204,8 +204,9 @@ export default defineNuxtConfig({
     // ook gewone paginabezoeken en kaartgebruik.
     rateLimiter: false,
     requestSizeLimiter: {
-      // Beschrijvingen bevatten afbeeldingen als data-URL.
-      maxRequestSizeInBytes: 10 * 1024 * 1024,
+      // Gelijk aan client_max_body_size in nginx: beschrijvingen bevatten
+      // afbeeldingen als data-URL, soms veel.
+      maxRequestSizeInBytes: 100 * 1024 * 1024,
     },
     // console.* in de browser laten staan; helpt bij foutzoeken.
     removeLoggers: false,
@@ -217,10 +218,10 @@ export default defineNuxtConfig({
     // Wordt tijdens het typen aangeroepen.
     "/api/auth/check-password": rateLimit(120, 5),
     "/api/csp-report": rateLimit(30, 1),
-    // Een import bevat veel afbeeldingen (zie MAX_IMAGE_BYTES).
-    "/api/admin/import/**": {
+    // Bereikbaar zonder login, met alleen kleine bodies.
+    "/api/auth/**": {
       security: {
-        requestSizeLimiter: { maxRequestSizeInBytes: 60 * 1024 * 1024 },
+        requestSizeLimiter: { maxRequestSizeInBytes: 100 * 1024 },
       },
     },
   },
