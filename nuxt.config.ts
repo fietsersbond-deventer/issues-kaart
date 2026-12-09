@@ -1,6 +1,26 @@
 import { transformAssetUrls } from "vite-plugin-vuetify";
 import { nl } from "vuetify/locale";
 
+/**
+ * Lokale verzoeken (e2e-tests, smoketest) tellen niet mee voor de rate
+ * limiter. In productie komt alles via nginx binnen, met het IP van de
+ * bezoeker in X-Forwarded-For.
+ */
+const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
+
+/** Maximaal `requests` verzoeken per IP per `minutes` minuten op deze route. */
+function rateLimit(requests: number, minutes: number) {
+  return {
+    security: {
+      rateLimiter: {
+        tokensPerInterval: requests,
+        interval: minutes * 60 * 1000,
+        whiteList: LOOPBACK,
+      },
+    },
+  };
+}
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2025-04-25",
@@ -78,6 +98,7 @@ export default defineNuxtConfig({
     "nuxt-nodemailer",
     "@nuxt/icon",
     "@nuxtjs/sitemap",
+    "nuxt-security",
   ],
   sitemap: {
     excludeAppSources: true,
@@ -137,39 +158,72 @@ export default defineNuxtConfig({
       websocket: true,
     },
   },
-  // security: {
-  //   headers: {
-  //     contentSecurityPolicy: {
-  //       "default-src": ["'self'"],
-  //       "script-src": ["'self'"],
-  //       "style-src": [
-  //         "'self'",
-  //         "'unsafe-inline'",
-  //         "https://fonts.googleapis.com",
-  //       ],
-  //       "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
-  //       "img-src": [
-  //         "'self'",
-  //         "data:",
-  //         "blob:",
-  //         "https://*.global.ssl.fastly.net",
-  //         "https://*.tile-cyclosm.openstreetmap.fr",
-  //         "https://service.pdok.nl",
-  //       ],
-  //       "connect-src": [
-  //         "'self'",
-  //         "https://photon.komoot.io",
-  //         "https://nominatim.openstreetmap.org",
-  //         "https://service.pdok.nl",
-  //       ],
-  //       "worker-src": ["'self'", "blob:"],
-  //       "frame-ancestors": ["'none'"],
-  //       "base-uri": ["'self'"],
-  //       "object-src": ["'none'"],
-  //       "form-action": ["'self'"],
-  //     },
-  //   },
-  // },
+  security: {
+    headers: {
+      // Kaarttegels, Street View-iframes en Google-embeds zijn cross-origin
+      // en sturen geen CORP/COEP-headers mee; cross-origin-isolatie is niet nodig.
+      crossOriginEmbedderPolicy: false,
+      // De tegelservers van OpenStreetMap (CyclOSM) eisen een Referer.
+      referrerPolicy: "strict-origin-when-cross-origin",
+      // Eerst alleen rapporteren: overtredingen komen via /api/csp-report in
+      // de log. Zet contentSecurityPolicyReportOnly uit zodra die schoon is.
+      contentSecurityPolicy: {
+        "default-src": ["'self'"],
+        // Domeinen die de app met fetch aanroept. Kaarttegels vallen onder
+        // img-src (elke https-bron); een nieuwe ondergrondlaag hoeft hier
+        // alleen bij als die data ophaalt, zoals vectortiles of GeoJSON.
+        "connect-src": [
+          "'self'",
+          "https://eu1.locationiq.com",
+          "https://api.iconify.design",
+          "https://raw.githubusercontent.com",
+          "https://service.pdok.nl",
+        ],
+        // https: omdat beschrijvingen afbeeldingen van elders kunnen bevatten.
+        "img-src": ["'self'", "data:", "blob:", "https:"],
+        "frame-src": ["https://www.google.com", "https://www.google.nl"],
+        "worker-src": ["'self'", "blob:"],
+        "frame-ancestors": ["'self'"],
+        // Uit: anders laden e2e-tests en lokale builds op http niets meer.
+        // nginx en HSTS zorgen in productie voor https.
+        "upgrade-insecure-requests": false,
+        "report-uri": ["/api/csp-report"],
+      },
+      permissionsPolicy: {
+        // Street View mag schermvullend; de rest van de lijst blijft uit.
+        fullscreen: false,
+      },
+    },
+    contentSecurityPolicyReportOnly: true,
+    // Er wordt alleen eigen HTML-invoer opgeslagen, en die wordt al met
+    // sanitizeHtml opgeschoond; de validator zou beschrijvingen weigeren.
+    xssValidator: false,
+    // De app gebruikt geen cross-origin API-verzoeken.
+    corsHandler: false,
+    // Alleen op de routes in routeRules hieronder: een globale limiet raakt
+    // ook gewone paginabezoeken en kaartgebruik.
+    rateLimiter: false,
+    requestSizeLimiter: {
+      // Beschrijvingen bevatten afbeeldingen als data-URL.
+      maxRequestSizeInBytes: 10 * 1024 * 1024,
+    },
+    // console.* in de browser laten staan; helpt bij foutzoeken.
+    removeLoggers: false,
+  },
+  routeRules: {
+    "/api/auth/login": rateLimit(10, 5),
+    "/api/auth/reset-password/request": rateLimit(5, 15),
+    "/api/auth/reset-password/confirm": rateLimit(10, 5),
+    // Wordt tijdens het typen aangeroepen.
+    "/api/auth/check-password": rateLimit(120, 5),
+    "/api/csp-report": rateLimit(30, 1),
+    // Een import bevat veel afbeeldingen (zie MAX_IMAGE_BYTES).
+    "/api/admin/import/**": {
+      security: {
+        requestSizeLimiter: { maxRequestSizeInBytes: 60 * 1024 * 1024 },
+      },
+    },
+  },
   devtools: { enabled: true },
   vuetify: {
     moduleOptions: {
