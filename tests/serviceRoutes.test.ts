@@ -82,7 +82,10 @@ beforeAll(async () => {
 
 let harness: ReturnType<typeof routeHarness>;
 const fetchMock = vi.fn();
-const config = { matomo: matomoConfig() };
+const config = {
+  matomo: matomoConfig(),
+  public: { matomo: { siteId: "7" } },
+};
 
 beforeEach(async () => {
   harness = routeHarness();
@@ -92,6 +95,7 @@ beforeEach(async () => {
   vi.stubGlobal("$fetch", fetchMock);
   fetchMock.mockReset();
   config.matomo = matomoConfig();
+  config.public.matomo.siteId = "7";
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -600,6 +604,61 @@ describe("Matomo-script", () => {
   });
 });
 
+describe("Matomo-configuratie bij de start", () => {
+  beforeEach(() => {
+    vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
+  });
+
+  async function missing(overrides: {
+    url?: string;
+    authToken?: string;
+    siteId?: string;
+  }) {
+    const { missingMatomoSettings } =
+      await import("../server/plugins/check-matomo-config");
+    const { url, authToken, siteId } = {
+      url: MATOMO_URL,
+      authToken: "test-only",
+      siteId: "7",
+      ...overrides,
+    };
+    return missingMatomoSettings({
+      matomo: { url, authToken },
+      public: { matomo: { siteId } },
+    });
+  }
+
+  it("meldt niets als alles is ingesteld", async () => {
+    expect(await missing({})).toEqual([]);
+  });
+
+  it("meldt niets als Matomo helemaal uit staat", async () => {
+    expect(await missing({ url: "", authToken: "", siteId: "" })).toEqual([]);
+  });
+
+  it("noemt de ontbrekende instellingen van een halve configuratie", async () => {
+    expect(await missing({ siteId: "" })).toEqual([
+      "NUXT_PUBLIC_MATOMO_SITE_ID",
+    ]);
+    expect(await missing({ url: "", authToken: "" })).toEqual([
+      "NUXT_MATOMO_URL",
+      "NUXT_MATOMO_AUTH_TOKEN",
+    ]);
+  });
+
+  it("logt de ontbrekende instellingen bij de start", async () => {
+    config.public.matomo.siteId = "";
+    const plugin = (await import("../server/plugins/check-matomo-config"))
+      .default as unknown as () => void;
+
+    plugin();
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("NUXT_PUBLIC_MATOMO_SITE_ID"),
+    );
+  });
+});
+
 describe("Matomo-tracking", () => {
   /** Request-headers en het directe verbindingsadres 9.9.9.9. */
   function setRequest(headers: Record<string, string>) {
@@ -608,16 +667,23 @@ describe("Matomo-tracking", () => {
     } as unknown as typeof harness.event.node;
   }
 
-  async function track() {
+  async function track(
+    body: Record<string, string> = { action_name: "Map" },
+    query: Record<string, string> = {},
+  ) {
     const proxy = (await import("../server/api/profile.post")).default;
-    harness.input.body = { action_name: "Map" };
+    harness.input.body = body;
+    harness.input.query = query;
     return proxy(harness.event);
   }
 
-  /** Het IP-adres (cip) in het laatste doorgestuurde verzoek. */
+  /** De parameters van het laatste doorgestuurde verzoek. */
+  function forwardedParams() {
+    return new URLSearchParams(fetchMock.mock.lastCall![1].body as string);
+  }
+
   function forwardedClientIp() {
-    const body = fetchMock.mock.lastCall![1].body as string;
-    return new URLSearchParams(body).get("cip");
+    return forwardedParams().get("cip");
   }
 
   function forwardedUrl() {
@@ -652,17 +718,55 @@ describe("Matomo-tracking", () => {
     expect(forwardedUrl()).toBe("https://tracker.example.test/collect");
   });
 
-  // Het IP-adres van de bezoeker komt uit de eerste bron die aanwezig is.
+  it("geeft de trackingparameters van de bezoeker door, met het token", async () => {
+    await track({ action_name: "Map", url: "https://example.test/kaart" });
+
+    const params = forwardedParams();
+    expect(params.get("action_name")).toBe("Map");
+    expect(params.get("url")).toBe("https://example.test/kaart");
+    expect(params.get("token_auth")).toBe("test-only");
+  });
+
+  // Met het token mag een verzoek deze velden zetten; een bezoeker mag dat niet.
+  it.each(["cdt", "country", "region", "city", "lat", "long"])(
+    "laat het beschermde veld %s van de bezoeker weg",
+    async (field) => {
+      await track({ action_name: "Map", [field]: "1" }, { [field]: "1" });
+
+      expect(forwardedParams().has(field)).toBe(false);
+    },
+  );
+
+  it("gebruikt altijd de eigen site-ID en het eigen token", async () => {
+    await track(
+      { action_name: "Map", idsite: "99", token_auth: "fake", cip: "6.6.6.6" },
+      { idsite: "98" },
+    );
+
+    const params = forwardedParams();
+    expect(params.getAll("idsite")).toEqual(["7"]);
+    expect(params.getAll("token_auth")).toEqual(["test-only"]);
+    expect(params.getAll("cip")).toEqual(["9.9.9.9"]);
+  });
+
+  it("weigert met 400 als de site-ID niet is ingesteld", async () => {
+    config.public.matomo.siteId = "";
+
+    await expect(track()).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  // nginx vult X-Forwarded-For aan met het adres dat het zelf zag: alleen het
+  // laatste adres komt niet van de bezoeker.
   it.each([
     {
-      source: "het eerste adres in X-Forwarded-For",
+      source: "het laatste adres in X-Forwarded-For",
       headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
-      ip: "1.2.3.4",
+      ip: "5.6.7.8",
     },
     {
-      source: "X-Real-IP",
+      source: "het verbindingsadres, niet X-Real-IP",
       headers: { "x-real-ip": "2.2.2.2" },
-      ip: "2.2.2.2",
+      ip: "9.9.9.9",
     },
     { source: "het verbindingsadres", headers: {}, ip: "9.9.9.9" },
   ])("geeft als IP-adres $source door", async ({ headers, ip }) => {
