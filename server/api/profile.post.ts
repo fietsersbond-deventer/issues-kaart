@@ -1,14 +1,47 @@
 import type { H3Event } from "h3";
 
 /**
+ * Velden die Matomo alleen accepteert met token_auth. Het token voegt de
+ * server toe, dus deze velden komen nooit van de bezoeker; cip zet de server
+ * zelf. Zie "Other parameters (require authentication via token_auth)" in de
+ * Matomo Tracking HTTP API.
+ */
+const PROTECTED_FIELDS = new Set([
+  "token_auth",
+  "cip",
+  "cdt",
+  "country",
+  "region",
+  "city",
+  "lat",
+  "long",
+]);
+
+/** De trackingparameters van de bezoeker, zonder beschermde velden. */
+function visitorParams(...sources: unknown[]): Record<string, string> {
+  const params: Record<string, string> = {};
+  for (const source of sources) {
+    if (!source || typeof source !== "object" || Array.isArray(source)) {
+      continue;
+    }
+    for (const [key, value] of Object.entries(source)) {
+      if (PROTECTED_FIELDS.has(key) || key === "idsite") continue;
+      if (value === undefined || value === null) continue;
+      params[key] = String(value);
+    }
+  }
+  return params;
+}
+
+/**
  * Matomo proxy endpoint
  * This endpoint proxies requests to Matomo, bypassing CORS restrictions
- * Client requests to /api/track are forwarded to the configured Matomo server
+ * Client requests to /api/profile are forwarded to the configured Matomo server
  */
-
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig();
   const matomoUrl = config.matomo?.url;
+  const siteId = config.public?.matomo?.siteId;
 
   // Check required configuration
   if (!matomoUrl) {
@@ -26,6 +59,13 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  if (!siteId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Matomo site ID is not configured",
+    });
+  }
+
   try {
     const body = await readBody(event);
     const query = getQuery(event);
@@ -39,10 +79,10 @@ export default defineEventHandler(async (event) => {
       ? trackerUrl
       : `${matomoUrl.replace(/\/$/, "")}/${trackerUrl || "matomo.php"}`;
 
-    // Voeg auth token toe aan de parameters (we weten dat die bestaat door de check hierboven)
+    // De bezoeker kiest de site niet: het token geldt mogelijk voor meer sites.
     const params = {
-      ...body,
-      ...query,
+      ...visitorParams(body, query),
+      idsite: String(siteId),
       token_auth: config.matomo.authToken,
       cip: clientIP, // Client IP - very important for accurate tracking
     };
@@ -63,36 +103,21 @@ export default defineEventHandler(async (event) => {
     return response;
   } catch (error) {
     console.error("[Matomo Proxy] Error forwarding request:", error);
-    // Log de volledige error voor debugging
-    console.error(error);
-
-    // throw createError({
-    //   statusCode: 500,
-    //   statusMessage: "Failed to proxy Matomo request",
-    //   cause: error,
-    // });
   }
 });
 
 /**
- * Extract the real client IP address, handling proxies correctly
+ * Het IP-adres van de bezoeker. nginx voegt het adres dat het zelf zag als
+ * laatste toe aan X-Forwarded-For; de eerdere adressen (en X-Real-IP, als
+ * nginx die niet zet) kan de bezoeker zelf meesturen.
  */
 function getClientIP(event: H3Event): string {
-  // Check X-Forwarded-For first (set by reverse proxies like Nginx)
   const forwarded = event.node.req.headers["x-forwarded-for"];
-  if (forwarded) {
-    // X-Forwarded-For can be a comma-separated list, take the first one
-    const ips =
-      typeof forwarded === "string" ? forwarded.split(",") : forwarded;
-    return ips[0]?.trim() || "";
-  }
+  const forwardedList = Array.isArray(forwarded)
+    ? forwarded.join(",")
+    : forwarded;
+  const lastForwarded = forwardedList?.split(",").at(-1)?.trim();
+  if (lastForwarded) return lastForwarded;
 
-  // Check X-Real-IP (set by some proxies)
-  const realIP = event.node.req.headers["x-real-ip"];
-  if (realIP) {
-    return typeof realIP === "string" ? realIP : realIP[0] || "";
-  }
-
-  // Fallback to the direct connection IP
   return event.node.req.socket.remoteAddress || "0.0.0.0";
 }
