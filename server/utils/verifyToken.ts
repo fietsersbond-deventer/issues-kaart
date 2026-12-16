@@ -1,13 +1,19 @@
 import * as jose from "jose";
-import type { User } from "../database/schema";
+import type { SessionUser } from "../database/schema";
 import { appUrl } from "./appUrl";
+import { getDb } from "./db";
 const JWT_SECRET = process.env.NUXT_JWT_SECRET;
 
 if (!JWT_SECRET) {
   throw new Error("JWT geheim is niet geconfigureerd");
 }
 
-export async function verifyToken(token: string): Promise<User> {
+/**
+ * Controleert het toegangstoken en geeft de gebruiker terug zoals die nu in de
+ * database staat. Het token is uren geldig: zo geldt een andere rol of naam
+ * meteen, en werkt het token van een verwijderde gebruiker niet meer.
+ */
+export async function verifyToken(token: string): Promise<SessionUser> {
   if (!JWT_SECRET) {
     throw new Error("JWT geheim is niet geconfigureerd");
   }
@@ -17,7 +23,13 @@ export async function verifyToken(token: string): Promise<User> {
       issuer: appUrl(),
       audience: appUrl(),
     });
-    return payload as User;
+    const user = getDb()
+      .prepare("SELECT id, username, name, role FROM users WHERE id = ?")
+      .get(Number(payload.id)) as SessionUser | undefined;
+    if (!user) {
+      throw new Error("Gebruiker van het token bestaat niet meer");
+    }
+    return { ...user };
   } catch (err) {
     if (err instanceof jose.errors.JWTExpired) {
       const error = new Error("Token is verlopen");

@@ -1,6 +1,6 @@
 import type { Peer as WebSocketPeer } from "crossws";
 import { getDb } from "../utils/db";
-import type { User } from "../database/schema";
+import type { SessionUser } from "../database/schema";
 import { defineGateway } from "./gateway";
 import { broadcast, sendTo } from "./peers";
 
@@ -65,7 +65,7 @@ function getIssueTitle(issueId: number): string {
 export function handleLockMessage(
   peer: WebSocketPeer,
   data: unknown,
-  user: User | undefined,
+  user: SessionUser | undefined,
 ): boolean {
   const message = data as {
     type: string;

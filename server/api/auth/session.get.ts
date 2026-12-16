@@ -1,4 +1,4 @@
-import type { User } from "~~/server/database/schema";
+import type { SessionUser } from "~~/server/database/schema";
 
 export default defineEventHandler(async (event) => {
   const token = getHeader(event, "authorization")?.replace("Bearer ", "");
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const session: User = await verifyToken(token);
+    const session: SessionUser = await verifyToken(token);
     return {
       // accessToken: token,
       // user: {
