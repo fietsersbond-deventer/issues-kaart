@@ -3,28 +3,19 @@ import sharp from "sharp";
 import { getDb } from "~~/server/utils/db";
 import { extractImageUrl } from "~~/server/utils/extractImageUrl";
 import { imageCacheKey } from "~~/server/utils/imageCacheKey";
+import {
+  IMAGE_VARIANTS,
+  parseImageVariant,
+} from "~~/shared/utils/imageVariants";
 
-const minDimension = 16;
-const maxDimension = 4000;
-const minBytes = 5_000;
-const maxBytesLimit = 5_000_000;
 const qualities = [85, 75, 65, 55, 45, 35, 25, 15, 5, 1];
-
-function parseLimit(
-  value: unknown,
-  min: number,
-  max: number,
-): number | undefined {
-  const parsed = Number(Array.isArray(value) ? value[0] : value);
-  if (!Number.isInteger(parsed) || parsed <= 0) return undefined;
-  return Math.min(Math.max(parsed, min), max);
-}
 
 /**
  * Serveert de afbeelding van een onderwerp.
- * Zonder queryparameters wordt het origineel teruggegeven. Met `width`, `height`
- * en/of `maxBytes` wordt een kleinere JPEG gemaakt (thumbnail, og-image), die
- * per parametercombinatie in de Nitro-cache terechtkomt.
+ * Zonder queryparameters wordt het origineel teruggegeven. Met de parameters
+ * van een vast formaat (IMAGE_VARIANTS: thumbnail, og-image) wordt een kleinere
+ * JPEG gemaakt, die per formaat in de Nitro-cache terechtkomt. Andere
+ * parameters geven 400.
  */
 export default defineCachedEventHandler(
   async (event) => {
@@ -34,6 +25,14 @@ export default defineCachedEventHandler(
       throw createError({
         statusCode: 400,
         message: "Issue ID is required",
+      });
+    }
+
+    const variantName = parseImageVariant(getQuery(event));
+    if (!variantName) {
+      throw createError({
+        statusCode: 400,
+        message: "Onbekend afbeeldingsformaat",
       });
     }
 
@@ -69,23 +68,21 @@ export default defineCachedEventHandler(
       });
     }
 
-    const query = getQuery(event);
-    const width = parseLimit(query.width, minDimension, maxDimension);
-    const height = parseLimit(query.height, minDimension, maxDimension);
-    const maxBytes = parseLimit(query.maxBytes, minBytes, maxBytesLimit);
     const source = Buffer.from(match[2]!, "base64");
 
-    if (!width && !height && !maxBytes) {
+    if (variantName === "original") {
       setResponseHeader(event, "Content-Type", match[1]!);
       setResponseHeader(event, "Cache-Control", "public, max-age=3600");
       return source;
     }
 
+    const variant: { width: number; height: number; maxBytes?: number } =
+      IMAGE_VARIANTS[variantName];
+    const { width, height, maxBytes } = variant;
+
     // De ETag omvat de bron en de uitvoerinstellingen.
     const etag = `"${createHash("sha256")
-      .update(
-        `jpeg-inside-${width ?? ""}x${height ?? ""}-${maxBytes ?? ""}-v1:`,
-      )
+      .update(`jpeg-inside-${width}x${height}-${maxBytes ?? ""}-v1:`)
       .update(dataUrl)
       .digest("hex")}"`;
     setResponseHeader(event, "ETag", etag);

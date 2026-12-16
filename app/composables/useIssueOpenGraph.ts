@@ -1,5 +1,6 @@
 import type { Issue } from "~~/shared/types/Issue";
 import { toValue, type MaybeRefOrGetter } from "vue";
+import { imageVariantUrl } from "~~/shared/utils/imageVariants";
 
 /**
  * Registreer reactieve Open Graph- en Twitter-metadata voor een onderwerppagina.
@@ -32,7 +33,7 @@ export function useIssueOpenGraph(source: MaybeRefOrGetter<Issue | null>) {
 
     const url = `${baseUrl}/kaart/${issue.slug || issue.id}`;
     const imageUrl = issue.imageUrl
-      ? `${issue.imageUrl}${issue.imageUrl.includes("?") ? "&" : "?"}width=1200&height=630&maxBytes=1000000`
+      ? imageVariantUrl(issue.imageUrl, "socialPreview")
       : null;
     const fullImageUrl = imageUrl ? `${baseUrl}${imageUrl}` : null;
 

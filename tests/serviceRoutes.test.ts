@@ -48,6 +48,10 @@ function matomoConfig() {
   };
 }
 
+/** De twee formaten die de app opvraagt (zie shared/utils/imageVariants.ts). */
+const THUMBNAIL = { width: "300", height: "300" };
+const SOCIAL_PREVIEW = { width: "1200", height: "630", maxBytes: "1000000" };
+
 /** "hello" als base64: geldige base64, maar geen echte afbeelding. */
 const NOT_AN_IMAGE = "data:image/png;base64,aGVsbG8=";
 const ISSUE_ID = "1";
@@ -245,9 +249,18 @@ describe("CSP-meldingen", () => {
 
 describe("cachesleutel voor afbeeldingen", () => {
   const IMAGE_PATH = "/api/issues/2/image?v=1";
+  const THUMBNAIL_PATH = `${IMAGE_PATH}&width=300&height=300`;
   let headers: Record<string, string>;
 
+  function setImageVersion(version: string) {
+    db.prepare(
+      "INSERT INTO issues (id, title, description, geometry, legend_id, image_version) VALUES (2, 'x', '', '{}', 1, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET image_version = excluded.image_version",
+    ).run(version);
+  }
+
   beforeEach(() => {
+    setImageVersion("versie-1");
     headers = { host: "a.example.test" };
     // Nep voor h3: X-Forwarded-Host gaat voor Host als de route daarom vraagt.
     vi.stubGlobal(
@@ -266,8 +279,31 @@ describe("cachesleutel voor afbeeldingen", () => {
     expect(await cacheKey(IMAGE_PATH)).toBe(await cacheKey(IMAGE_PATH));
   });
 
-  it("verschilt per gevraagde afmeting", async () => {
-    expect(await cacheKey(`${IMAGE_PATH}&width=300`)).not.toBe(
+  it("verschilt per formaat", async () => {
+    expect(await cacheKey(THUMBNAIL_PATH)).not.toBe(await cacheKey(IMAGE_PATH));
+  });
+
+  // Anders maakt elke verzonnen querystring een nieuwe entry in de cache.
+  it("negeert de versie en andere parameters in de URL", async () => {
+    expect(
+      await cacheKey(
+        "/api/issues/2/image?v=iets-anders&x=1&width=300&height=300",
+      ),
+    ).toBe(await cacheKey(THUMBNAIL_PATH));
+    expect(await cacheKey("/api/issues/2/image")).toBe(
+      await cacheKey(IMAGE_PATH),
+    );
+  });
+
+  it("verandert als de afbeelding van het onderwerp verandert", async () => {
+    const before = await cacheKey(THUMBNAIL_PATH);
+    setImageVersion("versie-2");
+
+    expect(await cacheKey(THUMBNAIL_PATH)).not.toBe(before);
+  });
+
+  it("verschilt per onderwerp", async () => {
+    expect(await cacheKey("/api/issues/3/image?v=1")).not.toBe(
       await cacheKey(IMAGE_PATH),
     );
   });
@@ -325,7 +361,7 @@ describe("afbeelding van een onderwerp: fouten", () => {
   it("geeft 500 als een verkleinde versie gevraagd wordt van iets dat geen afbeelding is", async () => {
     setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
 
-    await expect(requestImage({ width: "300" })).rejects.toMatchObject({
+    await expect(requestImage(THUMBNAIL)).rejects.toMatchObject({
       statusCode: 500,
     });
     expect(console.error).toHaveBeenCalled();
@@ -340,21 +376,28 @@ describe("afbeelding van een onderwerp: origineel", () => {
     expect(responseHeader("Content-Type")).toBe("image/png");
     expect(responseHeader("Cache-Control")).toBe("public, max-age=3600");
   });
+});
 
-  it("negeert ongeldige afmetingen en geeft dan het origineel", async () => {
+describe("afbeelding van een onderwerp: alleen vaste formaten", () => {
+  // Elk ander formaat zou sharp laten rekenen en een cache-entry opleveren.
+  it.each([
+    { width: "abc", height: "-5" },
+    { width: "300" },
+    { width: "301", height: "301" },
+    { width: "4000", height: "4000" },
+    { maxBytes: "5000" },
+    { width: "1200", height: "630" },
+    { ...THUMBNAIL, maxBytes: "5000" },
+  ])("weigert %o met 400", async (query) => {
     setIssueImage(portrait);
 
-    expect(await requestImage({ width: "abc", height: "-5" })).toEqual(
-      portrait,
-    );
-    expect(responseHeader("Content-Type")).toBe("image/png");
+    await expect(requestImage(query)).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 });
 
 describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
-  /** Formaat voor een voorvertoning op sociale media (og-image). */
-  const SOCIAL_PREVIEW = { width: "1200", height: "630", maxBytes: "1000000" };
-
   it("past een grote afbeelding precies in het voorvertoningsformaat, onder de bytegrens", async () => {
     setIssueImage(noisyLandscape);
 
@@ -414,24 +457,15 @@ describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
   it("maakt een thumbnail binnen een vierkant van 300 pixels", async () => {
     setIssueImage(portrait);
 
-    expect(
-      await imageInfo(await requestImage({ width: "300", height: "300" })),
-    ).toEqual({ width: 150, height: 300, format: "jpeg" });
-  });
-
-  it("verlaagt met alleen een bytegrens de kwaliteit, niet de afmetingen", async () => {
-    setIssueImage(portrait);
-
-    const small = await requestImage({ maxBytes: "5000" });
-
-    expect(small!.length).toBeLessThanOrEqual(5000);
-    expect(await imageInfo(small)).toMatchObject({ width: 800, height: 1600 });
+    expect(await imageInfo(await requestImage(THUMBNAIL))).toEqual({
+      width: 150,
+      height: 300,
+      format: "jpeg",
+    });
   });
 });
 
 describe("afbeelding van een onderwerp: ETag", () => {
-  const THUMBNAIL = { width: "300", height: "300" };
-
   it("is een SHA-256-hash tussen aanhalingstekens", async () => {
     setIssueImage(portrait);
 
@@ -474,12 +508,12 @@ describe("afbeelding van een onderwerp: ETag", () => {
     expect(responseHeader("ETag")).not.toBe(before);
   });
 
-  it("verandert als andere afmetingen of een andere bytegrens gevraagd worden", async () => {
+  it("verschilt per formaat", async () => {
     setIssueImage(portrait);
     await requestImage(THUMBNAIL);
     const before = responseHeader("ETag");
 
-    await requestImage({ maxBytes: "5000" });
+    await requestImage(SOCIAL_PREVIEW);
 
     expect(responseHeader("ETag")).not.toBe(before);
   });

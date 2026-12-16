@@ -116,8 +116,8 @@ describe("thumbnailUrl", () => {
   });
 
   it("voegt de grootte toe aan een bestaande query", () => {
-    expect(thumbnailUrl("/api/issues/1/image?v=abc", 100)).toBe(
-      "/api/issues/1/image?v=abc&width=100&height=100",
+    expect(thumbnailUrl("/api/issues/1/image?v=abc")).toBe(
+      "/api/issues/1/image?v=abc&width=300&height=300",
     );
   });
 });
