@@ -1,6 +1,6 @@
 import type { Peer as WebSocketPeer } from "crossws";
 import type { OnlineUser } from "~~/shared/types/WebSocketMessages";
-import type { User } from "../database/schema";
+import type { SessionUser } from "../database/schema";
 import { defineGateway } from "./gateway";
 import { broadcast } from "./peers";
 
@@ -15,7 +15,10 @@ function getPublicUserList(): OnlineUser[] {
  * Marks a verified user as online and shares the updated list with every
  * logged-in user, including the one who just connected.
  */
-export function initializePresenceForPeer(peer: WebSocketPeer, user: User) {
+export function initializePresenceForPeer(
+  peer: WebSocketPeer,
+  user: SessionUser,
+) {
   const peerId = peer.toString();
   onlineUsers.set(peerId, {
     peerId,

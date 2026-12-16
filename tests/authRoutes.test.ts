@@ -232,6 +232,31 @@ describe("sessie", () => {
     expect(await session(harness.event)).toEqual(admin);
   });
 
+  it("geeft de actuele rol terug na een wijziging door een beheerder", async () => {
+    const { token } = await login();
+    const session = await handler("session.get");
+    await useRealVerifyToken();
+    db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(admin.id);
+
+    setBearer(token);
+
+    expect(await session(harness.event)).toEqual({ ...admin, role: "user" });
+  });
+
+  it("weigert het token van een verwijderde gebruiker met 401", async () => {
+    const { token } = await login();
+    const session = await handler("session.get");
+    await useRealVerifyToken();
+    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(admin.id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(admin.id);
+
+    setBearer(token);
+
+    await expect(session(harness.event)).rejects.toMatchObject({
+      statusCode: 401,
+    });
+  });
+
   it("weigert een verzoek zonder token met 401", async () => {
     const session = await handler("session.get");
     await useRealVerifyToken();
@@ -324,6 +349,32 @@ describe("gebruiker in de request-context", () => {
     setBearer(token);
 
     expect(await runMiddleware()).toMatchObject(admin);
+  });
+
+  // Het token is 4 uur geldig; rol en naam komen uit de database, zodat een
+  // wijziging door een beheerder direct geldt.
+  it("heeft de actuele rol en naam, niet die uit het token", async () => {
+    const { token } = await login();
+    db.prepare(
+      "UPDATE users SET role = 'user', name = 'Nieuwe naam' WHERE id = ?",
+    ).run(admin.id);
+    setBearer(token);
+
+    expect(await runMiddleware()).toEqual({
+      id: admin.id,
+      username: admin.username,
+      name: "Nieuwe naam",
+      role: "user",
+    });
+  });
+
+  it("is leeg als de gebruiker van het token verwijderd is", async () => {
+    const { token } = await login();
+    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(admin.id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(admin.id);
+    setBearer(token);
+
+    expect(await runMiddleware()).toBeNull();
   });
 });
 

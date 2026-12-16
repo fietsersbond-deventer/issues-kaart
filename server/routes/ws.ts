@@ -1,6 +1,6 @@
 import type { Peer as WebSocketPeer } from "crossws";
 
-import type { User } from "../database/schema";
+import type { SessionUser } from "../database/schema";
 import { verifyToken } from "../utils/verifyToken";
 import { closePeer, dispatchMessage, openPeer } from "../realtime/gateway";
 import { sendTo } from "../realtime/peers";
@@ -33,7 +33,7 @@ function isSameOrigin(headers: Headers | undefined) {
 /** The logged-in user from the auth cookie, or undefined for visitors. */
 async function userFromHandshake(
   peer: WebSocketPeer,
-): Promise<User | undefined> {
+): Promise<SessionUser | undefined> {
   const headers = peer.request?.headers;
   if (!isSameOrigin(headers)) {
     console.error("[ws] Auth cookie genegeerd: andere origin");

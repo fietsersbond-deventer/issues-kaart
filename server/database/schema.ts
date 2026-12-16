@@ -9,6 +9,9 @@ export type User = {
   created_at: Date;
 };
 
+/** De ingelogde gebruiker van een request of WebSocket-verbinding. */
+export type SessionUser = Pick<User, "id" | "username" | "name" | "role">;
+
 export type RefreshToken = {
   id: number;
   user_id: number;
