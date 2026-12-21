@@ -30,7 +30,7 @@ import {
 const AGENT_USERNAME = "agent@example.test";
 
 /** Een geheim van 32 willekeurige bytes, als hexadecimale tekst. */
-const JWT_SECRET_LENGTH = 64;
+const APP_SECRET_LENGTH = 64;
 
 const START_TIMEOUT_MS = 30_000;
 
@@ -129,17 +129,10 @@ describe("configureEnvironment", () => {
     );
   });
 
-  it("maakt een willekeurig JWT-geheim aan", () => {
+  it("maakt een willekeurig app-geheim aan", () => {
     const root = createCheckout();
-    expect(configureEnvironment(root).NUXT_JWT_SECRET).toHaveLength(
-      JWT_SECRET_LENGTH,
-    );
-  });
-
-  it("zet geen NUXT_SESSION_PASSWORD", () => {
-    const root = createCheckout();
-    expect(configureEnvironment(root)).not.toHaveProperty(
-      "NUXT_SESSION_PASSWORD",
+    expect(configureEnvironment(root).NUXT_APP_SECRET).toHaveLength(
+      APP_SECRET_LENGTH,
     );
   });
 
@@ -151,11 +144,11 @@ describe("configureEnvironment", () => {
     expect(readText(join(root, ".env"))).toBe(original);
   });
 
-  it("weigert een ongeldig JWT-geheim zonder .env te vervangen", () => {
+  it("weigert een ongeldig app-geheim zonder .env te vervangen", () => {
     const root = createCheckout();
-    const invalidEnv = "NUXT_JWT_SECRET=placeholder\n";
+    const invalidEnv = "NUXT_APP_SECRET=placeholder\n";
     writeFileSync(join(root, ".env"), invalidEnv);
-    expect(() => configureEnvironment(root)).toThrow("NUXT_JWT_SECRET");
+    expect(() => configureEnvironment(root)).toThrow("NUXT_APP_SECRET");
     expect(readText(join(root, ".env"))).toBe(invalidEnv);
   });
 

@@ -1,36 +1,12 @@
 import type { Peer as WebSocketPeer } from "crossws";
 
 import type { SessionUser } from "../database/schema";
-import { verifyToken } from "../utils/verifyToken";
+import { findSessionUser } from "../utils/sessions";
+import { isSameOrigin } from "../utils/isSameOrigin";
 import { closePeer, dispatchMessage, openPeer } from "../realtime/gateway";
 import { sendTo } from "../realtime/peers";
 
-const AUTH_COOKIE = "auth.token";
-
-function readCookie(header: string | null | undefined, name: string) {
-  for (const part of header?.split(";") ?? []) {
-    const [key, ...value] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(value.join("="));
-  }
-  return undefined;
-}
-
-/**
- * A browser sends cookies with every WebSocket handshake, also from other
- * sites. Only trust the auth cookie when the page is on our own host.
- */
-function isSameOrigin(headers: Headers | undefined) {
-  const origin = headers?.get("origin");
-  if (!origin) return true; // Not a browser: no cookies are sent along.
-  const host = headers?.get("x-forwarded-host") ?? headers?.get("host");
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
-
-/** The logged-in user from the auth cookie, or undefined for visitors. */
+/** The logged-in user from the session cookie, or undefined for visitors. */
 async function userFromHandshake(
   peer: WebSocketPeer,
 ): Promise<SessionUser | undefined> {
@@ -39,12 +15,12 @@ async function userFromHandshake(
     console.error("[ws] Auth cookie genegeerd: andere origin");
     return undefined;
   }
-  const token = readCookie(headers?.get("cookie"), AUTH_COOKIE);
-  if (!token) return undefined;
   try {
-    return await verifyToken(token);
+    const session = await getUserSession(peer);
+    const token = session.secure?.sessionToken;
+    return token ? findSessionUser(token) : undefined;
   } catch (error) {
-    console.error("[ws] Token in cookie ongeldig:", error);
+    console.error("[ws] Sessiecookie ongeldig:", error);
     return undefined;
   }
 }

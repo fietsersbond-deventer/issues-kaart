@@ -1,4 +1,3 @@
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { TextEntry } from "~~/server/database/schema";
 import { getDb } from "~~/server/utils/db";
 
@@ -6,8 +5,8 @@ type AdminTextEntry = TextEntry & {
   updated_by_name: string | null;
 };
 
-export default defineEventHandler((event) => {
-  requireUserSession(event);
+export default defineEventHandler(async (event) => {
+  await requireUserSession(event);
 
   const db = getDb();
   const rows = db

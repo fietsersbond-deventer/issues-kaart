@@ -8,7 +8,6 @@
 // - $fetch: onthoudt elk verzoek en antwoordt standaard { success: true, id: 1 };
 // - useFetch: geeft vaste `data` en een `refresh` die alleen onthoudt dat hij
 //   werd aangeroepen;
-// - useAuth: token "Bearer access-token", per test op null te zetten;
 // - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
 //   test berichten van andere clients en een herverbinding kan nabootsen.
 //
@@ -33,10 +32,6 @@ import { useImportImages } from "../app/composables/useImportImages";
 // Testdata
 // ---------------------------------------------------------------------------
 
-const TOKEN = "Bearer access-token";
-/** De header die elke composable met de token van TOKEN moet meesturen. */
-const AUTH = { Authorization: TOKEN };
-
 type TagsApi = ReturnType<
   (typeof import("../app/composables/useTagsApi"))["useTagsApi"]
 >;
@@ -48,7 +43,6 @@ type CategoriesApi = ReturnType<
 // Nep-Nuxt
 // ---------------------------------------------------------------------------
 
-const token = ref<string | null>(TOKEN);
 const data = ref<unknown[]>([]);
 const refresh = vi.fn().mockResolvedValue(undefined);
 const fetch = vi.fn();
@@ -76,12 +70,10 @@ beforeEach(() => {
       return vi.fn();
     },
   }));
-  vi.stubGlobal("useAuth", () => ({ token }));
   vi.stubGlobal("useFetch", () => ({ data, refresh }));
   vi.stubGlobal("$fetch", fetch);
   fetch.mockReset().mockResolvedValue({ success: true, id: 1 });
   refresh.mockClear();
-  token.value = TOKEN;
   data.value = [];
 });
 afterEach(() => {
@@ -108,23 +100,9 @@ function changedByOtherClient(type: "tags-changed" | "categories-changed") {
 describe("onderwerpen-API", () => {
   const draft = { title: "New", description: "text", tags: [] };
 
-  // De token wordt één keer met "Bearer " meegestuurd, ook als hij dat al bevat.
-  it.each([{ stored: "Bearer access-token" }, { stored: "access-token" }])(
-    "stuurt de token '$stored' als Bearer-header",
-    async ({ stored }) => {
-      token.value = stored;
-      await useIssuesMethods().get(1);
-      expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", {
-        method: "GET",
-        headers: AUTH,
-      });
-    },
-  );
-
-  it("stuurt zonder inlogtoken geen headers", async () => {
-    token.value = null;
-    await useIssuesMethods().get(2);
-    expect(lastRequest().headers).toBeUndefined();
+  it("haalt een onderwerp op", async () => {
+    await useIssuesMethods().get(1);
+    expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", { method: "GET" });
   });
 
   it("maakt een onderwerp aan", async () => {
@@ -132,7 +110,6 @@ describe("onderwerpen-API", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/issues", {
       method: "POST",
       body: draft,
-      headers: AUTH,
     });
   });
 
@@ -143,7 +120,6 @@ describe("onderwerpen-API", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/1", {
       method: "PATCH",
       body: issue,
-      headers: AUTH,
     });
   });
 
@@ -159,7 +135,6 @@ describe("onderwerpen-API", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/slug", {
       method: "POST",
       body: { slug: "de brink op slot", issueId: 1 },
-      headers: AUTH,
     });
   });
 
@@ -199,15 +174,8 @@ describe("teksten", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/texts/intro", {
       method: "PATCH",
       body: { text: "Updated" },
-      headers: AUTH,
     });
     expect(refresh).toHaveBeenCalled();
-  });
-
-  it("stuurt zonder inlogtoken geen headers", async () => {
-    token.value = null;
-    await useTexts().updateText("intro", "Public");
-    expect(lastRequest().headers).toBeUndefined();
   });
 
   it("laadt de teksten niet opnieuw als opslaan mislukt", async () => {
@@ -377,12 +345,11 @@ describe("gebruikers-API", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("verwijdert een gebruiker met de inlogtoken", async () => {
+  it("verwijdert een gebruiker", async () => {
     await useUsersApi().remove(1);
     expect(lastRequest()).toMatchObject({
       url: "/api/admin/users/1",
       method: "DELETE",
-      headers: AUTH,
     });
   });
 
@@ -403,11 +370,10 @@ describe("categorieën", () => {
     return categories;
   }
 
-  it("vraagt met de inlogtoken op welke onderwerpen elke categorie gebruiken", async () => {
+  it("vraagt op welke onderwerpen elke categorie gebruiken", async () => {
     await (await categoriesApi()).getUsage();
     expect(lastRequest()).toMatchObject({
       url: "/api/admin/legends/usage",
-      headers: AUTH,
     });
   });
 
@@ -455,13 +421,10 @@ describe("categorieën", () => {
 });
 
 describe("reacties-API", () => {
-  const AUTH_HEADERS = expect.objectContaining(AUTH);
-
   it("haalt de reacties van een onderwerp op", async () => {
     await useCommentsApi().list(1);
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/comments", {
       method: "GET",
-      headers: AUTH_HEADERS,
     });
   });
 
@@ -470,7 +433,6 @@ describe("reacties-API", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/comments", {
       method: "POST",
       body: { body: "New comment" },
-      headers: AUTH_HEADERS,
     });
   });
 
@@ -479,7 +441,6 @@ describe("reacties-API", () => {
     expect(fetch).toHaveBeenLastCalledWith("/api/comments/2", {
       method: "PATCH",
       body: { body: "Updated comment" },
-      headers: AUTH_HEADERS,
     });
   });
 
@@ -487,7 +448,6 @@ describe("reacties-API", () => {
     await useCommentsApi().remove(2);
     expect(fetch).toHaveBeenLastCalledWith("/api/comments/2", {
       method: "DELETE",
-      headers: AUTH_HEADERS,
     });
   });
 
@@ -495,14 +455,7 @@ describe("reacties-API", () => {
     await useCommentsApi().remove(2, true);
     expect(fetch).toHaveBeenLastCalledWith("/api/comments/2?hard=true", {
       method: "DELETE",
-      headers: AUTH_HEADERS,
     });
-  });
-
-  it("stuurt zonder inlogtoken geen headers", async () => {
-    token.value = null;
-    await useCommentsApi().list(1);
-    expect(lastRequest().headers).toBeUndefined();
   });
 });
 
@@ -515,7 +468,6 @@ describe("import-API", () => {
     expect(ref).toBe("import-image:1");
     expect(fetch).toHaveBeenLastCalledWith("/api/admin/import/image", {
       method: "POST",
-      headers: expect.objectContaining(AUTH),
       body: { url: "https://img.test/a.png" },
     });
   });
@@ -528,7 +480,7 @@ describe("import-API", () => {
 
     expect(ref).toBe("import-image:2");
     const { headers, body } = lastRequest();
-    expect(headers).toEqual({ "Content-Type": "image/png", ...AUTH });
+    expect(headers).toEqual({ "Content-Type": "image/png" });
     expect(body).toBeInstanceOf(Blob);
     expect((body as Blob).size).toBe(bytes.length);
   });
@@ -542,7 +494,6 @@ describe("import-API", () => {
     await useImportApi().importIssues(request);
     expect(fetch).toHaveBeenLastCalledWith("/api/admin/import", {
       method: "POST",
-      headers: expect.objectContaining(AUTH),
       body: request,
     });
   });

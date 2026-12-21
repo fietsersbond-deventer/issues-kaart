@@ -7,7 +7,7 @@
 //
 // Echt zijn Vue, Pinia, VueUse (session- en localStorage van jsdom) en de
 // composables zelf. Nep zijn de Nuxt-functies:
-// - useAuth: een ingelogde beheerder (id 1, rol admin), per test aan te passen;
+// - useUserSession: een ingelogde beheerder (id 1, rol admin), per test aan te passen;
 // - useState: een gewone ref per sleutel (uit vueGlobals);
 // - useRoute/useRouter: een reactieve route; `push` zet alleen de nieuwe query;
 // - useIssues, useCategories, useTagFilters, useCategoryFilters: vaste refs
@@ -39,8 +39,8 @@ const USER = { id: 2, role: "user" };
 
 const auth = {
   token: ref("Bearer token"),
-  status: ref("authenticated"),
-  data: ref<{ id: number; role: string } | null>(ADMIN),
+  loggedIn: ref(true),
+  user: ref<{ id: number; role: string } | null>(ADMIN),
 };
 
 // ---------------------------------------------------------------------------
@@ -54,9 +54,9 @@ const cleanups: Array<() => void> = [];
 beforeEach(() => {
   vueGlobals();
   scope = effectScope();
-  vi.stubGlobal("useAuth", () => auth);
-  auth.status.value = "authenticated";
-  auth.data.value = ADMIN;
+  vi.stubGlobal("useUserSession", () => auth);
+  auth.loggedIn.value = true;
+  auth.user.value = ADMIN;
 });
 afterEach(() => {
   scope.stop();
@@ -108,7 +108,7 @@ describe("bewerkmodus", () => {
     const state = scope.run(useIsEditing)!;
     state.setEditing(true);
 
-    auth.status.value = "unauthenticated";
+    auth.loggedIn.value = false;
     await nextTick();
 
     expect(state.isEditing.value).toBe(false);
@@ -124,13 +124,13 @@ describe("rollen", () => {
 
   it("volgt de ingelogde gebruiker: een gewone gebruiker is geen beheerder", () => {
     const roles = useRoles();
-    auth.data.value = USER;
+    auth.user.value = USER;
     expect(roles.isAdmin.value).toBe(false);
     expect(roles.hasRole("admin")).toBe(false);
   });
 
   it("heeft geen rol zonder ingelogde gebruiker", () => {
-    auth.data.value = null;
+    auth.user.value = null;
     expect(useRoles().currentRole.value).toBeNull();
   });
 

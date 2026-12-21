@@ -1,18 +1,7 @@
 import type { ResetLink, User } from "~~/shared/types/User";
 export const useUsersApi = () => {
-  const { token } = useAuth();
-
-  const headers = computed(() => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token.value?.replace("Bearer ", "")}`,
-  }));
-
-  const { data: users, refresh: refreshUsers } = useFetch<User[]>(
-    "/api/admin/users",
-    {
-      headers: headers.value,
-    },
-  );
+  const { data: users, refresh: refreshUsers } =
+    useFetch<User[]>("/api/admin/users");
 
   function refresh() {
     refreshUsers();
@@ -28,7 +17,6 @@ export const useUsersApi = () => {
       "/api/admin/users",
       {
         method: "POST",
-        headers: headers.value,
         body,
       },
     );
@@ -46,7 +34,6 @@ export const useUsersApi = () => {
       `/api/admin/users/${id}/reset-link`,
       {
         method: "POST",
-        headers: headers.value,
       },
     );
     refresh();
@@ -63,7 +50,6 @@ export const useUsersApi = () => {
   ) {
     const user = await $fetch<User>(`/api/admin/users/${id}`, {
       method: "PATCH",
-      headers: headers.value,
       body,
     });
     refresh();
@@ -75,7 +61,6 @@ export const useUsersApi = () => {
       `/api/admin/users/${id}`,
       {
         method: "DELETE",
-        headers: headers.value,
       },
     );
     refresh();

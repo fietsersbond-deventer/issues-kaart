@@ -126,8 +126,7 @@ const { issueId } = defineProps<{
   issueId: number;
 }>();
 
-const { data: user, status } = useAuth();
-const isAuthenticated = computed(() => status.value === "authenticated");
+const { user, loggedIn } = useUserSession();
 const commentsApi = useCommentsApi();
 const { showSuccess, showError } = useSnackbar();
 const realtime = useRealtime();
@@ -185,7 +184,7 @@ function canManageComment(comment: Comment): boolean {
 }
 
 async function loadComments() {
-  if (!isAuthenticated.value || !issueId) {
+  if (!loggedIn.value || !issueId) {
     comments.value = [];
     return;
   }
@@ -281,7 +280,7 @@ async function onDelete(commentId: number) {
 }
 
 function handleWebSocketMessage(message: AnyWebSocketMessage) {
-  if (!isAuthenticated.value) return;
+  if (!loggedIn.value) return;
 
   if (message.type === "comment-created") {
     const payload = message.payload as Comment;

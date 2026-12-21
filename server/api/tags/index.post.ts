@@ -1,12 +1,11 @@
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { normalizeTag, setTagMetadata } from "~~/server/utils/issueTags";
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { toTagType } from "~~/server/utils/typeConversions";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const body = await readBody<{
     tag?: string;

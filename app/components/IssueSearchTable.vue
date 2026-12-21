@@ -216,7 +216,7 @@ const page = defineModel<number>("page", { required: true });
 const itemsPerPage = defineModel<number>("itemsPerPage", { required: true });
 const search = defineModel<string>("search", { required: true });
 const selected = defineModel<number[]>("selected", { default: () => [] });
-const { status } = useAuth();
+const { loggedIn } = useUserSession();
 const { getTag } = useTagsApi();
 const isPrinting = useMediaQuery("print");
 const headers = computed(() => {
@@ -225,7 +225,7 @@ const headers = computed(() => {
     { title: "", value: "title", sortable: false },
     { title: "", value: "legend", sortable: false, width: "20em" },
   ];
-  if (status.value === "authenticated" && !selectable) {
+  if (loggedIn.value && !selectable) {
     columns.push({
       title: "Acties",
       value: "actions",

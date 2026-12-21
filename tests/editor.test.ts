@@ -12,7 +12,7 @@
 // - verbinding en locks: verbonden zolang `connected` waar is, nooit gelockt;
 // - navigateTo, useMatomoTracking en $fetch onthouden alleen de aanroep;
 // - de pagina draait op https://issues.example.test, route /kaart/draft;
-// - ingelogd als "Tester" met token "Bearer token".
+// - ingelogd als "Tester".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, defineComponent, reactive, ref } from "vue";
@@ -105,10 +105,7 @@ beforeEach(() => {
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
   vi.stubGlobal("useConnectionStatus", () => ({ isConnected: connected }));
   vi.stubGlobal("useMatomoTracking", () => ({ trackEvent }));
-  vi.stubGlobal("useAuth", () => ({
-    data: ref({ name: "Tester" }),
-    token: ref("Bearer token"),
-  }));
+  vi.stubGlobal("useUserSession", () => ({ user: ref({ name: "Tester" }) }));
   vi.stubGlobal("useTagsApi", () => ({ refreshTags: vi.fn() }));
   vi.stubGlobal("navigateTo", navigate);
   vi.stubGlobal("useRoute", () => ({ params: { id: "draft" }, query: {} }));
@@ -435,16 +432,6 @@ describe("Street View toevoegen", () => {
     mountEditor();
     await fetchStreetView();
     expect(wrapper!.text()).toContain("Invalid link");
-  });
-
-  it("haalt de preview op met de inlogtoken", async () => {
-    fetch.mockResolvedValueOnce(streetViewPreview);
-    mountEditor();
-    await fetchStreetView();
-    expect(fetch).toHaveBeenLastCalledWith(
-      "/api/streetview/parse",
-      expect.objectContaining({ headers: { Authorization: "Bearer token" } }),
-    );
   });
 
   it("voegt de preview in de omschrijving in zonder op te slaan", async () => {

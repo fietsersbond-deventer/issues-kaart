@@ -4,9 +4,9 @@
 // PasswordInput, NewPassword en UserForm.
 //
 // Echt: de componenten. Nep: Vuetify (eenvoudige stubs uit helpers/ui; een
-// tekstveld is een <input>), useAuth().signIn, useRoute (de query van de
-// loginpagina), $fetch (de servercontrole van de wachtwoordsterkte) en
-// navigateTo. In UserForm is VSelect ook een gewoon tekstveld.
+// tekstveld is een <input>), useUserSession().fetch, useRoute (de query van
+// de loginpagina), $fetch (inloggen en de servercontrole van de
+// wachtwoordsterkte) en navigateTo. In UserForm is VSelect ook een gewoon tekstveld.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
@@ -43,7 +43,7 @@ const existingUser = {
 // Mounten en hulpfuncties
 // ---------------------------------------------------------------------------
 
-const signIn = vi.fn();
+const refreshSession = vi.fn();
 const fetch = vi.fn();
 const navigate = vi.fn();
 let routeQuery: Record<string, unknown> = {};
@@ -73,12 +73,15 @@ function reportedStrength() {
 
 beforeEach(() => {
   vueGlobals();
-  vi.stubGlobal("useAuth", () => ({ signIn, data: ref({ role: "admin" }) }));
+  vi.stubGlobal("useUserSession", () => ({
+    fetch: refreshSession,
+    user: ref({ role: "admin" }),
+  }));
   vi.stubGlobal("$fetch", fetch);
   vi.stubGlobal("navigateTo", navigate);
   vi.stubGlobal("useRoute", () => ({ query: routeQuery }));
   vi.spyOn(console, "error").mockImplementation(() => {});
-  signIn.mockReset();
+  refreshSession.mockReset();
   fetch.mockReset();
   navigate.mockReset();
   routeQuery = {};
@@ -115,13 +118,15 @@ describe("inlogformulier", () => {
     await fillIn();
   });
 
-  it("logt in met gebruikersnaam en wachtwoord en gaat daarna naar de startpagina", async () => {
+  it("logt in met gebruikersnaam en wachtwoord en gaat daarna naar de kaart", async () => {
     await submit();
 
-    expect(signIn).toHaveBeenCalledWith(
-      { username: USERNAME, password: PASSWORD },
-      { callbackUrl: "/" },
-    );
+    expect(fetch).toHaveBeenCalledWith("/api/auth/login", {
+      method: "POST",
+      body: { username: USERNAME, password: PASSWORD },
+    });
+    expect(refreshSession).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith("/kaart");
   });
 
   it("gaat na het inloggen terug naar de pagina uit ?redirect", async () => {
@@ -132,9 +137,7 @@ describe("inlogformulier", () => {
 
     await submit();
 
-    expect(signIn).toHaveBeenCalledWith(expect.anything(), {
-      callbackUrl: "/admin/users?page=2",
-    });
+    expect(navigate).toHaveBeenCalledWith("/admin/users?page=2");
   });
 
   it.each([
@@ -150,13 +153,11 @@ describe("inlogformulier", () => {
 
     await submit();
 
-    expect(signIn).toHaveBeenCalledWith(expect.anything(), {
-      callbackUrl: "/",
-    });
+    expect(navigate).toHaveBeenCalledWith("/kaart");
   });
 
   it("toont een foutmelding als inloggen mislukt", async () => {
-    signIn.mockRejectedValueOnce(new Error("denied"));
+    fetch.mockRejectedValueOnce(new Error("denied"));
 
     await submit();
 
@@ -164,7 +165,7 @@ describe("inlogformulier", () => {
   });
 
   it("maakt de velden weer bruikbaar na een mislukte poging", async () => {
-    signIn.mockRejectedValueOnce(new Error("denied"));
+    fetch.mockRejectedValueOnce(new Error("denied"));
 
     await submit();
 
@@ -172,7 +173,7 @@ describe("inlogformulier", () => {
   });
 
   it("wist de foutmelding bij een nieuwe poging", async () => {
-    signIn.mockRejectedValueOnce(new Error("denied"));
+    fetch.mockRejectedValueOnce(new Error("denied"));
     await submit();
 
     await submit();

@@ -12,7 +12,7 @@
         />
         <!-- eslint-enable vue/no-v-html -->
         <v-btn
-          v-if="status === 'authenticated' && introText"
+          v-if="loggedIn && introText"
           v-tooltip:top="'Introductie bewerken'"
           class="mt-2"
           icon="mdi-pencil"
@@ -27,7 +27,7 @@
 </template>
 <script setup lang="ts">
 defineOptions({ name: "AppIntro" });
-const { status } = useAuth();
+const { loggedIn } = useUserSession();
 const { getText } = useTexts();
 const isEditorOpen = ref(false);
 const introText = computed(() => getText("intro.content") ?? null);

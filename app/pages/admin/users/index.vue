@@ -214,9 +214,9 @@ import type { ResetLink, User } from "~~/shared/types/User";
 
 useTitle("Gebruikers");
 
+// Inloggen controleert admin.vue al; deze pagina is alleen voor admins.
 definePageMeta({
   middleware: [
-    "sidebase-auth",
     function () {
       const { isAdmin } = useRoles();
       return isAdmin.value || "/admin";
@@ -245,7 +245,7 @@ function showResetLink(username: string, link: ResetLink) {
   showResetLinkDialog.value = true;
 }
 
-const { data: currentUser } = useAuth();
+const { user: currentUser } = useUserSession();
 
 /** Voor je eigen account maak je geen link: dat gaat via 'Wachtwoord vergeten'. */
 function isOwnAccount(user: User) {

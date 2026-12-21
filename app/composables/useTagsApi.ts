@@ -1,13 +1,6 @@
 import type { Tag } from "~~/shared/types/Tag";
 
 export const useTagsApi = defineStore("tags", () => {
-  const { token } = useAuth();
-
-  const headers = computed(() => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token.value?.replace("Bearer ", "")}`,
-  }));
-
   const { data: tags, refresh: refreshTags } = useFetch<Tag[]>("/api/tags", {
     default: () => [],
   });
@@ -43,7 +36,6 @@ export const useTagsApi = defineStore("tags", () => {
   }) {
     const result = await $fetch<Tag>("/api/tags", {
       method: "POST",
-      headers: headers.value,
       body: payload,
     });
     await refreshTags();
@@ -61,7 +53,6 @@ export const useTagsApi = defineStore("tags", () => {
   ) {
     const result = await $fetch<Tag>(`/api/tags/${tagId}`, {
       method: "PATCH",
-      headers: headers.value,
       body: payload,
     });
     await refreshTags();
@@ -71,7 +62,6 @@ export const useTagsApi = defineStore("tags", () => {
   async function remove(tagId: number) {
     const result = await $fetch<{ success: boolean }>(`/api/tags/${tagId}`, {
       method: "DELETE",
-      headers: headers.value,
     });
     if (result.success) {
       await refreshTags();

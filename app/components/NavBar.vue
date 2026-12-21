@@ -28,7 +28,7 @@
       icon="mdi-list-box-outline"
     />
 
-    <template v-if="status === 'authenticated'">
+    <template v-if="loggedIn">
       <OnlineUsers
         :avatar-size="28"
         :max-avatars="mobile ? 1 : 4"
@@ -86,7 +86,7 @@
 <script lang="ts" setup>
 import { NuxtLink } from "#components";
 
-const { status, signOut } = useAuth();
+const { loggedIn, clear } = useUserSession();
 const route = useRoute();
 const filterQuery = useFilterQuery();
 const { listQuery } = useListQuery();
@@ -113,25 +113,21 @@ const contactUrl = computed(() => {
  */
 function pageAfterLogout() {
   const isProtected = (route.matched ?? []).some(({ meta }) =>
-    [meta.middleware].flat().includes("sidebase-auth"),
+    [meta.middleware].flat().includes("auth"),
   );
   if (!isProtected) return null;
-  const auth = route.meta?.auth;
-  if (
-    auth &&
-    typeof auth === "object" &&
-    "navigateUnauthenticatedTo" in auth &&
-    typeof auth.navigateUnauthenticatedTo === "string"
-  ) {
-    return auth.navigateUnauthenticatedTo;
-  }
-  return { path: "/login", query: { redirect: route.fullPath } };
+  return (
+    route.meta?.navigateUnauthenticatedTo ?? {
+      path: "/login",
+      query: { redirect: route.fullPath },
+    }
+  );
 }
 
 /** Only removes the login data; see pageAfterLogout for the page shown next. */
 async function handleLogout() {
   const destination = pageAfterLogout();
-  await signOut({ redirect: false });
+  await clear();
   if (destination) {
     await navigateTo(destination);
   }
@@ -146,7 +142,7 @@ interface NavAction {
 }
 
 const secondaryActions = computed<NavAction[]>(() => {
-  if (status.value === "authenticated") {
+  if (loggedIn.value) {
     return [
       { title: "Beheer", icon: "mdi-cog", to: "/admin" },
       { title: "Uitloggen", icon: "mdi-logout", onClick: handleLogout },

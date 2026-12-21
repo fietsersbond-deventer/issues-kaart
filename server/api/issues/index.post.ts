@@ -13,7 +13,7 @@ import {
 } from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const {
     title,

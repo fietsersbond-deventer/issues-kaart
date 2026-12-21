@@ -1,6 +1,5 @@
 import type { TextEntry, TextType } from "~~/server/database/schema";
 import { getDb } from "~~/server/utils/db";
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import { validateHTML } from "~~/server/utils/validateHTML";
 
 type UpdateTextBody = {
@@ -8,7 +7,7 @@ type UpdateTextBody = {
 };
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const key = getRouterParam(event, "key");
   if (!key) {

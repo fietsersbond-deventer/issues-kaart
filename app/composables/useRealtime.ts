@@ -61,10 +61,13 @@ export const useRealtime = createSharedComposable(() => {
     snapshots.clear();
   });
 
-  // Login, logout and token refresh: reconnect so the server sees the new
-  // cookie. "post" runs after the auth module has written the cookie.
-  const { token } = useAuth();
-  watch(token, () => socket.open(), { flush: "post" });
+  // Login and logout: reconnect so the server sees the new session cookie.
+  const { user } = useUserSession();
+  watch(
+    () => user.value?.id,
+    () => socket.open(),
+    { flush: "post" },
+  );
 
   function subscribe(subscriber: MessageSubscriber) {
     subscribers.add(subscriber);

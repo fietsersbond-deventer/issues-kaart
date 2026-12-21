@@ -246,7 +246,7 @@ const { categories } = storeToRefs(useCategories());
 const { isEditing } = useIsEditing();
 const { isConnected } = useConnectionStatus();
 const { trackEvent } = useMatomoTracking();
-const { data: user } = useAuth();
+const { user } = useUserSession();
 const { refreshTags } = useTagsApi();
 
 async function onSubmit() {

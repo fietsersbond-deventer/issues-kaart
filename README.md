@@ -19,7 +19,7 @@ Deze applicatie is gebouwd met Nuxt 4 en biedt:
 - **UI Components**: Vuetify 3
 - **Kaarten**: OpenLayers via vue3-openlayers
 - **State Management**: Pinia
-- **Authenticatie**: @sidebase/nuxt-auth
+- **Authenticatie**: nuxt-auth-utils
 - **Database**: SQLite (via server/database)
 - **Testing**: Vitest
 - **Package Manager**: pnpm
@@ -289,7 +289,7 @@ fietsersbond/
 De applicatie gebruikt lokale authenticatie met:
 
 - Gebruikersnaam/wachtwoord login
-- JWT tokens met refresh tokens
+- Versleutelde httpOnly-sessiecookie (nuxt-auth-utils), sessies in de database
 - Rolgebaseerde toegangscontrole (admin/gebruiker)
 - Wachtwoord reset functionaliteit
 

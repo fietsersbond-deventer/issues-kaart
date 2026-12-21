@@ -6,7 +6,6 @@ import type { PrintIssue } from "~~/shared/types/Issue";
  */
 export function usePrintIssues() {
   const { selectedIds } = useIssueSelection();
-  const { token } = useAuth();
   const { plural } = useIssueTerms();
 
   const issues = ref<PrintIssue[]>([]);
@@ -21,11 +20,6 @@ export function usePrintIssues() {
     try {
       issues.value = await $fetch<PrintIssue[]>("/api/issues/print", {
         query: { ids: selectedIds.value.join(",") },
-        headers: token.value
-          ? {
-              Authorization: `Bearer ${token.value.replace(/^Bearer\s+/i, "")}`,
-            }
-          : undefined,
       });
     } catch (fetchError) {
       console.error("Failed to load issues for printing:", fetchError);

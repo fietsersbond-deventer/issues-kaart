@@ -108,7 +108,7 @@ Alle suites staan in `tests/`. Enkele startpunten:
 
 | Onderdeel                             | Tests (zonder `.test.ts`)                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------- |
-| Inloggen, rechten en wachtwoorden     | `authRoutes`, `adminRoutes`, `refreshTokens`, `passwordPages`                 |
+| Inloggen, rechten en wachtwoorden     | `authRoutes`, `adminRoutes`, `sessions`, `passwordPages`                      |
 | Meldingen opslaan, zoeken en filteren | `issueRoutes`, `serviceRoutes`, `searchViews`, `filter`                       |
 | Bewerken, formulieren en selectie     | `editor`, `selectedIssue`, `issueState`, `forms`                              |
 | Realtime samenwerken                  | `realtimeServer`, `websocketRoutes`, `websocketClients`, `liveStores`         |

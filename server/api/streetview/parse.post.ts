@@ -18,7 +18,7 @@ import {
  * bezoekers.
  */
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const { url } = await readBody<{ url?: string }>(event);
   if (!url || typeof url !== "string") {

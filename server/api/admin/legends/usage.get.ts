@@ -1,7 +1,7 @@
 import { getDb } from "~~/server/utils/db";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const db = getDb();
   const results = db

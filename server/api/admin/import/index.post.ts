@@ -10,7 +10,7 @@ import {
   listImportFields,
   parseFeatureCollection,
 } from "~~/shared/utils/geojsonImport";
-import { requireAdminSession } from "~~/server/utils/requireUserSession";
+import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getDb } from "~~/server/utils/db";

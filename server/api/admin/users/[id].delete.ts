@@ -1,6 +1,7 @@
-import { requireAdminSession } from "~~/server/utils/requireUserSession";
+import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
 import { countAdmins } from "~~/server/utils/countAdmins";
+import { revokeAllUserSessions } from "~~/server/utils/sessions";
 
 export default defineEventHandler((event) => {
   requireAdminSession(event);
@@ -28,7 +29,7 @@ export default defineEventHandler((event) => {
   db.exec("BEGIN IMMEDIATE");
   let result;
   try {
-    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(id);
+    revokeAllUserSessions(Number(id));
     db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(id);
     result = db.prepare("DELETE FROM users WHERE id = ?").run(id);
     db.exec("COMMIT");

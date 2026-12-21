@@ -1,9 +1,8 @@
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const idParam = getRouterParam(event, "id");
   const tagId = Number(idParam);

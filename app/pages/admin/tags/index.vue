@@ -105,10 +105,6 @@ import { removeLineBreaks } from "~~/shared/utils/getPlainText";
 
 useTitle("Tag beheer");
 
-definePageMeta({
-  middleware: ["sidebase-auth"],
-});
-
 const headers = [
   { title: "Label", value: "label", sortable: true },
   { title: "Slug", value: "tag", sortable: true },

@@ -287,12 +287,12 @@ describe("gebruikersbeheer", () => {
   const clipboard = { writeText: vi.fn() };
 
   /** De ingelogde admin; standaard een ander account dan `user`. */
-  const currentUser = ref({ id: "99" });
+  const currentUser = ref({ id: 99 });
 
   beforeEach(() => {
     users.value = [user];
-    currentUser.value = { id: "99" };
-    vi.stubGlobal("useAuth", () => ({ data: currentUser }));
+    currentUser.value = { id: 99 };
+    vi.stubGlobal("useUserSession", () => ({ user: currentUser }));
     clipboard.writeText.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,

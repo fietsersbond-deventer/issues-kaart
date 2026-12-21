@@ -1,8 +1,8 @@
-import { requireAdminSession } from "~~/server/utils/requireUserSession";
+import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
 import { countAdmins } from "~~/server/utils/countAdmins";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
-import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
+import { revokeAllUserSessions } from "~~/server/utils/sessions";
 import { isRole } from "~~/shared/utils/roles";
 
 export default defineEventHandler(async (event) => {
@@ -60,7 +60,7 @@ export default defineEventHandler(async (event) => {
     // Gebruikersnaam en rol staan in de sessie: na een wijziging logt de
     // gebruiker opnieuw in, zodat een teruggezette admin geen adminsessie houdt.
     if (before && (before.username !== username || before.role !== role)) {
-      revokeAllUserRefreshTokens(Number(id));
+      revokeAllUserSessions(Number(id));
     }
     return user;
   } catch (error) {

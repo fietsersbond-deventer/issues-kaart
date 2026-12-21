@@ -6,7 +6,7 @@ import { emitEvent } from "~~/server/utils/serverEvents";
  * skipped. Sends one notification for the whole batch instead of one per issue.
  */
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const body = await readBody<{ ids?: unknown }>(event);
   const ids = Array.isArray(body?.ids) ? body.ids : null;

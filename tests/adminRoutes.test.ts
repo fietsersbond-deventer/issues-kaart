@@ -175,22 +175,12 @@ describe("gebruikers", () => {
     return users.find((user) => user.id === id)!;
   }
 
-  /** Geeft de gebruiker een refresh token, zoals na inloggen. */
+  /** Geeft de gebruiker een sessie, zoals na inloggen. */
   async function loggedIn(userId: number) {
-    vi.stubEnv("NUXT_JWT_SECRET", "unit-test-secret-not-for-production");
-    const { generateRefreshToken, verifyRefreshToken } =
-      await import("../server/utils/tokenUtils");
-    const token = generateRefreshToken(userId);
-    return {
-      isValid: () => {
-        try {
-          verifyRefreshToken(token);
-          return true;
-        } catch {
-          return false;
-        }
-      },
-    };
+    const { createSession, findSessionUser } =
+      await import("../server/utils/sessions");
+    const token = createSession(userId);
+    return { isValid: () => findSessionUser(token) !== undefined };
   }
 
   it("maakt een gewone gebruiker zonder naam aan en geeft geen wachtwoordhash terug", async () => {

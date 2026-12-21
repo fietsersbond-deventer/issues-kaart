@@ -3,7 +3,7 @@ import { getDb } from "~~/server/utils/db";
 import { getIssueIdFromIdentifier } from "~~/server/utils/issueSlugs";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const id = getRouterParam(event, "id");
   if (!id) {

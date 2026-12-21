@@ -107,7 +107,7 @@ const WEBSITE_URL = "https://example.test";
 /** De teksttabel; zonder issue.singular geldt het standaardwoord "onderwerp". */
 let texts: Record<string, string> = {};
 
-const status = ref("authenticated");
+const loggedIn = ref(true);
 const mobile = ref(false);
 const displayWidth = ref(DESKTOP_WIDTH);
 const editing = ref(false);
@@ -126,13 +126,13 @@ beforeEach(() => {
   vueGlobals();
   signOut.mockReset();
   mapMenuOpen.value = false;
-  status.value = "authenticated";
+  loggedIn.value = true;
   mobile.value = false;
   displayWidth.value = DESKTOP_WIDTH;
   editing.value = false;
   connected.value = true;
   lockedBy.value = false;
-  vi.stubGlobal("useAuth", () => ({ status, signOut }));
+  vi.stubGlobal("useUserSession", () => ({ loggedIn, clear: signOut }));
   vi.stubGlobal("useTexts", vi.fn());
   texts = {
     "navbar.header": ORGANIZATION,
@@ -216,7 +216,7 @@ function exists(selector: string) {
 }
 
 async function logOut() {
-  status.value = "unauthenticated";
+  loggedIn.value = false;
   await flushPromises();
 }
 
@@ -283,16 +283,16 @@ describe("navigatiebalk op desktop", () => {
     await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
     await flushPromises();
 
-    expect(signOut).toHaveBeenCalledWith({ redirect: false });
+    expect(signOut).toHaveBeenCalled();
     expect(globalThis.navigateTo).not.toHaveBeenCalled();
   });
 
   it.each([
     [
       "een beheerpagina",
-      [{ meta: { middleware: ["sidebase-auth", "admin"] } }, { meta: {} }],
+      [{ meta: { middleware: ["auth", "admin"] } }, { meta: {} }],
     ],
-    ["de afdrukpagina", [{ meta: { middleware: "sidebase-auth" } }]],
+    ["de afdrukpagina", [{ meta: { middleware: "auth" } }]],
   ])(
     "toont na uitloggen op %s het loginscherm met de pagina als redirect",
     async (_label, matched) => {
@@ -308,7 +308,7 @@ describe("navigatiebalk op desktop", () => {
       await wrapper.get('button[aria-label="Uitloggen"]').trigger("click");
       await flushPromises();
 
-      expect(signOut).toHaveBeenCalledWith({ redirect: false });
+      expect(signOut).toHaveBeenCalled();
       expect(globalThis.navigateTo).toHaveBeenCalledWith({
         path: "/login",
         query: { redirect: "/admin/users?page=2" },
@@ -320,8 +320,8 @@ describe("navigatiebalk op desktop", () => {
     vi.stubGlobal("useRoute", () => ({
       query: {},
       fullPath: "/kaart/new",
-      meta: { auth: { navigateUnauthenticatedTo: "/kaart" } },
-      matched: [{ meta: {} }, { meta: { middleware: "sidebase-auth" } }],
+      meta: { navigateUnauthenticatedTo: "/kaart" },
+      matched: [{ meta: {} }, { meta: { middleware: "auth" } }],
     }));
     wrapper = mount(NavBar, {
       global: { stubs, directives: { tooltip: () => {} } },
@@ -400,7 +400,7 @@ describe("navigatiebalk op mobiel", () => {
     await menuItems()[1]!.trigger("click");
     await flushPromises();
 
-    expect(signOut).toHaveBeenCalledWith({ redirect: false });
+    expect(signOut).toHaveBeenCalled();
   });
 
   it("zet voor bezoekers afdeling, contact en inloggen in het menu", async () => {
@@ -840,8 +840,8 @@ describe("pagina voor een nieuw onderwerp", () => {
 
   it("is alleen voor ingelogde gebruikers en stuurt anderen naar de kaart", () => {
     expect(globalThis.definePageMeta).toHaveBeenCalledWith({
-      middleware: "sidebase-auth",
-      auth: { unauthenticatedOnly: false, navigateUnauthenticatedTo: "/kaart" },
+      middleware: "auth",
+      navigateUnauthenticatedTo: "/kaart",
     });
   });
 
@@ -1051,5 +1051,35 @@ describe("Matomo", () => {
       "Test",
       1,
     ]);
+  });
+});
+
+describe("paginabeveiliging", () => {
+  async function runAuthMiddleware(meta: Record<string, unknown> = {}) {
+    vi.stubGlobal("defineNuxtRouteMiddleware", (handler: unknown) => handler);
+    const { default: middleware } = await import("../app/middleware/auth");
+    const run = middleware as unknown as (to: object) => unknown;
+    return run({ fullPath: "/admin/users?page=2", meta });
+  }
+
+  it("laat een ingelogde gebruiker door", async () => {
+    loggedIn.value = true;
+    expect(await runAuthMiddleware()).toBeUndefined();
+    expect(globalThis.navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("stuurt een bezoeker naar het inlogscherm, dat daarna terugkeert", async () => {
+    loggedIn.value = false;
+    await runAuthMiddleware();
+    expect(globalThis.navigateTo).toHaveBeenCalledWith({
+      path: "/login",
+      query: { redirect: "/admin/users?page=2" },
+    });
+  });
+
+  it("stuurt een bezoeker naar de pagina die de pagina opgeeft", async () => {
+    loggedIn.value = false;
+    await runAuthMiddleware({ navigateUnauthenticatedTo: "/kaart" });
+    expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
   });
 });

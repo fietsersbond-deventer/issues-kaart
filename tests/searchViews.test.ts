@@ -72,7 +72,6 @@ vi.mock("vuetify", () => ({ useDisplay: () => ({ mobile }) }));
 /** Zo lang wacht de lijst na de laatste toetsaanslag voordat ze zoekt. */
 const SEARCH_DEBOUNCE_MS = 300;
 const DEFAULT_PAGE_SIZE = 10;
-const TOKEN = "test-token";
 
 /** Zonder slug; wordt in de actietests door iemand anders bewerkt. */
 const crossing = {
@@ -316,11 +315,11 @@ let listResponse: Ref<{ items: object[]; total: number }>;
 /** De opties waarmee de lijst useFetch aanriep. */
 let fetchOptions: {
   query: Ref<Record<string, unknown>>;
-  headers: Ref<Record<string, string>>;
+  watch: unknown[];
 };
 const refreshList = vi.fn();
 const showError = vi.fn();
-const authStatus = ref("authenticated");
+const loggedIn = ref(true);
 const isConnected = ref(true);
 /** Onderwerpen die iemand anders bewerkt, met de naam van die persoon. */
 const lockedBy = reactive(new Map<number, string>());
@@ -342,7 +341,7 @@ beforeEach(() => {
   listResponse = ref({ items: [crossing, parking], total: TOTAL_RESULTS });
   refreshList.mockReset();
   showError.mockReset();
-  authStatus.value = "authenticated";
+  loggedIn.value = true;
   isConnected.value = true;
   lockedBy.clear();
   heldLocks.clear();
@@ -384,7 +383,7 @@ function stubListServices() {
   vi.stubGlobal("useTagsApi", () => ({
     getTag: (tag: string) => ({ tag, label: tag }),
   }));
-  vi.stubGlobal("useAuth", () => ({ status: authStatus, token: ref(TOKEN) }));
+  vi.stubGlobal("useUserSession", () => ({ loggedIn }));
   vi.stubGlobal("parseSearchTerms", parseSearchTerms);
   vi.stubGlobal("useIssueLocks", () => ({
     getEditAvailability: (id: number) => {
@@ -586,11 +585,9 @@ describe("lijst: resultaten", () => {
     ]);
   });
 
-  it("vraagt de resultaten op met het token van de gebruiker", async () => {
+  it("zoekt opnieuw na in- of uitloggen", async () => {
     await mountList();
-    expect(fetchOptions.headers.value).toEqual({
-      Authorization: `Bearer ${TOKEN}`,
-    });
+    expect(fetchOptions.watch).toEqual([loggedIn]);
   });
 });
 
@@ -1052,7 +1049,7 @@ describe("lijst: onderwerpen selecteren", () => {
     });
 
     it("toont de knop Selecteren niet als de gebruiker niet is ingelogd", async () => {
-      authStatus.value = "unauthenticated";
+      loggedIn.value = false;
       await mountList();
       expect(startButton().exists()).toBe(false);
     });
@@ -1111,7 +1108,6 @@ describe("lijst: onderwerpen selecteren", () => {
       await flushPromises();
       expect(fetchIds).toHaveBeenCalledWith("/api/issues/search", {
         query: { idsOnly: "1", search: "fiets", cat: "1" },
-        headers: { Authorization: `Bearer ${TOKEN}` },
       });
       expect(selectedIds()).toEqual([2, 1, 7]);
     });
@@ -1147,7 +1143,7 @@ describe("lijst: onderwerpen selecteren", () => {
     });
 
     it("stopt met selecteren als de gebruiker uitlogt", async () => {
-      authStatus.value = "unauthenticated";
+      loggedIn.value = false;
       await flushPromises();
       expect(table().props("showSelect")).toBe(false);
       expect(startButton().exists()).toBe(false);
@@ -1282,7 +1278,6 @@ describe("afdrukpagina", () => {
       head = computed(input);
     });
     vi.stubGlobal("getContrastColor", getContrastColor);
-    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer t") }));
     vi.stubGlobal("useTagsApi", () => ({
       getTag: (tag: string) =>
         tag === "bike"
@@ -1358,11 +1353,10 @@ describe("afdrukpagina", () => {
   }
 
   describe("laden", () => {
-    it("haalt de geselecteerde onderwerpen op met het token van de gebruiker", async () => {
+    it("haalt de geselecteerde onderwerpen op", async () => {
       await mountPrintPage();
       expect(fetchIssues).toHaveBeenCalledWith("/api/issues/print", {
         query: { ids: "2,1" },
-        headers: { Authorization: "Bearer t" },
       });
     });
 
