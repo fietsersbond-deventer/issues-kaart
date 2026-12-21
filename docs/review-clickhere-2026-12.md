@@ -16,7 +16,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | ---------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256))                                                                         |
 | S2 Rate limiting                         | Hoog       | Opgelost                                                                                                                                                  |
-| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly gepland ([#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258))                                         |
+| S3 Inlogtokens in cookies                | Hoog       | Opgelost ([#261](https://github.com/fietsersbond-deventer/issues-kaart/pull/261))                                                                         |
 | S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                                                                                                  |
 | P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                                                                                                  |
 | S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                                                                                             |
@@ -62,7 +62,9 @@ Sinds [#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256) wor
 
 **Reactie:** De Secure-vlag staat in productie aan voor beide cookies (`e0868c9`).
 
-httpOnly kan met de huidige library niet zonder workaround: de local provider van `@sidebase/nuxt-auth` laat de browser de tokens beheren en zet ze zelf in de `Authorization`-header. We stappen daarom over op `nuxt-auth-utils`, dat met een versleutelde, httpOnly sessiecookie werkt; JavaScript ziet dan geen token meer. Dat is gepland in [#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258), met behoud van het intrekken van sessies uit S4. Tot dan is het risico beperkt: HTML-invoer wordt opgeschoond, de afgedwongen CSP ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)) blokkeert geïnjecteerde scripts, refresh-tokens worden bij elk gebruik vervangen, en sessies worden ingetrokken bij een wachtwoordreset of rolwijziging (S4).
+Sinds [#261](https://github.com/fietsersbond-deventer/issues-kaart/pull/261) (21 december) gebruikt de app `nuxt-auth-utils` in plaats van `@sidebase/nuxt-auth`. Er is geen token meer dat JavaScript kan lezen: de browser krijgt alleen een versleutelde sessiecookie met `HttpOnly; Secure; SameSite=Lax`. Het sessietoken staat in het versleutelde deel en, als SHA-256-hash, in de database. Er zijn geen JWT's en geen refresh-token meer. Een sessie is 7 dagen geldig en wordt verlengd zolang de gebruiker actief is. Intrekken (S4) werkt zoals voorheen, en uitloggen trekt de sessie ook in de database in.
+
+Omdat de browser de cookie nu vanzelf meestuurt, weigert de server wijzigende verzoeken van een andere origin (CSRF). Dat geldt ook voor zuster-subdomeinen zoals `zutphen.kaart.fietsersbond.nl`, die `SameSite=Lax` zou doorlaten.
 
 ### S4 Sessies blijven geldig na wachtwoordreset, rolwijziging of verwijderen
 
