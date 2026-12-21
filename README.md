@@ -173,6 +173,7 @@ niet opnieuw, maar gebruikt met `SKIP_BUILD=1` de build uit de `test`-job. Stel 
 
 - `DEPLOY_SSH_KEY`: privésleutel met toegang tot de remote server
 - `DEPLOYMENT_TARGET`: zelfde waarde als lokaal, bijv. `user@host:/path/to/app`
+- `DEPLOY_KNOWN_HOSTS`: de hostkeys van de server in `known_hosts`-formaat; de deploy weigert een host met een andere sleutel
 
 Met de GitHub CLI (`gh`):
 
@@ -194,7 +195,14 @@ ssh-copy-id -i ~/.ssh/deploy_issues_kaart.pub user@host
 gh secret set DEPLOY_SSH_KEY --env production -R fietsersbond-deventer/issues-kaart \
   < ~/.ssh/deploy_issues_kaart
 
-# Controleren dat beide secrets gezet zijn
+# Hostkeys als DEPLOY_KNOWN_HOSTS uploaden. Vergelijk eerst de fingerprints
+# (ssh-keygen -lf) met die op de server: ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub
+ssh-keyscan host | grep -v '^#' > known_hosts.deploy
+ssh-keygen -lf known_hosts.deploy
+gh secret set DEPLOY_KNOWN_HOSTS --env production -R fietsersbond-deventer/issues-kaart \
+  < known_hosts.deploy
+
+# Controleren dat de secrets gezet zijn
 gh secret list --env production -R fietsersbond-deventer/issues-kaart
 
 # Lokale kopie van de private key opruimen

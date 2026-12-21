@@ -118,11 +118,15 @@ jobs:
 
       - name: Trust remote host key
         env:
-          DEPLOYMENT_TARGET: ${{ secrets.DEPLOYMENT_TARGET }}
+          # Vaste hostkey uit een secret, zodat een andere host de deploy laat falen.
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          if [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::error::Secret DEPLOY_KNOWN_HOSTS ontbreekt (zie README, Deploy)."
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          host="${DEPLOYMENT_TARGET%%:*}"
-          ssh-keyscan -H "${host#*@}" >> ~/.ssh/known_hosts
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
 
       - name: Deploy
         env:
