@@ -18,7 +18,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | S2 Rate limiting                         | Hoog       | Opgelost                                                                          |
 | S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                             |
 | S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                          |
-| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 en HTTP/3 werken, compressie open (#250)                                   |
+| P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                          |
 | S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                     |
 | S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                          |
 | S7 Matomo-proxy                          | Laag       | Opgelost                                                                          |
@@ -78,7 +78,9 @@ httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest
 
 HTTP/3 werkt ook: de `alt-svc`-header is nodig om het aan te kondigen. Op 21 december gecontroleerd met Chromium: na het eerste bezoek gaan de verzoeken via h3.
 
-Nog open, in de nginx-configuratie (#250): JavaScript en CSS gaan nog zonder gzip over de lijn. De grootste JS-chunk is 521 KB.
+Compressie staat aan sinds 21 december (#250). In `nginx.conf` was `gzip_types` uitgecommentarieerd, waardoor alleen HTML werd gecomprimeerd. Nu worden ook CSS, JavaScript, JSON en SVG gecomprimeerd. De grootste JS-chunk gaat van 521 KB naar 188 KB over de lijn, de entry-CSS van 268 KB naar 41 KB.
+
+Daarbij bleek dat nginx afgebroken HTTP/3-verzoeken logt als status 400. De fail2ban-jail `nginx-bad-request` kon daardoor een bezoeker blokkeren die snel wegklikt. Die logregels worden nu genegeerd.
 
 ## Lagere prioriteit
 
@@ -174,19 +176,19 @@ De redirect van / naar /kaart is nog niet opgepakt.
 
 ## Metingen na de wijzigingen
 
-Lighthouse op productie (deventer.kaart.fietsersbond.nl), mobiel met gesimuleerde trage 4G, op 21 december na de deploy. De meting is op een andere machine en met een andere Lighthouse-versie gedaan dan in de review; vergelijk de tijden daarom met enige voorzichtigheid.
+Lighthouse op productie (deventer.kaart.fietsersbond.nl), mobiel met gesimuleerde trage 4G, op 21 december, na de deploy en het aanzetten van compressie. De meting is op een andere machine en met een andere Lighthouse-versie gedaan dan in de review; vergelijk de tijden daarom met enige voorzichtigheid.
 
 |                  | /kaart review | /kaart nu | /lijst review | /lijst nu |
 | ---------------- | ------------- | --------- | ------------- | --------- |
-| Performance      | 50            | 54        | 55            | 63        |
+| Performance      | 50            | 73        | 55            | 78–79     |
 | Toegankelijkheid | 100           | 100       | 84            | 100       |
 | Best practices   | 93            | 92        | 96            | 96        |
 | SEO              | 92            | 100       | 83            | 100       |
-| Eerste content   | 15,0 s        | 3,9 s     | 13,1 s        | 4,1 s     |
-| Grootste content | 15,8 s        | 3,9 s     | 13,8 s        | 4,1 s     |
-| Totaal geladen   | 3,5 MB        | 3,0 MB    | 3,0 MB        | 2,3 MB    |
+| Eerste content   | 15,0 s        | 2,5 s     | 13,1 s        | 2,7–2,9 s |
+| Grootste content | 15,8 s        | 2,5 s     | 13,8 s        | 2,7–2,9 s |
+| Over de lijn     | 3,5 MB        | 1,7 MB    | 3,0 MB        | 0,9 MB    |
 
-De performance-score blijft beperkt zolang JavaScript en CSS niet gecomprimeerd worden (#250).
+Elke pagina is twee keer gemeten. Eén meting van /kaart gaf een uitschieter (27 s tot de eerste content); de andere metingen liggen dicht bij elkaar.
 
 ## Antwoorden op de vragen
 
