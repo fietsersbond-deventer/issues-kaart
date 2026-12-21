@@ -14,7 +14,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 
 | Bevinding                                | Prioriteit | Stand                                                                             |
 | ---------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
-| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)                                            |
+| S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)) |
 | S2 Rate limiting                         | Hoog       | Opgelost                                                                          |
 | S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                             |
 | S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                          |
@@ -48,7 +48,7 @@ De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.
 
 **Reactie:** Opgelost in `21369d9`. `nuxt-security` staat aan, met HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy en een CSP in report-only. `x-powered-by` is weg. Op productie gecontroleerd.
 
-De CSP wordt afgedwongen zodra `/api/csp-report` geen onverwachte overtredingen meer logt (#242).
+Sinds [#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256) wordt de CSP afgedwongen. In de report-only-periode kwamen in de logs van alle afdelingen drie meldingen binnen, alle van één bezoeker en vrijwel zeker van een browserextensie: alle scripts van de app dragen een nonce. De e2e-tests slagen met de afgedwongen CSP, zonder overtredingen. `report-uri` blijft staan, dus nieuwe overtredingen komen nog steeds in de log.
 
 ### S2 Geen rate limiting op inloggen en wachtwoord-reset
 
@@ -62,7 +62,7 @@ De CSP wordt afgedwongen zodra `/api/csp-report` geen onverwachte overtredingen 
 
 **Reactie:** De Secure-vlag staat in productie aan voor beide cookies (`e0868c9`).
 
-httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus voor het access token kan het niet. Voor het refresh-token zou de refresh-flow van die module moeten worden omgebouwd; dat staat nu niet gepland. Het risico van een gestolen token wordt kleiner zodra de CSP wordt afgedwongen (#242).
+httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus voor het access token kan het niet. Voor het refresh-token zou de refresh-flow van die module moeten worden omgebouwd; dat staat nu niet gepland. Het risico van een gestolen token is kleiner doordat de CSP nu wordt afgedwongen ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)).
 
 ### S4 Sessies blijven geldig na wachtwoordreset, rolwijziging of verwijderen
 
