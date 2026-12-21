@@ -173,6 +173,25 @@ describe("configureEnvironment", () => {
     expect(() => configureEnvironment(root)).toThrow("absolute file path");
   });
 
+  it("accepteert een databasepad via een symbolische link naar de checkout", () => {
+    // Zoals ~/sources -> /opt/sources: hetzelfde bestand, een ander pad.
+    const root = createCheckout();
+    configureEnvironment(root);
+    const link = `${root}-link`;
+    symlinkSync(root, link);
+    const envPath = join(root, ".env");
+    writeFileSync(
+      envPath,
+      readText(envPath).replace(
+        join(root, ".data/development.sqlite3"),
+        join(link, ".data/development.sqlite3"),
+      ),
+    );
+    expect(configureEnvironment(root).NUXT_DB_PATH).toBe(
+      join(link, ".data/development.sqlite3"),
+    );
+  });
+
   it("weigert een .data die een symbolische link is", () => {
     const root = createCheckout();
     mkdirSync(join(root, "outside"));
