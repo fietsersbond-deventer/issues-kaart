@@ -6,7 +6,7 @@ Stand van 21 december 2026.
 
 In opdracht van de Fietsersbond heeft Clickhere Interactive de kaartapplicatie gereviewd op veiligheid en performance, omdat de Fietsersbond de applicatie bij meer afdelingen wil uitrollen. Het rapport is van 16 december 2026.
 
-Clickhere heeft de code bekeken op commit `09b1d4c` van 1 december en op 8 december de productiesite deventer.kaart.fietsersbond.nl van buitenaf gecontroleerd, zonder in te loggen. De review is positief over de basis: lint en typecheck foutloos, 86% coverage, geparametriseerde SQL, goede opschoning van HTML. De belangrijkste gaten zaten volgens de review in de bescherming rond de applicatie.
+Clickhere heeft de code bekeken op commit [`09b1d4c`](https://github.com/fietsersbond-deventer/issues-kaart/commit/09b1d4c) van 1 december en op 8 december de productiesite deventer.kaart.fietsersbond.nl van buitenaf gecontroleerd, zonder in te loggen. De review is positief over de basis: lint en typecheck foutloos, 86% coverage, geparametriseerde SQL, goede opschoning van HTML. De belangrijkste gaten zaten volgens de review in de bescherming rond de applicatie.
 
 Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die veel van de bevindingen oplossen. Dit document geeft per bevinding kort weer wat de review vond, en daarna wat ermee is gedaan. De nummers (S1, P1, enzovoort) zijn die uit het rapport. Wat van buiten zichtbaar is, is op 21 december gecontroleerd op productie.
 
@@ -38,7 +38,7 @@ De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.
 
 **Review:** `pnpm audit --prod` gaf 21 meldingen "high" en 3 "moderate", allemaal in build-tooling. Van de 1967 tests faalden er 8, alleen op Windows.
 
-**Reactie:** De audit-meldingen zijn opgelost met overrides, en CI controleert dependencies nu op kwetsbaarheden (`1927dd1`, `b2cbb80`). De tests die op Windows falen zijn niet opgepakt: CI en productie draaien op Linux.
+**Reactie:** De audit-meldingen zijn opgelost met overrides, en CI controleert dependencies nu op kwetsbaarheden ([`1927dd1`](https://github.com/fietsersbond-deventer/issues-kaart/commit/1927dd1), [`b2cbb80`](https://github.com/fietsersbond-deventer/issues-kaart/commit/b2cbb80)). De tests die op Windows falen zijn niet opgepakt: CI en productie draaien op Linux.
 
 ## Hogere prioriteit
 
@@ -46,7 +46,7 @@ De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.
 
 **Review:** De site stuurde geen CSP, HSTS, X-Frame-Options, X-Content-Type-Options of Referrer-Policy mee, en verraadde met `x-powered-by: Nuxt` het framework. `nuxt-security` stond wel in `package.json`, maar was niet actief. Zonder CSP is er geen tweede verdedigingslinie als er HTML door de sanitizer glipt; zonder `frame-ancestors` kan het beheer in een iframe worden geladen.
 
-**Reactie:** Opgelost in `21369d9`. `nuxt-security` staat aan, met HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy en een CSP in report-only. `x-powered-by` is weg. Op productie gecontroleerd.
+**Reactie:** Opgelost in [`21369d9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/21369d9). `nuxt-security` staat aan, met HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy en een CSP in report-only. `x-powered-by` is weg. Op productie gecontroleerd.
 
 Sinds [#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256) wordt de CSP afgedwongen. In de report-only-periode kwamen in de logs van alle afdelingen drie meldingen binnen, alle van één bezoeker en vrijwel zeker van een browserextensie: alle scripts van de app dragen een nonce. De e2e-tests slagen met de afgedwongen CSP, zonder overtredingen. `report-uri` blijft staan, dus nieuwe overtredingen komen nog steeds in de log.
 
@@ -54,13 +54,13 @@ Sinds [#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256) wor
 
 **Review:** Inloggen, het reset-verzoek en `check-password` hadden geen limiet. Zo kon iemand onbeperkt wachtwoorden raden, iemand bestoken met resetmails, of de server laten rekenen.
 
-**Reactie:** Opgelost in `21369d9`. Limieten op inloggen (10 per 5 minuten), het reset-verzoek (5 per 15 minuten), de reset-bevestiging en `check-password`. Een kleine maximale body op `/api/auth/*`.
+**Reactie:** Opgelost in [`21369d9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/21369d9). Limieten op inloggen (10 per 5 minuten), het reset-verzoek (5 per 15 minuten), de reset-bevestiging en `check-password`. Een kleine maximale body op `/api/auth/*`.
 
 ### S3 Inlogtokens leesbaar voor JavaScript en zonder Secure-vlag
 
 **Review:** De cookies `auth.token` en `auth.refresh-token` hadden geen Secure-vlag en waren niet httpOnly. Eén XSS-lek is dan genoeg om het refresh-token te stelen, dat 7 dagen geldig is. Voorstel: Secure aanzetten, en het refresh-token httpOnly maken door `refresh.post.ts` het token uit de cookie te laten lezen.
 
-**Reactie:** De Secure-vlag staat in productie aan voor beide cookies (`e0868c9`).
+**Reactie:** De Secure-vlag staat in productie aan voor beide cookies ([`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9)).
 
 Sinds [#261](https://github.com/fietsersbond-deventer/issues-kaart/pull/261) (21 december) gebruikt de app `nuxt-auth-utils` in plaats van `@sidebase/nuxt-auth`. Er is geen token meer dat JavaScript kan lezen: de browser krijgt alleen een versleutelde sessiecookie met `HttpOnly; Secure; SameSite=Lax`. Het sessietoken staat in het versleutelde deel en, als SHA-256-hash, in de database. Er zijn geen JWT's en geen refresh-token meer. Een sessie is 7 dagen geldig en wordt verlengd zolang de gebruiker actief is. Intrekken (S4) werkt zoals voorheen, en uitloggen trekt de sessie ook in de database in.
 
@@ -70,7 +70,7 @@ Omdat de browser de cookie nu vanzelf meestuurt, weigert de server wijzigende ve
 
 **Review:** Na een wachtwoordreset bleef een sessie geldig, omdat refresh tokens niet werden ingetrokken. De rol stond in het access token, dat 4 uur geldig is: een gedegradeerde of verwijderde beheerder hield zo nog uren zijn rechten.
 
-**Reactie:** Opgelost in `e0868c9` en `8a83b4b`. Refresh tokens worden ingetrokken na een wachtwoordreset, na een wijziging van rol of gebruikersnaam, en bij verwijderen. De rol komt bij elk verzoek uit de database, niet uit het token.
+**Reactie:** Opgelost in [`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9) en [`8a83b4b`](https://github.com/fietsersbond-deventer/issues-kaart/commit/8a83b4b). Refresh tokens worden ingetrokken na een wachtwoordreset, na een wijziging van rol of gebruikersnaam, en bij verwijderen. De rol komt bij elk verzoek uit de database, niet uit het token.
 
 ### P1 Geen compressie en geen HTTP/2 op productie
 
@@ -98,13 +98,13 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 
 **Review:** Admins zagen de openstaande reset-links van andere gebruikers, ook van andere admins, en konden zo ongemerkt een account overnemen. Reset- en refresh tokens stonden onversleuteld in de database.
 
-**Reactie:** Opgelost in `e0868c9`, `9183ea4` en `d533e5e`. Reset- en refresh tokens staan gehasht in de database. Admins zien alleen de vervaldatum van een openstaande link; de link zelf alleen bij het aanmaken. Er is geen reset-link voor het eigen account.
+**Reactie:** Opgelost in [`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9), [`9183ea4`](https://github.com/fietsersbond-deventer/issues-kaart/commit/9183ea4) en [`d533e5e`](https://github.com/fietsersbond-deventer/issues-kaart/commit/d533e5e). Reset- en refresh tokens staan gehasht in de database. Admins zien alleen de vervaldatum van een openstaande link; de link zelf alleen bij het aanmaken. Er is geen reset-link voor het eigen account.
 
 ### S7 Matomo-proxy geeft anonieme bezoekers het Matomo-token
 
 **Review:** De proxy stuurde alle parameters van de bezoeker door naar Matomo en voegde het geheime `token_auth` toe. Daarmee kon iedereen bezoeken met een vervalst IP-adres of tijdstip registreren.
 
-**Reactie:** Opgelost in `c900761` en `4f0f71e`. Bezoekers kunnen geen beschermde velden (zoals `cip` en `cdt`) of site-ID meer zetten. Body en aantal verzoeken zijn begrensd.
+**Reactie:** Opgelost in [`c900761`](https://github.com/fietsersbond-deventer/issues-kaart/commit/c900761) en [`4f0f71e`](https://github.com/fietsersbond-deventer/issues-kaart/commit/4f0f71e). Bezoekers kunnen geen beschermde velden (zoals `cip` en `cdt`) of site-ID meer zetten. Body en aantal verzoeken zijn begrensd.
 
 ### S7 Afbeelding-import haalt elke URL op, ook interne adressen
 
@@ -117,13 +117,13 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 **Review en reactie per punt:**
 
 - **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen, en de laatste admin kan geen andere rol krijgen en niet worden verwijderd.
-- **De naam in de resetmail werd niet ge-escaped.** Opgelost in `d5ea465`: alle variabele tekst in de mail wordt ge-escaped.
-- **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in `e0868c9`: ook dan wordt een bcrypt-vergelijking gedaan.
+- **De naam in de resetmail werd niet ge-escaped.** Opgelost in [`d5ea465`](https://github.com/fietsersbond-deventer/issues-kaart/commit/d5ea465): alle variabele tekst in de mail wordt ge-escaped.
+- **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in [`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9): ook dan wordt een bcrypt-vergelijking gedaan.
 - **De bewerk-locks via WebSocket worden niet door de server afgedwongen.** Niet gepland. De locks zijn een hulpmiddel voor gebruikers die tegelijk werken.
 
 ### D1 Oude kaartsleutel in de git-historie
 
-**Review:** Commit `7232190` (mei 2025) bevat een Thunderforest-sleutel die vier dagen later is verwijderd, maar nog in de historie staat. De publieke LocationIQ-sleutel staat zoals bedoeld in de pagina, maar is door anderen te gebruiken als hij niet tot het eigen domein is beperkt.
+**Review:** Commit [`7232190`](https://github.com/fietsersbond-deventer/issues-kaart/commit/7232190) (mei 2025) bevat een Thunderforest-sleutel die vier dagen later is verwijderd, maar nog in de historie staat. De publieke LocationIQ-sleutel staat zoals bedoeld in de pagina, maar is door anderen te gebruiken als hij niet tot het eigen domein is beperkt.
 
 **Reactie:**
 
@@ -134,7 +134,7 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 
 **Review:** De action die de SSH-sleutel van productie krijgt, stond op een tag in plaats van een vaste commit. De hostkey van de server werd bij elke deploy blind vertrouwd. `deploy.sh` draaide met `bash -x`, wat de inhoud van `.env` liet zien, en herstartte met `pm2 restart all` ook andere apps.
 
-**Reactie:** Opgelost in `b2cbb80` en `a54279c`: actions staan vast op een commit-SHA, `deploy.sh` draait zonder `-x` en herstart alleen de eigen PM2-app.
+**Reactie:** Opgelost in [`b2cbb80`](https://github.com/fietsersbond-deventer/issues-kaart/commit/b2cbb80) en [`a54279c`](https://github.com/fietsersbond-deventer/issues-kaart/commit/a54279c): actions staan vast op een commit-SHA, `deploy.sh` draait zonder `-x` en herstart alleen de eigen PM2-app.
 
 Sinds [#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257) staan de hostkeys van de server in het secret `DEPLOY_KNOWN_HOSTS`, in plaats van dat ze bij elke deploy met `ssh-keyscan` worden opgehaald. De fingerprints zijn vooraf vergeleken met die op de server. Laat de server een andere sleutel zien, dan weigert de deploy de verbinding. De eerste deploy met de vaste hostkey slaagde op 21 december.
 
