@@ -30,6 +30,7 @@ Van de vier punten met hoge prioriteit zijn er drie volledig opgelost. Van S1 st
 
 - **S5 Rechten van ingelogde gebruikers.** Dat elke ingelogde gebruiker onderwerpen, categorieën en teksten kan beheren en verwijderen, is een bewuste keuze. Van de database worden back-ups gemaakt.
 - **S3 Inlogtokens niet httpOnly.** De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus httpOnly is daar niet mogelijk. Voor het refresh-token zou de refresh-flow moeten worden omgebouwd. Dat staat nu niet gepland. Het risico van een gestolen token wordt kleiner zodra de CSP wordt afgedwongen.
+- **S7b Afbeelding-import haalt elke URL op.** Alleen admins kunnen de import gebruiken, en een admin kan via de gewone beheerfuncties al veel meer doen dan via deze route. De server geeft alleen iets terug als het antwoord een afbeelding is, dus de inhoud van interne pagina's lekt niet; hooguit is te zien of een adres bestaat. Een download wordt na 20 seconden afgebroken.
 
 ## Gepland
 
@@ -38,7 +39,6 @@ Deze punten worden als GitHub-issue opgepakt.
 | Bevinding | Wat er gaat gebeuren                                                                                                  |
 | --------- | --------------------------------------------------------------------------------------------------------------------- |
 | S1        | De CSP afdwingen zodra `/api/csp-report` geen onverwachte overtredingen meer logt.                                    |
-| S7b       | Afbeelding-import: private en loopback-adressen weigeren, ook na een redirect, en het lezen stoppen boven 50 MB.      |
 | S8        | De gebruikersrol valideren, en voorkomen dat de laatste admin zichzelf degradeert of wordt verwijderd.                |
 | C1        | De hostkey van de server als secret opslaan in plaats van `ssh-keyscan` bij elke deploy.                              |
 | P2        | `description` uit de standaardvelden van `GET /api/issues` halen.                                                     |
