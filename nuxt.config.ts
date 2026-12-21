@@ -174,8 +174,7 @@ export default defineNuxtConfig({
       crossOriginEmbedderPolicy: false,
       // De tegelservers van OpenStreetMap (CyclOSM) eisen een Referer.
       referrerPolicy: "strict-origin-when-cross-origin",
-      // Eerst alleen rapporteren: overtredingen komen via /api/csp-report in
-      // de log. Zet contentSecurityPolicyReportOnly uit zodra die schoon is.
+      // Afgedwongen; overtredingen komen via /api/csp-report in de PM2-log.
       contentSecurityPolicy: {
         "default-src": ["'self'"],
         // Domeinen die de app met fetch aanroept. Kaarttegels vallen onder
@@ -203,7 +202,7 @@ export default defineNuxtConfig({
         fullscreen: false,
       },
     },
-    contentSecurityPolicyReportOnly: true,
+    contentSecurityPolicyReportOnly: false,
     // Er wordt alleen eigen HTML-invoer opgeslagen, en die wordt al met
     // sanitizeHtml opgeschoond; de validator zou beschrijvingen weigeren.
     xssValidator: false,
