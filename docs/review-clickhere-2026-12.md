@@ -1,74 +1,178 @@
-# Reactie op review kaartapplicatie
+# Reactie op de review van de kaartapplicatie
 
-Reactie op de review van Clickhere Interactive van 16 december 2026. Stand van 21 december 2026.
+Stand van 21 december 2026.
 
 ## Inleiding
 
-Dank voor de grondige review. Een groot deel van de bevindingen is inmiddels opgelost en staat op productie.
+In opdracht van de Fietsersbond heeft Clickhere Interactive de kaartapplicatie gereviewd op veiligheid en performance, omdat de Fietsersbond de applicatie bij meer afdelingen wil uitrollen. Het rapport is van 16 december 2026.
 
-De review is gedaan op commit `09b1d4c` van 1 december en de controles op productie op 8 december. Op 9 en 16 december zijn daarna 18 commits toegevoegd die veel van de genoemde punten aanpakken. Deze reactie beschrijft per bevinding de stand van 21 december 2026.
+Clickhere heeft de code bekeken op commit `09b1d4c` van 1 december en op 8 december de productiesite deventer.kaart.fietsersbond.nl van buitenaf gecontroleerd, zonder in te loggen. De review is positief over de basis: lint en typecheck foutloos, 86% coverage, geparametriseerde SQL, goede opschoning van HTML. De belangrijkste gaten zaten volgens de review in de bescherming rond de applicatie.
 
-## Al opgelost
+Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die veel van de bevindingen oplossen. Dit document geeft per bevinding kort weer wat de review vond, en daarna wat ermee is gedaan. De nummers (S1, P1, enzovoort) zijn die uit het rapport. Wat van buiten zichtbaar is, is op 21 december gecontroleerd op productie.
 
-Van de vier punten met hoge prioriteit zijn er drie volledig opgelost. Van S1 staat de CSP nog in report-only. Wat van buiten zichtbaar is, is op 21 december gecontroleerd op deventer.kaart.fietsersbond.nl.
+## Overzicht
 
-| Bevinding                           | Wat er is gedaan                                                                                                                                                                                           | Commit                          | Op productie                      |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------- |
-| S1 Security-headers en CSP          | nuxt-security staat aan, met HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy en een CSP in report-only. `x-powered-by` is weg.                                                              | `21369d9`                       | Headers aanwezig, CSP report-only |
-| S2 Rate limiting                    | Limieten op inloggen (10 per 5 minuten), reset-verzoek (5 per 15 minuten), reset-bevestiging en check-password. Kleine maximale body op `/api/auth/*`.                                                     | `21369d9`                       |                                   |
-| S3 Secure-vlag op cookies           | `secureCookieAttribute` staat in productie aan voor beide tokens.                                                                                                                                          | `e0868c9`                       | `secureCookieAttribute: true`     |
-| S4 Sessies na reset of rolwijziging | Refresh tokens worden ingetrokken na een wachtwoordreset, na een wijziging van rol of gebruikersnaam, en bij verwijderen. De rol komt bij elk verzoek uit de database, niet uit het token.                 | `e0868c9`, `8a83b4b`            |                                   |
-| S6 Reset-links en tokens            | Reset- en refresh tokens staan gehasht in de database. Beheerders zien alleen de vervaldatum van een openstaande link, de link zelf alleen bij het aanmaken. Er is geen reset-link voor het eigen account. | `e0868c9`, `9183ea4`, `d533e5e` |                                   |
-| S7 Matomo-proxy                     | Bezoekers kunnen geen beschermde velden (zoals IP-adres en tijdstip) of site-ID meer zetten. Body en aantal verzoeken zijn begrensd.                                                                       | `c900761`, `4f0f71e`            |                                   |
-| S8 Tijdsverschil bij inloggen       | Ook bij een onbekende gebruikersnaam wordt een bcrypt-vergelijking gedaan.                                                                                                                                 | `e0868c9`                       |                                   |
-| S8 Naam in de resetmail             | Alle variabele tekst in de mail wordt ge-escaped.                                                                                                                                                          | `d5ea465`                       |                                   |
-| C1 CI en deploy                     | Actions staan vast op een commit-SHA. `deploy.sh` draait zonder `-x` en herstart alleen de eigen PM2-app.                                                                                                  | `b2cbb80`, `a54279c`            |                                   |
-| D1 pnpm audit                       | De meldingen zijn opgelost met overrides. CI controleert dependencies nu op kwetsbaarheden.                                                                                                                | `1927dd1`, `b2cbb80`            |                                   |
-| P1 HTTP/2                           |                                                                                                                                                                                                            |                                 | HTTP/2 actief                     |
+| Bevinding                                | Prioriteit | Stand                                   |
+| ---------------------------------------- | ---------- | --------------------------------------- |
+| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)  |
+| S2 Rate limiting                         | Hoog       | Opgelost                                |
+| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust   |
+| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                |
+| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 opgelost, compressie open (#250) |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                           |
+| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                |
+| S7 Matomo-proxy                          | Laag       | Opgelost                                |
+| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                           |
+| S8 Kleine security-punten                | Laag       | Deels opgelost, rest gepland of bewust  |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                          |
+| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)        |
+| P2 Afbeeldingen als base64               | Laag       | Gepland (#246)                          |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                            |
+| P4 Volledig iconenfont                   | Laag       | Gepland (#247)                          |
+| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Gepland (#248)                          |
+| A1 Toegankelijkheid en vindbaarheid      | Laag       | Gepland (#249)                          |
 
-## Bewuste keuzes
+De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.com/fietsersbond-deventer/issues-kaart/issues).
 
-- **S5 Rechten van ingelogde gebruikers.** Dat elke ingelogde gebruiker onderwerpen, categorieën en teksten kan beheren en verwijderen, is een bewuste keuze. Van de database worden back-ups gemaakt.
-- **S3 Inlogtokens niet httpOnly.** De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus httpOnly is daar niet mogelijk. Voor het refresh-token zou de refresh-flow moeten worden omgebouwd. Dat staat nu niet gepland. Het risico van een gestolen token wordt kleiner zodra de CSP wordt afgedwongen.
-- **S7b Afbeelding-import haalt elke URL op.** Alleen admins kunnen de import gebruiken, en een admin kan via de gewone beheerfuncties al veel meer doen dan via deze route. De server geeft alleen iets terug als het antwoord een afbeelding is, dus de inhoud van interne pagina's lekt niet; hooguit is te zien of een adres bestaat. Een download wordt na 20 seconden afgebroken.
+## Uitgevoerde controles
 
-## Gepland
+**Review:** `pnpm audit --prod` gaf 21 meldingen "high" en 3 "moderate", allemaal in build-tooling. Van de 1967 tests faalden er 8, alleen op Windows.
 
-Deze punten worden als GitHub-issue opgepakt.
+**Reactie:** De audit-meldingen zijn opgelost met overrides, en CI controleert dependencies nu op kwetsbaarheden (`1927dd1`, `b2cbb80`). De tests die op Windows falen zijn niet opgepakt: CI en productie draaien op Linux.
 
-| Bevinding | Wat er gaat gebeuren                                                                                                  |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| S1        | De CSP afdwingen zodra `/api/csp-report` geen onverwachte overtredingen meer logt.                                    |
-| S8        | De gebruikersrol valideren, en voorkomen dat de laatste admin zichzelf degradeert of wordt verwijderd.                |
-| C1        | De hostkey van de server als secret opslaan in plaats van `ssh-keyscan` bij elke deploy.                              |
-| P2        | `description` uit de standaardvelden van `GET /api/issues` halen.                                                     |
-| P4        | `@mdi/font` vervangen door alleen de gebruikte iconen als SVG.                                                        |
-| PR1       | De grijze BRT-Achtergrondkaart van PDOK als standaardondergrond, in plaats van CARTO via Fastly.                      |
-| A1        | De Lighthouse-punten voor toegankelijkheid op /lijst oplossen en een meta description toevoegen aan /kaart en /lijst. |
+## Hogere prioriteit
 
-Niet gepland:
+### S1 Geen security-headers en geen Content Security Policy
 
-- **S8 Bewerk-locks.** De locks via WebSocket blijven een hulpmiddel voor gebruikers. De server dwingt ze niet af.
-- **P3 SQLite-pragma's.** `journal_mode=WAL` en `busy_timeout` hebben vooral nut bij meerdere processen. Zie de vraag over het aantal PM2-instanties.
+**Review:** De site stuurde geen CSP, HSTS, X-Frame-Options, X-Content-Type-Options of Referrer-Policy mee, en verraadde met `x-powered-by: Nuxt` het framework. `nuxt-security` stond wel in `package.json`, maar was niet actief. Zonder CSP is er geen tweede verdedigingslinie als er HTML door de sanitizer glipt; zonder `frame-ancestors` kan het beheer in een iframe worden geladen.
 
-## Productie en beheer buiten de code
+**Reactie:** Opgelost in `21369d9`. `nuxt-security` staat aan, met HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy en een CSP in report-only. `x-powered-by` is weg. Op productie gecontroleerd.
 
-| Bevinding        | Stand                                                                                                                                                     |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1 Compressie    | Staat nog open. JavaScript en CSS gaan zonder gzip over de lijn (de grootste JS-chunk is 524 KB, de entry-CSS 597 KB). Dit moet in de nginx-configuratie. |
-| P1 Alt-Svc       | De server kondigt nog HTTP/3 aan (`alt-svc: h3=":443"`). Die header weghalen of HTTP/3 echt inschakelen.                                                  |
-| D1 Thunderforest | _In te vullen: is de oude sleutel ingetrokken?_                                                                                                           |
-| D1 LocationIQ    | _In te vullen: is de sleutel beperkt tot `*.kaart.fietsersbond.nl`?_                                                                                      |
+De CSP wordt afgedwongen zodra `/api/csp-report` geen onverwachte overtredingen meer logt (#242).
+
+### S2 Geen rate limiting op inloggen en wachtwoord-reset
+
+**Review:** Inloggen, het reset-verzoek en `check-password` hadden geen limiet. Zo kon iemand onbeperkt wachtwoorden raden, iemand bestoken met resetmails, of de server laten rekenen.
+
+**Reactie:** Opgelost in `21369d9`. Limieten op inloggen (10 per 5 minuten), het reset-verzoek (5 per 15 minuten), de reset-bevestiging en `check-password`. Een kleine maximale body op `/api/auth/*`.
+
+### S3 Inlogtokens leesbaar voor JavaScript en zonder Secure-vlag
+
+**Review:** De cookies `auth.token` en `auth.refresh-token` hadden geen Secure-vlag en waren niet httpOnly. Eén XSS-lek is dan genoeg om het refresh-token te stelen, dat 7 dagen geldig is. Voorstel: Secure aanzetten, en het refresh-token httpOnly maken door `refresh.post.ts` het token uit de cookie te laten lezen.
+
+**Reactie:** De Secure-vlag staat in productie aan voor beide cookies (`e0868c9`).
+
+httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus voor het access token kan het niet. Voor het refresh-token zou de refresh-flow van die module moeten worden omgebouwd; dat staat nu niet gepland. Het risico van een gestolen token wordt kleiner zodra de CSP wordt afgedwongen (#242).
+
+### S4 Sessies blijven geldig na wachtwoordreset, rolwijziging of verwijderen
+
+**Review:** Na een wachtwoordreset bleef een sessie geldig, omdat refresh tokens niet werden ingetrokken. De rol stond in het access token, dat 4 uur geldig is: een gedegradeerde of verwijderde beheerder hield zo nog uren zijn rechten.
+
+**Reactie:** Opgelost in `e0868c9` en `8a83b4b`. Refresh tokens worden ingetrokken na een wachtwoordreset, na een wijziging van rol of gebruikersnaam, en bij verwijderen. De rol komt bij elk verzoek uit de database, niet uit het token.
+
+### P1 Geen compressie en geen HTTP/2 op productie
+
+**Review:** nginx comprimeerde wel HTML, maar geen JavaScript, CSS en API-JSON. De server sprak alleen HTTP/1.1, maar kondigde met `alt-svc` wel HTTP/3 aan. Op mobiel duurde het 13 tot 15 seconden tot de eerste content.
+
+**Reactie:** HTTP/2 staat aan op productie.
+
+Nog open, in de nginx-configuratie (#250): JavaScript en CSS gaan nog zonder gzip over de lijn (de grootste JS-chunk is 524 KB, de entry-CSS 597 KB), en de server kondigt nog HTTP/3 aan. Die header gaat weg, of HTTP/3 wordt echt ingeschakeld.
+
+## Lagere prioriteit
+
+### S5 Elke ingelogde gebruiker kan alles verwijderen
+
+**Review:** Onderwerpen, categorieën, tags en teksten kunnen door elke ingelogde gebruiker worden gewijzigd en verwijderd, ook in bulk, en verwijderen is definitief. Voorstel: bulk-delete en het wijzigen van teksten en categorieën alleen voor admins, en verwijderen als soft delete.
+
+**Reactie:** Bewuste keuze: ingelogde gebruikers beheren samen de kaart van hun afdeling. Van de database worden back-ups gemaakt.
+
+Soft delete: _In te vullen_
+
+### S6 Beheerders zien actieve reset-links van andere gebruikers
+
+**Review:** Admins zagen de openstaande reset-links van andere gebruikers, ook van andere admins, en konden zo ongemerkt een account overnemen. Reset- en refresh tokens stonden onversleuteld in de database.
+
+**Reactie:** Opgelost in `e0868c9`, `9183ea4` en `d533e5e`. Reset- en refresh tokens staan gehasht in de database. Admins zien alleen de vervaldatum van een openstaande link; de link zelf alleen bij het aanmaken. Er is geen reset-link voor het eigen account.
+
+### S7 Matomo-proxy geeft anonieme bezoekers het Matomo-token
+
+**Review:** De proxy stuurde alle parameters van de bezoeker door naar Matomo en voegde het geheime `token_auth` toe. Daarmee kon iedereen bezoeken met een vervalst IP-adres of tijdstip registreren.
+
+**Reactie:** Opgelost in `c900761` en `4f0f71e`. Bezoekers kunnen geen beschermde velden (zoals `cip` en `cdt`) of site-ID meer zetten. Body en aantal verzoeken zijn begrensd.
+
+### S7 Afbeelding-import haalt elke URL op, ook interne adressen
+
+**Review:** Bij het importeren haalt de server een afbeelding op van een opgegeven URL. Hij volgt redirects, controleert niet op interne adressen, en leest het hele antwoord in voordat de limiet van 50 MB wordt gecontroleerd. De review merkt op dat alleen admins de import kunnen gebruiken.
+
+**Reactie:** Bewust geaccepteerd. Alleen admins kunnen de import gebruiken, en een admin kan via de gewone beheerfuncties al veel meer doen dan via deze route. De server geeft alleen iets terug als het antwoord een afbeelding is, dus de inhoud van interne pagina's lekt niet; hooguit is te zien of een adres bestaat. Een download wordt na 20 seconden afgebroken.
+
+### S8 Kleine security-punten
+
+**Review en reactie per punt:**
+
+- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Wordt opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251), nog niet gemerged: alleen bekende rollen, en de laatste admin kan geen andere rol krijgen en niet worden verwijderd.
+- **De naam in de resetmail werd niet ge-escaped.** Opgelost in `d5ea465`: alle variabele tekst in de mail wordt ge-escaped.
+- **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in `e0868c9`: ook dan wordt een bcrypt-vergelijking gedaan.
+- **De bewerk-locks via WebSocket worden niet door de server afgedwongen.** Niet gepland. De locks zijn een hulpmiddel voor gebruikers die tegelijk werken.
+
+### D1 Oude kaartsleutel in de git-historie
+
+**Review:** Commit `7232190` (mei 2025) bevat een Thunderforest-sleutel die vier dagen later is verwijderd, maar nog in de historie staat. De publieke LocationIQ-sleutel staat zoals bedoeld in de pagina, maar is door anderen te gebruiken als hij niet tot het eigen domein is beperkt.
+
+**Reactie:**
+
+- Thunderforest: _In te vullen: is de oude sleutel ingetrokken?_
+- LocationIQ: _In te vullen: is de sleutel beperkt tot `*.kaart.fietsersbond.nl`?_
+
+### C1 CI- en deploy-hardening
+
+**Review:** De action die de SSH-sleutel van productie krijgt, stond op een tag in plaats van een vaste commit. De hostkey van de server werd bij elke deploy blind vertrouwd. `deploy.sh` draaide met `bash -x`, wat de inhoud van `.env` liet zien, en herstartte met `pm2 restart all` ook andere apps.
+
+**Reactie:** Opgelost in `b2cbb80` en `a54279c`: actions staan vast op een commit-SHA, `deploy.sh` draait zonder `-x` en herstart alleen de eigen PM2-app.
+
+De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald met `ssh-keyscan` (#245).
+
+### P2 Afbeeldingen als base64 in de database
+
+**Review:** Afbeeldingen staan als data-URL in de omschrijving van een onderwerp. `GET /api/issues` zonder `fields` haalt alle omschrijvingen op, inclusief afbeeldingen. De kaart zelf vraagt alleen de velden op die hij nodig heeft, dus het dagelijks gebruik merkt er weinig van.
+
+**Reactie:** `description` gaat uit de standaardvelden van `GET /api/issues` (#246). Afbeeldingen als bestand opslaan staat nog niet gepland.
+
+### P3 Meerdere instanties: SQLite en gedeelde state
+
+**Review:** SQLite draait zonder `journal_mode=WAL` en `busy_timeout`, en de bewerk-locks staan in het geheugen van één proces. Bij meer dan één instantie per database geeft dat fouten en zien gebruikers elkaars locks niet.
+
+**Reactie:** Niet gepland. Deze instellingen hebben vooral nut bij meerdere processen op dezelfde database. Zie de vraag over het aantal PM2-instanties hieronder.
+
+### P4 Volledig Material Design Icons-font bij elke bezoeker
+
+**Review:** `@mdi/font` wordt in zijn geheel geladen (font van 394 KB en een entry-CSS van 583 KB), terwijl maar een fractie van de iconen wordt gebruikt.
+
+**Reactie:** `@mdi/font` wordt vervangen door alleen de gebruikte iconen als SVG (#247).
+
+### PR1 Standaardkaart stuurt het IP-adres van bezoekers naar een Amerikaans CDN
+
+**Review:** De standaardondergrond komt van CARTO via Fastly. Elke bezoeker maakt zo zonder toestemming contact met een partij buiten de EU.
+
+**Reactie:** De grijze BRT-Achtergrondkaart van PDOK wordt de standaardondergrond (#248).
+
+### A1 Toegankelijkheid en vindbaarheid van de lijstpagina
+
+**Review:** Lighthouse gaf /lijst 84 voor toegankelijkheid en 83 voor SEO: aria-attributen die niet bij hun rol passen, te weinig kleurcontrast, afbeeldingen zonder alt, links zonder naam en een tabel zonder koppen per cel. /kaart en /lijst hebben geen meta description. De redirect van / naar /kaart kost op mobiel ongeveer 0,9 seconde.
+
+**Reactie:** De Lighthouse-punten op /lijst en de meta descriptions worden opgelost (#249). De redirect is nog niet opgepakt.
 
 ## Antwoorden op de vragen
 
-| Vraag                                                                               | Antwoord                                                                             |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Bestaan er back-ups van de database?                                                | Ja. _In te vullen: waar, hoe vaak en hoe lang bewaard._                              |
-| Is er monitoring, en wie krijgt meldingen?                                          | _In te vullen_                                                                       |
-| Hoeveel PM2-instanties draaien er?                                                  | _In te vullen_                                                                       |
-| Wie heeft SSH- en admintoegang tot de server, en zijn de sleutels persoonlijk?      | _In te vullen_                                                                       |
-| Hoe worden OS, Node, nginx en de applicatie bijgewerkt?                             | _In te vullen_                                                                       |
-| Staan de serverinstellingen goed (firewall, open poorten, toegang tot de database)? | _In te vullen_                                                                       |
-| S5: wie mag wat?                                                                    | Bewuste keuze, zie [Bewuste keuzes](#bewuste-keuzes).                                |
-| S6: is het tonen van reset-links aan admins gewenst?                                | Admins zien alleen nog de vervaldatum. De link zelf zien ze alleen bij het aanmaken. |
+De review sluit af met vragen over de server, die Clickhere zonder servertoegang niet kon controleren, en twee vragen aan de Fietsersbond.
+
+| Vraag                                                                               | Antwoord                                                                          |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Bestaan er back-ups van de database? Waar, hoe vaak en hoe lang bewaard?            | Ja. _In te vullen: waar, hoe vaak en hoe lang bewaard._                           |
+| Is er monitoring, en wie krijgt meldingen?                                          | _In te vullen_                                                                    |
+| Hoeveel PM2-instanties draaien er?                                                  | _In te vullen_                                                                    |
+| Wie heeft SSH- en admintoegang tot de server, en zijn de sleutels persoonlijk?      | _In te vullen_                                                                    |
+| Hoe worden OS, Node, nginx en de applicatie bijgewerkt?                             | _In te vullen_                                                                    |
+| Staan de serverinstellingen goed (firewall, open poorten, toegang tot de database)? | _In te vullen_                                                                    |
+| S5: wie mag wat? Moeten gewone gebruikers alles kunnen verwijderen?                 | Ja, bewuste keuze. Zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen).  |
+| S6: is het tonen van reset-links aan admins gewenst?                                | Nee. Admins zien alleen nog de vervaldatum; de link zelf alleen bij het aanmaken. |
