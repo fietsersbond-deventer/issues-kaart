@@ -477,13 +477,13 @@ describe("Kaart: achtergrondlagen", () => {
     expect(visibleLayers()).toEqual(["Fiets"]);
   });
 
-  it("haalt de laag Licht bij CARTO", () => {
+  it("haalt de laag Licht bij PDOK", () => {
     mountMap();
     expect(tileSource("OlSourceXYZ", 0).attributes("url")).toContain(
-      "cartodb-basemaps",
+      "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
     );
     expect(tileSource("OlSourceXYZ", 0).attributes("attributions")).toContain(
-      "CARTO",
+      "Kadaster",
     );
   });
 

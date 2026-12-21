@@ -653,7 +653,10 @@ describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
 
   // Elke laag heeft één bron, bij de aanbieder van die laag.
   it.each([
-    { name: "Licht", provider: "cartodb-basemaps" },
+    {
+      name: "Licht",
+      provider: "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
+    },
     { name: "Fiets", provider: "tile-cyclosm.openstreetmap.fr" },
     { name: "Foto", provider: "service.pdok.nl" },
   ])("haalt $name bij $provider", ({ name, provider }) => {
