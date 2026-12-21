@@ -17,12 +17,12 @@ type IssueRow = {
  * Flexible endpoint to fetch issues with optional field selection
  * Query parameters:
  * - fields: comma-separated list of fields to return (e.g., "id,title,color,geometry")
- *   If not specified, returns all fields
+ *   If not specified, returns all fields except description
  *
  * Examples:
  * - /api/issues?fields=id,title,color,geometry (for map view)
  * - /api/issues?fields=id,title,legend_id,legend_name,created_at (for admin list)
- * - /api/issues (for full data)
+ * - /api/issues (all fields except description)
  */
 export default defineEventHandler(async (event) => {
   const db = getDb();
@@ -81,8 +81,8 @@ export default defineEventHandler(async (event) => {
 
     includeGeometry = validFields.includes("geometry");
   } else {
-    // Return all fields if none specified
-    selectFields = `i.id, i.slug, i.title, i.description, i.image_version, i.legend_id, i.geometry, i.created_at`;
+    // Zonder description: daarin staan afbeeldingen als base64, dus die is groot.
+    selectFields = `i.id, i.slug, i.title, i.image_version, i.legend_id, i.geometry, i.created_at`;
     includeImageUrl = true; // Include imageUrl processing for full data
     includeTags = true;
   }

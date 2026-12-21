@@ -1017,6 +1017,19 @@ describe("lijst van onderwerpen", () => {
     ]);
   });
 
+  // De beschrijving kan afbeeldingen als base64 bevatten en is dus groot.
+  it("geeft de beschrijving alleen als die gevraagd wordt", async () => {
+    await createIssue();
+
+    expect((await list())[0]).not.toHaveProperty("description");
+    const { description } = db
+      .prepare("SELECT description FROM issues WHERE id = 1")
+      .get()!;
+    expect(await list({ fields: "id,description" })).toEqual([
+      { id: 1, description },
+    ]);
+  });
+
   it("geeft alleen de gevraagde velden", async () => {
     await createIssue();
 
