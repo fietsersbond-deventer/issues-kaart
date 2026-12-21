@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
+import { countAdmins } from "~~/server/utils/countAdmins";
 
 export default defineEventHandler((event) => {
   requireAdminSession(event);
@@ -16,6 +17,14 @@ export default defineEventHandler((event) => {
   // SQLite dwingt de ON DELETE CASCADE van de tokentabellen niet af
   // (foreign_keys staat uit), dus sessies en resetlinks gaan hier expliciet weg.
   const db = getDb();
+  const user = db.prepare("SELECT role FROM users WHERE id = ?").get(id) as
+    { role: string } | undefined;
+  if (user?.role === "admin" && countAdmins() === 1) {
+    throw createError({
+      statusCode: 422,
+      message: "De laatste admin kan niet worden verwijderd",
+    });
+  }
   db.exec("BEGIN IMMEDIATE");
   let result;
   try {

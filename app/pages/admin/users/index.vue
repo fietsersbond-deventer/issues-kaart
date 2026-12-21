@@ -306,12 +306,21 @@ function editUser(user: User) {
   showEditDialog.value = true;
 }
 
+/** De server legt bij 422 zelf uit waarom, bijvoorbeeld bij de laatste admin. */
+function serverMessage(error: unknown): string | undefined {
+  const { statusCode, data } = (error ?? {}) as {
+    statusCode?: number;
+    data?: { message?: string };
+  };
+  return statusCode === 422 ? data?.message : undefined;
+}
+
 function showSaveError(error: unknown) {
   const conflict = (error as { statusCode?: number })?.statusCode === 409;
   showError(
     conflict
       ? "Deze gebruikersnaam is al in gebruik"
-      : "De gebruiker kon niet worden opgeslagen",
+      : (serverMessage(error) ?? "De gebruiker kon niet worden opgeslagen"),
   );
 }
 
@@ -373,6 +382,9 @@ async function deleteUserConfirmed() {
     deleteUser.value = null;
   } catch (error) {
     console.error("Error deleting user:", error);
+    showError(
+      serverMessage(error) ?? "De gebruiker kon niet worden verwijderd",
+    );
   } finally {
     loading.value = false;
   }

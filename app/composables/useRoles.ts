@@ -1,4 +1,4 @@
-export type Role = "admin" | "user";
+import { ROLES, type Role } from "~~/shared/utils/roles";
 
 export interface RoleDefinition {
   name: Role;
@@ -6,18 +6,22 @@ export interface RoleDefinition {
   description: string;
 }
 
-const roles: RoleDefinition[] = [
-  {
-    name: "admin",
+// Record<Role, …>: typecheck faalt als een rol uit ROLES hier ontbreekt.
+const roleInfo: Record<Role, Omit<RoleDefinition, "name">> = {
+  admin: {
     label: "Administrator",
     description: "Full system access including user management",
   },
-  {
-    name: "user",
+  user: {
     label: "User",
     description: "Standard user access",
   },
-];
+};
+
+const roles: RoleDefinition[] = ROLES.map((name) => ({
+  name,
+  ...roleInfo[name],
+}));
 
 export function useRoles() {
   const { data: user } = useAuth();

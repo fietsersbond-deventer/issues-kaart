@@ -430,6 +430,51 @@ describe("gebruikers", () => {
     });
   });
 
+  // Alleen bekende rollen; zonder rol zou de database een 500 geven.
+  it.each([
+    { route: "admin/users/index.post", role: "superadmin" },
+    { route: "admin/users/[id].patch", role: "superadmin" },
+    { route: "admin/users/[id].patch", role: undefined },
+  ])("weigert $route met rol $role met 400", async ({ route, role }) => {
+    harness.event.context.params = { id: String(member.id) };
+
+    await expect(
+      callWith(route, { username: "new@example.test", role }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  describe("de laatste admin", () => {
+    beforeEach(() => {
+      harness.event.context.params = { id: String(admin.id) };
+    });
+
+    it("kan geen andere rol krijgen", async () => {
+      await expect(
+        callWith("admin/users/[id].patch", {
+          username: admin.username,
+          role: "user",
+        }),
+      ).rejects.toMatchObject({ statusCode: 422 });
+    });
+
+    it("kan niet worden verwijderd", async () => {
+      await expect(call("admin/users/[id].delete")).rejects.toMatchObject({
+        statusCode: 422,
+      });
+    });
+
+    it("mag een andere rol krijgen als er nog een admin is", async () => {
+      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(member.id);
+
+      expect(
+        await callWith("admin/users/[id].patch", {
+          username: admin.username,
+          role: "user",
+        }),
+      ).toMatchObject({ role: "user" });
+    });
+  });
+
   it("geeft 404 bij het wijzigen van een onbekende gebruiker", async () => {
     harness.event.context.params = { id: "99" };
 
