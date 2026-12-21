@@ -27,7 +27,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                    |
 | C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)                                                  |
 | P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
-| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                                                                      |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                        |
 | P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255)) |
 | PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254)) |
 | A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253)) |
@@ -146,7 +146,7 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 
 **Review:** SQLite draait zonder `journal_mode=WAL` en `busy_timeout`, en de bewerk-locks staan in het geheugen van één proces. Bij meer dan één instantie per database geeft dat fouten en zien gebruikers elkaars locks niet.
 
-**Reactie:** Niet gepland. Deze instellingen hebben vooral nut bij meerdere processen op dezelfde database. Zie de vraag over het aantal PM2-instanties hieronder.
+**Reactie:** Niet nodig. Elke afdeling draait als één proces met een eigen databasebestand, dus er schrijven nooit twee app-processen in dezelfde database, en alle gebruikers van een afdeling zien dezelfde locks en live-updates. De dagelijkse back-up leest de database met `sqlite3 .backup`; dat blokkeert de app hoogstens een fractie van een seconde. Gaat de app ooit met meer processen per afdeling draaien, dan zijn `journal_mode=WAL`, `busy_timeout` en een gedeelde berichtenbus alsnog nodig.
 
 ### P4 Volledig Material Design Icons-font bij elke bezoeker
 
@@ -194,13 +194,13 @@ Elke pagina is twee keer gemeten. Eén meting van /kaart gaf een uitschieter (27
 
 De review sluit af met vragen over de server, die Clickhere zonder servertoegang niet kon controleren, en twee vragen aan de Fietsersbond.
 
-| Vraag                                                                               | Antwoord                                                                          |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Bestaan er back-ups van de database? Waar, hoe vaak en hoe lang bewaard?            | Ja. _In te vullen: waar, hoe vaak en hoe lang bewaard._                           |
-| Is er monitoring, en wie krijgt meldingen?                                          | _In te vullen_                                                                    |
-| Hoeveel PM2-instanties draaien er?                                                  | _In te vullen_                                                                    |
-| Wie heeft SSH- en admintoegang tot de server, en zijn de sleutels persoonlijk?      | _In te vullen_                                                                    |
-| Hoe worden OS, Node, nginx en de applicatie bijgewerkt?                             | _In te vullen_                                                                    |
-| Staan de serverinstellingen goed (firewall, open poorten, toegang tot de database)? | _In te vullen_                                                                    |
-| S5: wie mag wat? Moeten gewone gebruikers alles kunnen verwijderen?                 | Ja, bewuste keuze. Zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen).  |
-| S6: is het tonen van reset-links aan admins gewenst?                                | Nee. Admins zien alleen nog de vervaldatum; de link zelf alleen bij het aanmaken. |
+| Vraag                                                                               | Antwoord                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bestaan er back-ups van de database? Waar, hoe vaak en hoe lang bewaard?            | Ja. Dagelijks om 01:00 een kopie van elke database via `sqlite3 .backup`, met een integriteitscontrole, naar een aparte server. Van daaruit met restic extern bewaard: 30 dagelijkse en 12 maandelijkse versies. |
+| Is er monitoring, en wie krijgt meldingen?                                          | _In te vullen_                                                                                                                                                                                                   |
+| Hoeveel PM2-instanties draaien er?                                                  | Eén proces per afdeling (PM2 in fork-modus), elk met een eigen databasebestand.                                                                                                                                  |
+| Wie heeft SSH- en admintoegang tot de server, en zijn de sleutels persoonlijk?      | _In te vullen_                                                                                                                                                                                                   |
+| Hoe worden OS, Node, nginx en de applicatie bijgewerkt?                             | _In te vullen_                                                                                                                                                                                                   |
+| Staan de serverinstellingen goed (firewall, open poorten, toegang tot de database)? | _In te vullen_                                                                                                                                                                                                   |
+| S5: wie mag wat? Moeten gewone gebruikers alles kunnen verwijderen?                 | Ja, bewuste keuze. Zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen).                                                                                                                                 |
+| S6: is het tonen van reset-links aan admins gewenst?                                | Nee. Admins zien alleen nog de vervaldatum; de link zelf alleen bij het aanmaken.                                                                                                                                |
