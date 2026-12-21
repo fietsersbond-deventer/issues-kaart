@@ -12,25 +12,25 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 
 ## Overzicht
 
-| Bevinding                                | Prioriteit | Stand                                                                                                             |
-| ---------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256))                                 |
-| S2 Rate limiting                         | Hoog       | Opgelost                                                                                                          |
-| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly gepland ([#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258)) |
-| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                                                          |
-| P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                                                          |
-| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                                                     |
-| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                                                          |
-| S7 Matomo-proxy                          | Laag       | Opgelost                                                                                                          |
-| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                                                     |
-| S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                                                           |
-| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | Opgelost: oude sleutel ongeldig, LocationIQ beperkt tot eigen domein                                              |
-| C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257))                                 |
-| P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252))                                 |
-| P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                                                        |
-| P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255))                                 |
-| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254))                                 |
-| A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253))                                 |
+| Bevinding                                | Prioriteit | Stand                                                                                                                                                     |
+| ---------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256))                                                                         |
+| S2 Rate limiting                         | Hoog       | Opgelost                                                                                                                                                  |
+| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly gepland ([#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258))                                         |
+| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                                                                                                  |
+| P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                                                                                                  |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                                                                                             |
+| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                                                                                                  |
+| S7 Matomo-proxy                          | Laag       | Opgelost                                                                                                                                                  |
+| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                                                                                             |
+| S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                                                                                                   |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | Opgelost: oude sleutel ongeldig, LocationIQ beperkt tot eigen domein                                                                                      |
+| C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257))                                                                         |
+| P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252))                                                                         |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                                                                                                |
+| P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255))                                                                         |
+| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254))                                                                         |
+| A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253), [#260](https://github.com/fietsersbond-deventer/issues-kaart/pull/260)) |
 
 De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.com/fietsersbond-deventer/issues-kaart/issues).
 
@@ -172,7 +172,7 @@ Sinds [#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257) sta
 
 Bewuste keuze: de tekstkleur op categoriechips. Wit wordt gebruikt zolang het contrast minstens 3:1 is. Bij de WCAG-grens van 4,5:1 voor kleine tekst krijgen 10 van de 30 paletkleuren zwarte tekst, zoals oranje en middengroen. Dat bleek in een vergelijking niet beter leesbaar.
 
-De redirect van / naar /kaart is nog niet opgepakt.
+De redirect van / naar /kaart gebeurt sinds [#260](https://github.com/fietsersbond-deventer/issues-kaart/pull/260) in de server, vóór de Vue-app, in plaats van via een eigen pagina; dat scheelt servertijd. De extra rondgang voor wie / opent blijft, maar de browser onthoudt de 301, dus alleen het eerste bezoek kost die. De kaart op / zelf tonen doen we niet, omdat dan de URL's veranderen (links, sitemap, canonical).
 
 ## Metingen na de wijzigingen
 
