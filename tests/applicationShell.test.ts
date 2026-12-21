@@ -40,7 +40,6 @@ import { useIssueEditAvailability } from "../app/composables/useIssueEditAvailab
 import AdminPage from "../app/pages/admin.vue";
 import LoginPage from "../app/pages/login.vue";
 import WelcomePage from "../app/pages/kaart/index.vue";
-import IndexPage from "../app/pages/index.vue";
 import type { Issue } from "../shared/types/Issue";
 import { isExistingIssue } from "../shared/types/Issue";
 import type { ModuleRuntimeHooks } from "vuetify-nuxt-module";
@@ -968,29 +967,6 @@ describe("instappagina's", () => {
     expect(description()).toBe(
       `Alle onderwerpen van ${ORGANIZATION} op de kaart.`,
     );
-  });
-
-  describe("startpagina", () => {
-    /** De paginameta die index.vue opgeeft. */
-    function indexPageMeta() {
-      wrapper = mount(IndexPage, { global: { stubs } });
-      return vi.mocked(globalThis.definePageMeta).mock.calls.at(-1)![0] as {
-        middleware(): void;
-        render(): null;
-      };
-    }
-
-    it("stuurt blijvend (301) door naar de kaart", () => {
-      indexPageMeta().middleware();
-
-      expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart", {
-        redirectCode: 301,
-      });
-    });
-
-    it("heeft zelf geen inhoud", () => {
-      expect(indexPageMeta().render()).toBeNull();
-    });
   });
 });
 

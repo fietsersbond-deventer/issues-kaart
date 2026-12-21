@@ -83,6 +83,18 @@ try {
     if (response.status !== 200)
       throw new Error(`Smoke failed: ${route} returned ${response.status}.`);
   }
+  // "/" verwijst blijvend door naar /kaart (routeRules in nuxt.config.ts).
+  const rootResponse = await fetch(`${baseUrl}/`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (
+    rootResponse.status !== 301 ||
+    rootResponse.headers.get("location") !== "/kaart"
+  )
+    throw new Error(
+      `Smoke failed: / returned ${rootResponse.status} to ${rootResponse.headers.get("location")}, expected 301 to /kaart.`,
+    );
   const sitemapSource = await fetch(`${baseUrl}/api/sitemap/urls`, {
     signal: AbortSignal.timeout(5000),
   });

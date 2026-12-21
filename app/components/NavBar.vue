@@ -1,7 +1,7 @@
 <template>
   <v-app-bar class="navbar" :class="{ 'navbar--mobile': mobile }">
     <div class="navbar-ellipse" />
-    <NuxtLink to="/" class="d-flex align-center logo">
+    <NuxtLink to="/kaart" class="d-flex align-center logo">
       <img
         src="/fietsersbond-logo.webp"
         alt="Fietsersbond"
