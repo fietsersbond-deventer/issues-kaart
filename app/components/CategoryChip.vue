@@ -5,6 +5,7 @@
     size="small"
     :color="legend.color"
     :style="{ color: getContrastColor(legend.color) }"
+    role="button"
     :aria-pressed="active"
     @click.stop.prevent="categoryFilters.toggleCategoryVisibility(legend.id)"
     >{{ legend.name }}

@@ -94,8 +94,13 @@ import { refDebounced } from "@vueuse/core";
 import type { Issue } from "~~/shared/types/Issue";
 import type { IssueSearchItem } from "~/types/IssueSearch";
 
-const { capitalSingular, capitalPlural } = useIssueTerms();
+const { capitalSingular, capitalPlural, plural } = useIssueTerms();
+const { organization } = useRuntimeConfig().public;
 useTitle(capitalPlural);
+useSeoMeta({
+  description: () =>
+    `Alle ${plural.value} van ${organization.name} in een lijst, met zoeken en filteren.`,
+});
 
 const { trackSiteSearch } = useMatomoTracking();
 const issueLocks = useIssueLocks();

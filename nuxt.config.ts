@@ -265,6 +265,8 @@ export default defineNuxtConfig({
               success: "#4CAF50",
               warning: "#FFC107",
             },
+            // Standaard 0,6: grijze labels halen dan geen 4,5:1 contrast.
+            variables: { "medium-emphasis-opacity": 0.7 },
           },
         },
       },

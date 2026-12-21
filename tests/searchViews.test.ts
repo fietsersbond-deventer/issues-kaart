@@ -154,6 +154,8 @@ const navigate = ({ query }: { query: Record<string, string> }) => {
 };
 const router = { push: vi.fn(navigate), replace: vi.fn(navigate) };
 const navigateTo = vi.fn();
+const useSeoMeta = vi.fn();
+const ORGANIZATION_NAME = "Fietsersbond Testafdeling";
 
 const wrappers: VueWrapper[] = [];
 
@@ -163,6 +165,11 @@ beforeEach(() => {
   vi.stubGlobal("useVDisplay", () => ({ mobile }));
   vi.useFakeTimers();
   vi.stubGlobal("useTitle", vi.fn());
+  useSeoMeta.mockReset();
+  vi.stubGlobal("useSeoMeta", useSeoMeta);
+  vi.stubGlobal("useRuntimeConfig", () => ({
+    public: { organization: { name: ORGANIZATION_NAME } },
+  }));
   navigateTo.mockReset();
   vi.stubGlobal("navigateTo", navigateTo);
   vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
@@ -554,6 +561,14 @@ describe("lijst: resultaten", () => {
     await mountList();
     expect(wrapper.text()).toContain("Safe crossing");
     expect(table().props("itemsLength")).toBe(TOTAL_RESULTS);
+  });
+
+  it("geeft de pagina een beschrijving met de naam van de afdeling", async () => {
+    await mountList();
+    const { description } = useSeoMeta.mock.calls.at(-1)![0];
+    expect(description()).toBe(
+      `Alle onderwerpen van ${ORGANIZATION_NAME} in een lijst, met zoeken en filteren.`,
+    );
   });
 
   it("vult bij elk onderwerp de categorie in, als die bestaat", async () => {

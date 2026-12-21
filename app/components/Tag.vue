@@ -5,6 +5,7 @@
     :variant="active ? 'flat' : 'tonal'"
     size="small"
     class="tag-chip"
+    :role="filterable ? 'button' : undefined"
     :aria-pressed="filterable ? active : undefined"
     v-on="filterable ? { click: onClick } : {}"
   >
