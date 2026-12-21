@@ -252,6 +252,8 @@ export default defineNuxtConfig({
       display: {
         mobileBreakpoint: "sm",
       },
+      // "custom": de module laadt dan geen @mdi/font; zie plugins/vuetify-icons.ts.
+      icons: { defaultSet: "custom" },
       theme: {
         defaultTheme: "light",
         themes: {

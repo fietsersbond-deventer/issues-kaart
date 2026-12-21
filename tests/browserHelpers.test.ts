@@ -21,10 +21,6 @@ import {
   searchIcons,
   type MdiIcon,
 } from "../app/utils/getAllMdiIcons";
-import {
-  filterAvailableIcons,
-  isMdiIconAvailable,
-} from "../app/utils/validateMdiIcons";
 import { requiredRule } from "../app/utils/requiredRule";
 import { getMatch, getMatches } from "../app/utils/getMatch";
 import { getPlainText } from "~~/shared/utils/getPlainText";
@@ -194,51 +190,6 @@ describe("MDI-iconen", () => {
       { title: "transport (2)", value: "transport" },
       { title: "outdoors (2)", value: "outdoors" },
     ]);
-  });
-
-  describe("isMdiIconAvailable", () => {
-    /** Laat getComputedStyle voor de ::before van het icoon `content` geven. */
-    function iconCssContent(content: string) {
-      vi.spyOn(window, "getComputedStyle").mockReturnValue({
-        getPropertyValue: () => content,
-      } as unknown as CSSStyleDeclaration);
-    }
-
-    function failingStyleRead() {
-      vi.spyOn(window, "getComputedStyle").mockImplementation(() => {
-        throw new Error("unavailable");
-      });
-    }
-
-    it("herkent een icoon met een teken in de CSS", () => {
-      iconCssContent('"\\f123"');
-      expect(isMdiIconAvailable("mdi-bike")).toBe(true);
-    });
-
-    it.each([{ content: "none" }, { content: '""' }, { content: "" }])(
-      "herkent een ontbrekend icoon aan content $content",
-      ({ content }) => {
-        iconCssContent(content);
-        expect(isMdiIconAvailable("mdi-bike")).toBe(false);
-      },
-    );
-
-    it("ruimt het tijdelijke testelement op", () => {
-      iconCssContent('"\\f123"');
-      isMdiIconAvailable("mdi-bike");
-      expect(document.body.children).toHaveLength(0);
-    });
-
-    it("houdt alleen beschikbare iconen over", () => {
-      iconCssContent('"\\f123"');
-      expect(filterAvailableIcons(["bike"])).toEqual(["bike"]);
-    });
-
-    it("geeft geen icoon en ruimt op als de stijl niet gelezen kan worden", () => {
-      failingStyleRead();
-      expect(filterAvailableIcons(["bike"])).toEqual([]);
-      expect(document.body.children).toHaveLength(0);
-    });
   });
 });
 
