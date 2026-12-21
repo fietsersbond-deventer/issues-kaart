@@ -373,6 +373,14 @@ describe("Legenda (Legend)", () => {
     expect(toggleTag).toHaveBeenCalledWith("safe");
   });
 
+  it("zet elke rij in een tbody, zodat de HTML van de server gelijk is aan die van de browser", () => {
+    // Zonder tbody voegt de browser er zelf een toe en faalt de hydration.
+    expect(rows().length).toBe(4);
+    for (const row of rows()) {
+      expect(row.element.parentElement?.tagName).toBe("TBODY");
+    }
+  });
+
   it("negeert een klik op een tag zonder resultaten die niet aan staat", async () => {
     selectedIssues.value = [];
     await flushPromises();
