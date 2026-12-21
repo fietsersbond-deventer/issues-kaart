@@ -220,6 +220,9 @@ export default defineNuxtConfig({
     removeLoggers: false,
   },
   routeRules: {
+    // Permanent (301) en vóór de Vue-app: "/" heeft geen eigen content en
+    // hoort niet als losse pagina naast /kaart geïndexeerd te worden.
+    "/": { redirect: { to: "/kaart", statusCode: 301 } },
     "/api/auth/login": rateLimit(10, 5),
     "/api/auth/reset-password/request": rateLimit(5, 15),
     "/api/auth/reset-password/confirm": rateLimit(10, 5),
