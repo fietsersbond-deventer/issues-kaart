@@ -1,67 +1,71 @@
 <template>
   <div class="legend-container pa-2">
     <v-table class="legend-list categories-list pa-2">
-      <tr
-        v-for="item in usedCategories"
-        :key="item.id"
-        class="legend-item clickable"
-        :class="{ 'legend-item--disabled': !isCategoryVisible(item.id) }"
-        density="compact"
-        tabindex="0"
-        role="checkbox"
-        :aria-checked="isCategoryVisible(item.id)"
-        @click="toggleCategoryVisibility(item.id)"
-        @keydown.enter.prevent="toggleCategoryVisibility(item.id)"
-        @keydown.space.prevent="toggleCategoryVisibility(item.id)"
-      >
-        <td>
-          <LegendIndicator :legend="item" :size="24" />
-        </td>
-        <td class="text-body-2 text-truncate pa-2">
-          {{ item.name }}
-        </td>
-        <td>
-          <MapLegendDescription
-            v-if="item.description"
-            :name="item.name"
-            :description="item.description"
-          />
-        </td>
-        <td class="ps-2 font-weight-thin text-right counter">
-          {{ countIssues[item.id] }}
-        </td>
-      </tr>
+      <tbody>
+        <tr
+          v-for="item in usedCategories"
+          :key="item.id"
+          class="legend-item clickable"
+          :class="{ 'legend-item--disabled': !isCategoryVisible(item.id) }"
+          density="compact"
+          tabindex="0"
+          role="checkbox"
+          :aria-checked="isCategoryVisible(item.id)"
+          @click="toggleCategoryVisibility(item.id)"
+          @keydown.enter.prevent="toggleCategoryVisibility(item.id)"
+          @keydown.space.prevent="toggleCategoryVisibility(item.id)"
+        >
+          <td>
+            <LegendIndicator :legend="item" :size="24" />
+          </td>
+          <td class="text-body-2 text-truncate pa-2">
+            {{ item.name }}
+          </td>
+          <td>
+            <MapLegendDescription
+              v-if="item.description"
+              :name="item.name"
+              :description="item.description"
+            />
+          </td>
+          <td class="ps-2 font-weight-thin text-right counter">
+            {{ countIssues[item.id] }}
+          </td>
+        </tr>
+      </tbody>
     </v-table>
     <v-table v-if="usedTags.length" class="legend-list tags-list pa-2">
-      <tr
-        v-for="tag in usedTags"
-        :key="`tag-${tag.tag}`"
-        class="legend-item clickable"
-        :class="{ 'legend-item--disabled': isTagDisabled(tag.tag) }"
-        density="compact"
-        tabindex="0"
-        role="checkbox"
-        :aria-checked="hasTag(tag.tag)"
-        :aria-disabled="isTagDisabled(tag.tag)"
-        @click="onTagClick(tag.tag)"
-        @keydown.enter.prevent="onTagClick(tag.tag)"
-        @keydown.space.prevent="onTagClick(tag.tag)"
-      >
-        <td colspan="2" class="py-1">
-          <!-- description is shown via the info icon, not Tag's own tooltip -->
-          <Tag :tag="{ ...tag, description: null }" class="w-100" />
-        </td>
-        <td>
-          <MapLegendDescription
-            v-if="tag.description"
-            :name="tag.label ?? tag.tag"
-            :description="tag.description"
-          />
-        </td>
-        <td class="ps-2 font-weight-thin text-right counter">
-          {{ selectedIssuesTagCount[tag.tag] ?? 0 }}
-        </td>
-      </tr>
+      <tbody>
+        <tr
+          v-for="tag in usedTags"
+          :key="`tag-${tag.tag}`"
+          class="legend-item clickable"
+          :class="{ 'legend-item--disabled': isTagDisabled(tag.tag) }"
+          density="compact"
+          tabindex="0"
+          role="checkbox"
+          :aria-checked="hasTag(tag.tag)"
+          :aria-disabled="isTagDisabled(tag.tag)"
+          @click="onTagClick(tag.tag)"
+          @keydown.enter.prevent="onTagClick(tag.tag)"
+          @keydown.space.prevent="onTagClick(tag.tag)"
+        >
+          <td colspan="2" class="py-1">
+            <!-- description is shown via the info icon, not Tag's own tooltip -->
+            <Tag :tag="{ ...tag, description: null }" class="w-100" />
+          </td>
+          <td>
+            <MapLegendDescription
+              v-if="tag.description"
+              :name="tag.label ?? tag.tag"
+              :description="tag.description"
+            />
+          </td>
+          <td class="ps-2 font-weight-thin text-right counter">
+            {{ selectedIssuesTagCount[tag.tag] ?? 0 }}
+          </td>
+        </tr>
+      </tbody>
     </v-table>
   </div>
 </template>
