@@ -25,7 +25,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                     |
 | S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                           |
 | D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                    |
-| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)                                                  |
+| C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257)) |
 | P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
 | P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                        |
 | P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255)) |
@@ -134,7 +134,7 @@ Soft delete: _In te vullen_
 
 **Reactie:** Opgelost in `b2cbb80` en `a54279c`: actions staan vast op een commit-SHA, `deploy.sh` draait zonder `-x` en herstart alleen de eigen PM2-app.
 
-De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald met `ssh-keyscan` (#245).
+Sinds [#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257) staan de hostkeys van de server in het secret `DEPLOY_KNOWN_HOSTS`, in plaats van dat ze bij elke deploy met `ssh-keyscan` worden opgehaald. De fingerprints zijn vooraf vergeleken met die op de server. Laat de server een andere sleutel zien, dan weigert de deploy de verbinding. De eerste deploy met de vaste hostkey slaagde op 21 december.
 
 ### P2 Afbeeldingen als base64 in de database
 
