@@ -1,72 +1,76 @@
 <template>
   <div class="legend-container pa-2">
-    <v-table class="legend-list categories-list pa-2">
-      <tbody>
-        <tr
-          v-for="item in usedCategories"
-          :key="item.id"
-          class="legend-item clickable"
-          :class="{ 'legend-item--disabled': !isCategoryVisible(item.id) }"
-          density="compact"
-          tabindex="0"
-          role="checkbox"
-          :aria-checked="isCategoryVisible(item.id)"
-          @click="toggleCategoryVisibility(item.id)"
-          @keydown.enter.prevent="toggleCategoryVisibility(item.id)"
-          @keydown.space.prevent="toggleCategoryVisibility(item.id)"
-        >
-          <td>
-            <LegendIndicator :legend="item" :size="24" />
-          </td>
-          <td class="text-body-2 text-truncate pa-2">
-            {{ item.name }}
-          </td>
-          <td>
-            <MapLegendDescription
-              v-if="item.description"
-              :name="item.name"
-              :description="item.description"
-            />
-          </td>
-          <td class="ps-2 font-weight-thin text-right counter">
-            {{ countIssues[item.id] }}
-          </td>
-        </tr>
-      </tbody>
-    </v-table>
-    <v-table v-if="usedTags.length" class="legend-list tags-list pa-2">
-      <tbody>
-        <tr
-          v-for="tag in usedTags"
-          :key="`tag-${tag.tag}`"
-          class="legend-item clickable"
-          :class="{ 'legend-item--disabled': isTagDisabled(tag.tag) }"
-          density="compact"
-          tabindex="0"
-          role="checkbox"
-          :aria-checked="hasTag(tag.tag)"
-          :aria-disabled="isTagDisabled(tag.tag)"
-          @click="onTagClick(tag.tag)"
-          @keydown.enter.prevent="onTagClick(tag.tag)"
-          @keydown.space.prevent="onTagClick(tag.tag)"
-        >
-          <td colspan="2" class="py-1">
-            <!-- description is shown via the info icon, not Tag's own tooltip -->
-            <Tag :tag="{ ...tag, description: null }" class="w-100" />
-          </td>
-          <td>
-            <MapLegendDescription
-              v-if="tag.description"
-              :name="tag.label ?? tag.tag"
-              :description="tag.description"
-            />
-          </td>
-          <td class="ps-2 font-weight-thin text-right counter">
-            {{ selectedIssuesTagCount[tag.tag] ?? 0 }}
-          </td>
-        </tr>
-      </tbody>
-    </v-table>
+    <div class="legend-list categories-list pa-2">
+      <table>
+        <tbody>
+          <tr
+            v-for="item in usedCategories"
+            :key="item.id"
+            class="legend-item clickable"
+            :class="{ 'legend-item--disabled': !isCategoryVisible(item.id) }"
+            density="compact"
+            tabindex="0"
+            role="checkbox"
+            :aria-checked="isCategoryVisible(item.id)"
+            @click="toggleCategoryVisibility(item.id)"
+            @keydown.enter.prevent="toggleCategoryVisibility(item.id)"
+            @keydown.space.prevent="toggleCategoryVisibility(item.id)"
+          >
+            <td>
+              <LegendIndicator :legend="item" :size="24" />
+            </td>
+            <td class="text-body-2 text-truncate pa-2">
+              {{ item.name }}
+            </td>
+            <td>
+              <MapLegendDescription
+                v-if="item.description"
+                :name="item.name"
+                :description="item.description"
+              />
+            </td>
+            <td class="ps-2 font-weight-thin text-right counter">
+              {{ countIssues[item.id] }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div v-if="usedTags.length" class="legend-list tags-list pa-2">
+      <table>
+        <tbody>
+          <tr
+            v-for="tag in usedTags"
+            :key="`tag-${tag.tag}`"
+            class="legend-item clickable"
+            :class="{ 'legend-item--disabled': isTagDisabled(tag.tag) }"
+            density="compact"
+            tabindex="0"
+            role="checkbox"
+            :aria-checked="hasTag(tag.tag)"
+            :aria-disabled="isTagDisabled(tag.tag)"
+            @click="onTagClick(tag.tag)"
+            @keydown.enter.prevent="onTagClick(tag.tag)"
+            @keydown.space.prevent="onTagClick(tag.tag)"
+          >
+            <td colspan="2" class="py-1">
+              <!-- description is shown via the info icon, not Tag's own tooltip -->
+              <Tag :tag="{ ...tag, description: null }" class="w-100" />
+            </td>
+            <td>
+              <MapLegendDescription
+                v-if="tag.description"
+                :name="tag.label ?? tag.tag"
+                :description="tag.description"
+              />
+            </td>
+            <td class="ps-2 font-weight-thin text-right counter">
+              {{ selectedIssuesTagCount[tag.tag] ?? 0 }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -132,21 +136,19 @@ const countIssues = computed(() => {
   padding: 0;
 }
 
-/* Categorieën scrollen nooit: deze moeten altijd volledig zichtbaar zijn. */
-.categories-list {
-  flex: 0 0 auto;
+.legend-list table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.875rem;
 }
 
 /*
- * Vuetify rendert de daadwerkelijke scrollcontainer als een interne
- * .v-table__wrapper div (niet het buitenste .v-table-element), dus
- * overflow en scrollbar-gutter moeten daar worden toegepast (style is niet
- * scoped, dus zonder :deep()).
- * We forceren scrollbar-gutter: stable hier ook (zelfs zonder scrollbar),
- * zodat deze tabel dezelfde breedte reserveert als de tags-tabel eronder.
- * Zo blijven de tellerkolommen van beide tabellen mooi uitgelijnd.
+ * Categorieën scrollen nooit: deze moeten altijd volledig zichtbaar zijn.
+ * scrollbar-gutter reserveert dezelfde breedte als de tags-tabel eronder,
+ * zodat de tellerkolommen van beide tabellen uitgelijnd blijven.
  */
-.categories-list .v-table__wrapper {
+.categories-list {
+  flex: 0 0 auto;
   overflow-y: hidden;
   scrollbar-gutter: stable;
 }
@@ -155,14 +157,7 @@ const countIssues = computed(() => {
 .tags-list {
   flex: 0 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.tags-list .v-table__wrapper {
   overflow-y: auto;
-  height: auto;
-  min-height: 0;
   max-height: var(--legend-tags-max-height, 10em);
   scrollbar-gutter: stable;
 }

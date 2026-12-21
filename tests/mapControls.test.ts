@@ -65,7 +65,6 @@ const OlStub = defineComponent({
 
 const stubs = {
   ...uiStubs,
-  VTable: Slot,
   VIcon: true,
   VTooltip: Slot,
   VFadeTransition: Slot,
