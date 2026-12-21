@@ -24,7 +24,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | S7 Matomo-proxy                          | Laag       | Opgelost                                                                                                          |
 | S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                                                     |
 | S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                                                           |
-| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                                                    |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | Opgelost: oude sleutel ongeldig, LocationIQ beperkt tot eigen domein                                              |
 | C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257))                                 |
 | P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252))                                 |
 | P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                                                        |
@@ -125,8 +125,8 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 
 **Reactie:**
 
-- Thunderforest: _In te vullen: is de oude sleutel ingetrokken?_
-- LocationIQ: _In te vullen: is de sleutel beperkt tot `*.kaart.fietsersbond.nl`?_
+- Thunderforest: de oude sleutel is niet meer geldig. Getest op 21 december: een tegelverzoek met die sleutel geeft 401. De app gebruikt Thunderforest niet meer.
+- LocationIQ: de sleutel is beperkt tot de eigen domeinen. Getest op 21 december: met de Referer van een afdelingssite werkt de zoekfunctie; zonder Referer of met een vreemd domein geeft LocationIQ 403 "Access restricted". Buiten de browser is een Referer na te maken; dat is de grens van een publieke sleutel, en het dagelijkse quotum beperkt de schade.
 
 ### C1 CI- en deploy-hardening
 
