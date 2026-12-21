@@ -5,21 +5,9 @@ import type { Issue, NewIssue } from "~~/shared/types/Issue";
  * Use this when you only need the methods and don't need to subscribe to issues data
  */
 export function useIssuesMethods() {
-  const { token } = useAuth();
-
-  const headers = computed(() => {
-    if (!token.value) return undefined;
-    // Remove "Bearer " if it's already there, then add it back
-    const cleanToken = token.value.replace(/^Bearer\s+/i, "");
-    return {
-      Authorization: `Bearer ${cleanToken}`,
-    };
-  });
-
   function get(id: number | string) {
     return $fetch<Issue>(`/api/issues/${id}`, {
       method: "GET",
-      headers: headers.value,
     });
   }
 
@@ -29,7 +17,6 @@ export function useIssuesMethods() {
       updated_at: string | null;
     }>(`/api/issues/${id}/updated-by`, {
       method: "GET",
-      headers: headers.value,
     });
   }
 
@@ -37,7 +24,6 @@ export function useIssuesMethods() {
     const issue = await $fetch<Issue>("/api/issues", {
       method: "POST",
       body,
-      headers: headers.value,
     });
     return issue;
   }
@@ -46,7 +32,6 @@ export function useIssuesMethods() {
     const issue = await $fetch<Issue>(`/api/issues/${id}`, {
       method: "PATCH",
       body,
-      headers: headers.value,
     });
     return issue;
   }
@@ -55,14 +40,12 @@ export function useIssuesMethods() {
     return $fetch<{ slug: string }>("/api/issues/slug", {
       method: "POST",
       body: { slug, issueId },
-      headers: headers.value,
     });
   }
 
   async function remove(id: number) {
     const result = await $fetch<{ id: number }>(`/api/issues/${id}`, {
       method: "DELETE",
-      headers: headers.value,
     });
     return { id: result.id };
   }
@@ -72,7 +55,6 @@ export function useIssuesMethods() {
     return $fetch<{ ids: number[] }>("/api/issues/bulk-delete", {
       method: "POST",
       body: { ids },
-      headers: headers.value,
     });
   }
 

@@ -34,8 +34,8 @@
 
 <script setup lang="ts">
 definePageMeta({
-  middleware: "sidebase-auth",
-  auth: { unauthenticatedOnly: false, navigateUnauthenticatedTo: "/kaart" },
+  middleware: "auth",
+  navigateUnauthenticatedTo: "/kaart",
 });
 
 const { singular } = useIssueTerms();

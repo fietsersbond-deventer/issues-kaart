@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { getDb } from "./db";
-import { hashToken } from "./tokenUtils";
+import { hashToken } from "./sessions";
 import { appUrl } from "./appUrl";
 import { escapeHtml } from "~~/shared/utils/escapeHtml";
 

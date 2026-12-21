@@ -5,14 +5,13 @@
  */
 export function useIssueNotifications() {
   const snackbar = useSharedSnackbar();
-  const { status, data: authData } = useAuth();
-  const isAuthenticated = computed(() => status.value === "authenticated");
+  const { user: authData, loggedIn } = useUserSession();
   const ws = useRealtime();
   const { singular, plural, capitalSingular } = useIssueTerms();
 
   // Subscribe to WebSocket messages and show appropriate notifications
   const unsubscribe = ws.subscribe((parsed) => {
-    if (!isAuthenticated.value) return;
+    if (!loggedIn.value) return;
 
     switch (parsed.type) {
       case "issue-created": {

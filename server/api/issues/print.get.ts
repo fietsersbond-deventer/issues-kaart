@@ -2,7 +2,6 @@ import { getLastCommentsForIssueIds } from "~~/server/utils/comments";
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds } from "~~/server/utils/issueTags";
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { PrintIssue } from "~~/shared/types/Issue";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 
@@ -34,7 +33,7 @@ type PrintIssueRow = {
  * Returned most recently changed first, as in the list.
  */
 export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
-  requireUserSession(event);
+  await requireUserSession(event);
   const { ids: idsParam } = getQuery(event);
   if (typeof idsParam !== "string" || !/^\d+(,\d+)*$/.test(idsParam)) {
     throw createError({ statusCode: 400, message: "Invalid ids parameter" });

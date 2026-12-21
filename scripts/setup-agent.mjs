@@ -30,17 +30,13 @@ export function configureEnvironment(root) {
         "NUXT_DB_PATH=/path/to/fietsersbond.sqlite3",
         `NUXT_DB_PATH=${JSON.stringify(join(dataPath, "development.sqlite3"))}`,
       );
-    writeFileSync(
-      envPath,
-      `${content}\nAUTH_ORIGIN=http://localhost:3000/api/auth\n`,
-      { flag: "wx", mode: 0o600 },
-    );
+    writeFileSync(envPath, content, { flag: "wx", mode: 0o600 });
   }
   const environment = parse(readFileSync(envPath));
-  const jwtSecret = environment.NUXT_JWT_SECRET;
-  if (!jwtSecret || jwtSecret.length < 32 || /<.*>/.test(jwtSecret)) {
+  const appSecret = environment.NUXT_APP_SECRET;
+  if (!appSecret || appSecret.length < 32 || /<.*>/.test(appSecret)) {
     throw new Error(
-      "Set a local NUXT_JWT_SECRET of at least 32 characters in .env.",
+      "Set a local NUXT_APP_SECRET of at least 32 characters in .env.",
     );
   }
   const dbPath = environment.NUXT_DB_PATH;

@@ -14,7 +14,7 @@ bash scripts/setup-agent.sh --with-e2e    # ook Chromium + systeemlibraries en b
 Setup werkt vanuit iedere directory en stopt bij de eerste fout. Herhalen behoudt
 `.env`, geheimen, accounts en bestaande data. Dependencies worden met de frozen
 lockfile geïnstalleerd. Een nieuwe `.env` krijgt willekeurige geheimen, een
-absoluut pad naar `.data/development.sqlite3` en een lokale `AUTH_ORIGIN`.
+absoluut pad naar `.data/development.sqlite3`.
 De lokale admincredentials staan in `.data/local-login.json`. Beide bestanden
 worden met rechten 0600 aangemaakt en zijn genegeerd door Git.
 

@@ -30,7 +30,7 @@
       <template #actions>
         <IssueFilter />
         <v-btn
-          v-if="status === 'authenticated' && !isSelectingIssues"
+          v-if="loggedIn && !isSelectingIssues"
           icon="mdi-checkbox-multiple-marked-outline"
           variant="text"
           aria-label="Selecteren"
@@ -111,15 +111,7 @@ const {
   removeMany: removeIssues,
 } = useIssuesMethods();
 const { showError } = useSnackbar();
-const { token, status } = useAuth();
-const authHeaders = computed(() => {
-  if (!token.value) return undefined;
-  // Remove "Bearer " if it's already there, then add it back
-  const cleanToken = token.value.replace(/^Bearer\s+/i, "");
-  return {
-    Authorization: `Bearer ${cleanToken}`,
-  };
-});
+const { loggedIn } = useUserSession();
 
 const route = useRoute();
 const router = useRouter();
@@ -334,7 +326,8 @@ const {
   refresh: refreshResults,
 } = await useFetch<SearchResponse>("/api/issues/search", {
   query,
-  headers: authHeaders,
+  // Ingelogd zie je meer resultaten; opnieuw zoeken na in- of uitloggen.
+  watch: [loggedIn],
   dedupe: "cancel",
 });
 
@@ -387,9 +380,7 @@ const {
   removeSelected,
   clearSelected,
 } = useIssueSelection();
-const isSelectingIssues = computed(
-  () => status.value === "authenticated" && isSelecting.value,
-);
+const isSelectingIssues = computed(() => loggedIn.value && isSelecting.value);
 const selectingAll = ref(false);
 
 async function selectAllResults() {
@@ -397,7 +388,6 @@ async function selectAllResults() {
   try {
     const { ids } = await $fetch<{ ids: number[] }>("/api/issues/search", {
       query: { idsOnly: "1", search: urlSearch.value, ...filterQuery.value },
-      headers: authHeaders.value,
     });
     addSelected(ids);
   } catch (error) {

@@ -1,6 +1,6 @@
 <template>
   <div class="wrapper">
-    <v-toolbar v-if="status === 'authenticated'">
+    <v-toolbar v-if="loggedIn">
       <Toolbar>
         <template v-if="!isEditing">
           <v-btn v-if="!isConnected" variant="text" color="error" disabled>
@@ -78,7 +78,7 @@ import { isExistingIssue } from "~~/shared/types/Issue";
 
 const route = useRoute("kaart-id");
 const { id } = route.params;
-const { status } = useAuth();
+const { loggedIn } = useUserSession();
 const showEditDialog = ref(false);
 const { isEditing, setEditing, toggleEditing } = useIsEditing();
 const { issue, loadError } = storeToRefs(useSelectedIssue());

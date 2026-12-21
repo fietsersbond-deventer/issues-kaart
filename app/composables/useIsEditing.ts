@@ -1,5 +1,5 @@
 export const useIsEditing = () => {
-  const { status } = useAuth();
+  const { loggedIn } = useUserSession();
   const isEditing = useState<boolean>("isEditing", () => false);
   const setEditing = (value: boolean) => {
     isEditing.value = value;
@@ -9,7 +9,7 @@ export const useIsEditing = () => {
     isEditing.value = !isEditing.value;
   };
 
-  watch(status, () => {
+  watch(loggedIn, () => {
     isEditing.value = false; // Reset editing state when authenticated
   });
 

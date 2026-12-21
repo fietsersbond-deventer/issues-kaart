@@ -47,7 +47,7 @@ const password = ref("");
 const error = ref("");
 const isLoading = ref(false);
 
-const { signIn } = useAuth();
+const { fetch: refreshSession } = useUserSession();
 const route = useRoute();
 
 /**
@@ -64,7 +64,7 @@ const callbackUrl = computed(() => {
   ) {
     return redirect;
   }
-  return "/";
+  return "/kaart";
 });
 
 async function handleSubmit() {
@@ -72,10 +72,12 @@ async function handleSubmit() {
   isLoading.value = true;
 
   try {
-    await signIn(
-      { username: username.value, password: password.value },
-      { callbackUrl: callbackUrl.value },
-    );
+    await $fetch("/api/auth/login", {
+      method: "POST",
+      body: { username: username.value, password: password.value },
+    });
+    await refreshSession();
+    await navigateTo(callbackUrl.value);
   } catch (e) {
     console.error(e);
     error.value = "Ongeldige gebruikersnaam of wachtwoord.";

@@ -1,4 +1,4 @@
-import { requireAdminSession } from "~~/server/utils/requireUserSession";
+import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { downloadImage, MAX_IMAGE_BYTES } from "~~/server/utils/downloadImage";
 import { storeImportImage } from "~~/server/utils/importImages";
 

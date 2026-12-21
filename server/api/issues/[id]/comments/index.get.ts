@@ -1,9 +1,8 @@
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
 import { getCommentsForIssue } from "~~/server/utils/comments";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const issueId = Number(getRouterParam(event, "id"));
   if (isNaN(issueId)) {

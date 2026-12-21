@@ -9,15 +9,8 @@ export type LegendUsage = Record<
 >;
 
 export const useCategories = defineStore("categories", () => {
-  const { token } = useAuth();
-
-  const headers = computed(() => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token.value?.replace("Bearer ", "")}`,
-  }));
-
   // Use manual refresh approach for better reactivity control
-  const { data: categories, refresh } = useFetch<Legend[]>("/api/legends", {});
+  const { data: categories, refresh } = useFetch<Legend[]>("/api/legends");
 
   // Changes by other clients, and those missed while disconnected.
   const ws = useRealtime();
@@ -37,9 +30,7 @@ export const useCategories = defineStore("categories", () => {
           used_by_issues: Array<{ id: number; slug: string; title: string }>;
         }
       >
-    >("/api/admin/legends/usage", {
-      headers: headers.value,
-    });
+    >("/api/admin/legends/usage");
     return result as LegendUsage;
   }
 
@@ -47,7 +38,6 @@ export const useCategories = defineStore("categories", () => {
     const result = await $fetch<Legend>("/api/legends", {
       method: "POST",
       body: legend,
-      headers: headers.value,
     });
     await refresh();
     return result;
@@ -57,7 +47,6 @@ export const useCategories = defineStore("categories", () => {
     const result = await $fetch<Legend>(`/api/legends/${id}`, {
       method: "PATCH",
       body: updates,
-      headers: headers.value,
     });
 
     // Refresh the data from server to ensure UI updates
@@ -69,7 +58,6 @@ export const useCategories = defineStore("categories", () => {
   async function remove(id: number) {
     const result = await $fetch<{ success: boolean }>(`/api/legends/${id}`, {
       method: "DELETE",
-      headers: headers.value,
     });
 
     if (result.success) {

@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import type { PrintColumn } from "~/composables/usePrintColumns";
 
-definePageMeta({ middleware: "sidebase-auth" });
+definePageMeta({ middleware: "auth" });
 const { plural, capitalPlural } = useIssueTerms();
 useTitle(computed(() => `${capitalPlural.value} afdrukken`));
 

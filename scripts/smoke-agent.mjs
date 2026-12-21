@@ -16,8 +16,8 @@ import { DOMParser } from "@xmldom/xmldom";
  * Hiervoor moeten de build en het lokale adminaccount al beschikbaar zijn.
  *
  * Let op: dit gebruikt de lokale database uit de configuratie, geen aparte
- * testdatabase. De server voert migraties uit; login en tokenrotatie wijzigen
- * refresh-tokens. configureEnvironment kan een ontbrekende lokale .env aanmaken
+ * testdatabase. De server voert migraties uit; inloggen en uitloggen wijzigen
+ * de sessies. configureEnvironment kan een ontbrekende lokale .env aanmaken
  * en controleert bestaande configuratie zonder die te overschrijven.
  */
 const root = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -176,45 +176,42 @@ try {
     signal: AbortSignal.timeout(5000),
   });
   const body = await response.json();
-  if (response.status !== 200 || !body.token || body.user?.role !== "admin")
+  const setCookie = response.headers
+    .getSetCookie()
+    .find((header) => header.startsWith("nuxt-auth-session="));
+  if (response.status !== 200 || body.user?.role !== "admin" || !setCookie)
     throw new Error("Local admin login failed.");
-  const cookies = {
-    "auth.token": body.token,
-    "auth.refresh-token": body.refreshToken,
-  };
-  // Neem Set-Cookie over zoals een browser dat doet. Twee opeenvolgende verzoeken
-  // bewijzen dat SSR het vervangende refresh-token bewaart en niet het oude hergebruikt.
-  for (let request = 0; request < 2; request++) {
-    const previousRefreshToken = cookies["auth.refresh-token"];
-    const page = await fetch(`${baseUrl}/lijst`, {
-      headers: {
-        ...browserHeaders,
-        cookie: Object.entries(cookies)
-          .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
-          .join("; "),
-      },
+  if (!/;\s*HttpOnly/i.test(setCookie))
+    throw new Error("Session cookie is not HttpOnly.");
+  const cookie = setCookie.split(";", 1)[0];
+  const session = () =>
+    fetch(`${baseUrl}/api/_auth/session`, {
+      headers: { cookie },
       signal: AbortSignal.timeout(5000),
-    });
-    if (page.status !== 200)
-      throw new Error(`Authenticated list returned ${page.status}.`);
-    for (const header of page.headers.getSetCookie()) {
-      const pair = header.split(";", 1)[0];
-      const separator = pair.indexOf("=");
-      const name = pair.slice(0, separator);
-      if (Object.hasOwn(cookies, name))
-        cookies[name] = decodeURIComponent(pair.slice(separator + 1));
-    }
-    if (
-      !cookies["auth.token"] ||
-      !cookies["auth.refresh-token"] ||
-      cookies["auth.refresh-token"] === previousRefreshToken
-    ) {
-      throw new Error("SSR did not preserve rotated authentication cookies.");
-    }
-    await page.text();
-  }
+    }).then((sessionResponse) => sessionResponse.json());
+  const active = await session();
+  if (active.user?.role !== "admin" || "secure" in active)
+    throw new Error(
+      "Session endpoint did not return the admin without secrets.",
+    );
+  const page = await fetch(`${baseUrl}/lijst`, {
+    headers: { ...browserHeaders, cookie },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (page.status !== 200)
+    throw new Error(`Authenticated list returned ${page.status}.`);
+  await page.text();
+  // Uitloggen trekt de sessie in de database in: dezelfde cookie werkt daarna niet meer.
+  const logout = await fetch(`${baseUrl}/api/_auth/session`, {
+    method: "DELETE",
+    headers: { cookie },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!logout.ok) throw new Error(`Logout returned ${logout.status}.`);
+  if ((await session()).user)
+    throw new Error("Session cookie still works after logout.");
   console.log(
-    "HTTP smoke passed: homepage, login, list, issues API, admin login and SSR token rotation.",
+    "HTTP smoke passed: homepage, login, list, issues API, admin login, session and logout.",
   );
 } catch (error) {
   console.error(`HTTP smoke failed: ${error.message}`);

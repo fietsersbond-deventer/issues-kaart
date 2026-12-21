@@ -6,19 +6,8 @@ const TEXTS_KEY = "texts";
 // SSR asynchroon; gebruik daarom useCachedTexts in layout-componenten die
 // synchroon moeten renderen (zoals de app-bar) en laad de teksten in app.vue.
 export function useTexts() {
-  const { token } = useAuth();
   const { data: texts, refresh } = useFetch<TextEntry[]>("/api/texts", {
     key: TEXTS_KEY,
-  });
-
-  const headers = computed(() => {
-    if (!token.value) {
-      return undefined;
-    }
-
-    return {
-      Authorization: `Bearer ${token.value.replace(/^Bearer\s+/i, "")}`,
-    };
   });
 
   function getText(key: string): TextEntry | undefined {
@@ -29,7 +18,6 @@ export function useTexts() {
     const entry = await $fetch<TextEntry>(`/api/texts/${key}`, {
       method: "PATCH",
       body: { text },
-      headers: headers.value,
     });
     await refresh();
     return entry;
@@ -49,17 +37,5 @@ export function useCachedTexts() {
 }
 
 export function useAdminTexts() {
-  const { token } = useAuth();
-
-  const headers = computed(() => {
-    if (!token.value) {
-      return undefined;
-    }
-
-    return {
-      Authorization: `Bearer ${token.value.replace(/^Bearer\s+/i, "")}`,
-    };
-  });
-
-  return useFetch<AdminTextEntry[]>("/api/admin/texts", { headers });
+  return useFetch<AdminTextEntry[]>("/api/admin/texts");
 }

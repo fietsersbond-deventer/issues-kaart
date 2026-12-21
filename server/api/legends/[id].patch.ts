@@ -1,6 +1,5 @@
 import { emitEvent } from "~~/server/utils/serverEvents";
 import type { LegendRow } from "~~/shared/types/LegendRow";
-import { requireUserSession } from "~~/server/utils/requireUserSession";
 import type { Legend } from "~~/server/database/schema";
 import { getDb } from "~~/server/utils/db";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
@@ -8,7 +7,7 @@ import { toLegendType } from "~~/server/utils/typeConversions";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const id = getRouterParam(event, "id");
   if (!id) {

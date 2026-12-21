@@ -9,7 +9,7 @@
 // - useRealtime: `peerId` is gezet zolang de server de gebruiker kent
 //   (verbonden); `send` onthoudt wat naar de server ging; `subscribe` bewaart
 //   de luisteraar, zodat de test berichten van de server kan nabootsen;
-// - useAuth: ingelogd als gebruiker 1 ("Me");
+// - useUserSession: ingelogd als gebruiker 1 ("Me");
 // - useSnackbar: onthoudt alleen welke meldingen getoond moesten worden;
 // - useSelectedIssue: onderwerp 1 is geselecteerd.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,7 +68,7 @@ const socket = {
   send: vi.fn(),
   subscribe: vi.fn(),
 };
-const status = ref("authenticated");
+const loggedIn = ref(true);
 const user = ref<{ id: number; name: string } | null>({ id: 1, name: "Me" });
 const snackbar = {
   showPersistent: vi.fn(),
@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   socket.peerId.value = null;
   selectedId.value = 1;
-  status.value = "authenticated";
+  loggedIn.value = true;
   user.value = { id: 1, name: "Me" };
   // Na afmelden komen berichten niet meer bij de luisteraar aan.
   socket.subscribe.mockImplementation((listener) => {
@@ -97,7 +97,7 @@ beforeEach(() => {
     return () => (receive = () => {});
   });
   getSocket.mockReturnValue(socket);
-  vi.stubGlobal("useAuth", () => ({ status, data: user }));
+  vi.stubGlobal("useUserSession", () => ({ loggedIn, user }));
   vi.stubGlobal("useSnackbar", () => snackbar);
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useSelectedIssue", () => ({ selectedId }));
@@ -202,7 +202,7 @@ describe("verbindingsstatus", () => {
     mountComposable(useConnectionStatus);
     await vi.advanceTimersByTimeAsync(WARNING_DELAY_MS);
 
-    status.value = "unauthenticated";
+    loggedIn.value = false;
     await nextTick();
 
     expect(snackbar.hide).toHaveBeenCalledTimes(1);
@@ -480,11 +480,11 @@ describe("locks op onderwerpen", () => {
       // Uitloggen verbreekt de verbinding; de server geeft de locks dan vrij.
       const store = await connectedLocks();
       store.acquireLock(9);
-      status.value = "unauthenticated";
+      loggedIn.value = false;
       await disconnect();
       socket.send.mockClear();
 
-      status.value = "authenticated";
+      loggedIn.value = true;
       await connect();
 
       expect(sentMessages()).toEqual(["lockIssue 9"]);

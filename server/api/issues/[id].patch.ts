@@ -19,7 +19,7 @@ import {
 } from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
   const id = getRouterParam(event, "id");
   if (!id) {
     throw createError({

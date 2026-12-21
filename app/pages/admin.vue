@@ -60,7 +60,7 @@ definePageMeta({
   navTitle: "Beheer",
 
   middleware: [
-    "sidebase-auth",
+    "auth",
     function (to) {
       if (to.path === "/admin") {
         return "/admin/legends";

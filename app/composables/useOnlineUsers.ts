@@ -4,8 +4,7 @@ import type { OnlineUser } from "~~/shared/types/WebSocketMessages";
 
 export const useOnlineUsers = defineStore("onlineUsers", () => {
   // Extract the user's authentication data
-  const { data: authData, status } = useAuth();
-  const isAuthenticated = computed(() => status.value === "authenticated");
+  const { user: authData, loggedIn } = useUserSession();
 
   const realtime = useRealtime();
 
@@ -41,7 +40,7 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
   watch(
     onlineUsers,
     (newUsers, oldUsers) => {
-      if (!isAuthenticated.value || !currentUser.value) return;
+      if (!loggedIn.value || !currentUser.value) return;
 
       // Skip notifications on initial load or when reconnecting
       if (oldUsers.length === 0) {

@@ -58,6 +58,9 @@ export default defineNuxtConfig({
       // Auth token voor API toegang
       authToken: process.env.MATOMO_AUTH_TOKEN,
     },
+    // Sessiecookie van nuxt-auth-utils; even lang geldig als de sessie in de
+    // database (SESSION_MAX_AGE_SECONDS in server/utils/sessions.ts).
+    session: { maxAge: 60 * 60 * 24 * 7 },
     nodemailer: {
       host: process.env.NUXT_NODEMAILER_HOST,
       port: Number(process.env.NUXT_NODEMAILER_PORT) || 587,
@@ -101,7 +104,7 @@ export default defineNuxtConfig({
   },
   modules: [
     "@nuxt/eslint",
-    "@sidebase/nuxt-auth",
+    "nuxt-auth-utils",
     "vuetify-nuxt-module",
     "@pinia/nuxt",
     "nuxt-nodemailer",
@@ -117,42 +120,6 @@ export default defineNuxtConfig({
     sources: ["/api/sitemap/urls"],
     exclude: ["/admin/**", "/login", "/reset-password/**", "/kaart/new"],
     cacheMaxAgeSeconds: 60,
-  },
-  auth: {
-    baseURL: process.env.AUTH_ORIGIN,
-    provider: {
-      type: "local",
-      // Secure in productie: de cookies gaan dan alleen over HTTPS. Niet
-      // httpOnly: de local provider leest het token in de browser.
-      token: {
-        secureCookieAttribute: process.env.NODE_ENV === "production",
-      },
-      session: {
-        // hiervan wordt de typescript SessionData type gegenereerd
-        dataType: {
-          id: "string",
-          username: "string",
-          name: "string",
-          role: "string",
-        },
-      },
-      endpoints: {
-        signIn: { path: "/login", method: "post" },
-        signOut: false,
-        getSession: { path: "/session", method: "get" },
-      },
-      refresh: {
-        isEnabled: true,
-        refreshOnlyToken: false,
-        endpoint: { path: "/refresh", method: "post" },
-        token: {
-          secureCookieAttribute: process.env.NODE_ENV === "production",
-        },
-      },
-    },
-    sessionRefresh: {
-      enableOnWindowFocus: false,
-    },
   },
   nitro: {
     // Responsecache op schijf in plaats van in het geheugen.

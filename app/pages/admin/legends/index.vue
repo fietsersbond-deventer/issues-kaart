@@ -37,10 +37,6 @@ import type { Legend as DbLegend } from "~~/server/database/schema";
 import type { Legend } from "~~/shared/types/Legend";
 import type { LegendUsage } from "~/composables/useCategories";
 
-definePageMeta({
-  middleware: ["sidebase-auth"],
-});
-
 useTitle("Categorieën");
 
 const categoriesStore = useCategories();

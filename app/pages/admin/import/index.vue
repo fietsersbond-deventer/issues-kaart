@@ -120,9 +120,9 @@ import {
   nearestCategoryColor,
 } from "~~/shared/utils/categoryColors";
 
+// Inloggen controleert admin.vue al; deze pagina is alleen voor admins.
 definePageMeta({
   middleware: [
-    "sidebase-auth",
     function () {
       const { isAdmin } = useRoles();
       return isAdmin.value || "/admin";

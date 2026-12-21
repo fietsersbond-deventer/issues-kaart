@@ -10,13 +10,11 @@ const WARNING_DELAY_MS = 3000;
  */
 export const useConnectionStatus = createSharedComposable(() => {
   const { peerId } = useRealtime();
-  const { status: authStatus } = useAuth();
+  const { loggedIn } = useUserSession();
   const { showPersistent, hide, showMessage } = useSnackbar();
 
   const isConnected = computed(() => peerId.value !== null);
-  const isLost = computed(
-    () => authStatus.value === "authenticated" && !isConnected.value,
-  );
+  const isLost = computed(() => loggedIn.value && !isConnected.value);
 
   let warningShown = false;
   const warning = useTimeoutFn(

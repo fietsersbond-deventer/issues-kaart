@@ -1,9 +1,5 @@
 import bcrypt from "bcryptjs";
-import type { User } from "~~/server/database/schema";
-import {
-  generateAccessToken,
-  generateRefreshToken,
-} from "../../utils/tokenUtils";
+import { createSession, revokeSession } from "~~/server/utils/sessions";
 import { getDb } from "~~/server/utils/db";
 
 /** Zelfde kostfactor als de opgeslagen hashes, voor logins zonder bruikbare hash. */
@@ -47,28 +43,19 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  try {
-    // Create access token and refresh token
-    const [accessToken, refreshToken] = await Promise.all([
-      generateAccessToken(user as Omit<User, "created_at" | "password_hash">),
-      generateRefreshToken(user.id as number),
-    ]);
-
-    return {
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        role: user.role,
-      },
-      token: accessToken,
-      refreshToken: refreshToken,
-    };
-  } catch (error) {
-    console.error("Error creating JWT:", error);
-    throw createError({
-      statusCode: 500,
-      message: "Interne serverfout",
-    });
-  }
+  const sessionUser = {
+    id: Number(user.id),
+    username: String(user.username),
+    name: typeof user.name === "string" ? user.name : null,
+    role: String(user.role),
+  };
+  // Een eerdere sessie in deze browser (bijv. van iemand anders) vervalt.
+  const previous = (await getUserSession(event)).secure?.sessionToken;
+  if (previous) revokeSession(previous);
+  // Het token staat in het secure-deel: dat gaat nooit naar de browser.
+  await replaceUserSession(event, {
+    user: sessionUser,
+    secure: { sessionToken: createSession(sessionUser.id) },
+  });
+  return { user: sessionUser };
 });

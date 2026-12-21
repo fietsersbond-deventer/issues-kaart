@@ -5,7 +5,7 @@ import {
   deletePasswordResetTokens,
   findPasswordResetUserId,
 } from "~~/server/utils/passwordResetTokens";
-import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
+import { revokeAllUserSessions } from "~~/server/utils/sessions";
 
 function hashPassword(password: string): string {
   const salt = bcrypt.genSaltSync(10);
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
       userId,
     );
     deletePasswordResetTokens(userId);
-    revokeAllUserRefreshTokens(userId);
+    revokeAllUserSessions(userId);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

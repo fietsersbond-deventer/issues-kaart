@@ -62,13 +62,6 @@ const isOpen = computed({
   set: (val: boolean) => emit("update:modelValue", val),
 });
 
-const { token } = useAuth();
-const authHeaders = computed(() => {
-  if (!token.value) return undefined;
-  const cleanToken = token.value.replace(/^Bearer\s+/i, "");
-  return { Authorization: `Bearer ${cleanToken}` };
-});
-
 const streetViewUrl = ref("");
 const isParsing = ref(false);
 const parseError = ref("");
@@ -101,7 +94,6 @@ async function fetchStreetViewPreview() {
       {
         method: "POST",
         body: { url },
-        headers: authHeaders.value,
       },
     );
   } catch (error) {

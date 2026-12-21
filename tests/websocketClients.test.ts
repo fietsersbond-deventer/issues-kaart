@@ -6,7 +6,7 @@
 // De nep geeft een socket terug met een status-ref (begint op "CLOSED") en
 // spionnen voor send/open/close. Berichten van de server worden nagebootst door
 // de callbacks aan te roepen die useRealtime aan useWebSocket meegaf.
-// useAuth levert een token-ref (begint op null); de pagina draait op
+// useUserSession levert een user-ref (begint op null); de pagina draait op
 // https://example.test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
@@ -36,7 +36,7 @@ let socket: {
   open: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
 };
-let token: ReturnType<typeof ref<string | null>>;
+let user: ReturnType<typeof ref<{ id: number } | null>>;
 
 beforeEach(() => {
   // Elke test begint met een nieuwe gedeelde verbinding.
@@ -50,8 +50,8 @@ beforeEach(() => {
     close: vi.fn(),
   };
   useWebSocketMock.mockReset().mockReturnValue(socket);
-  token = ref<string | null>(null);
-  vi.stubGlobal("useAuth", () => ({ token }));
+  user = ref<{ id: number } | null>(null);
+  vi.stubGlobal("useUserSession", () => ({ user }));
   vi.stubGlobal("useRequestURL", () => new URL("https://example.test/lijst"));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -86,8 +86,8 @@ async function setSocketStatus(status: string) {
   await nextTick();
 }
 
-async function setToken(value: string | null) {
-  token.value = value;
+async function setUser(value: { id: number } | null) {
+  user.value = value;
   await nextTick();
 }
 
@@ -286,27 +286,23 @@ describe("opnieuw verbinden", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("verbindt pas opnieuw als het token verandert", async () => {
+  it("verbindt pas opnieuw als de gebruiker verandert", async () => {
     await useRealtimeInScope();
 
     expect(socket.open).not.toHaveBeenCalled();
   });
 
-  // De server leest de gebruiker uit de auth-cookie bij het openen van de
-  // verbinding, dus elke tokenwijziging vraagt om een nieuwe verbinding.
+  // De server leest de gebruiker uit de sessiecookie bij het openen van de
+  // verbinding, dus in- of uitloggen vraagt om een nieuwe verbinding.
   it.each([
-    { change: "inloggen", from: null, to: "Bearer login" },
-    {
-      change: "token vernieuwen",
-      from: "Bearer login",
-      to: "Bearer refreshed",
-    },
-    { change: "uitloggen", from: "Bearer refreshed", to: null },
+    { change: "inloggen", from: null, to: { id: 1 } },
+    { change: "uitloggen", from: { id: 1 }, to: null },
+    { change: "wisselen van gebruiker", from: { id: 1 }, to: { id: 2 } },
   ])("verbindt opnieuw na $change", async ({ from, to }) => {
-    token.value = from;
+    user.value = from;
     await useRealtimeInScope();
 
-    await setToken(to);
+    await setUser(to);
 
     expect(socket.open).toHaveBeenCalledTimes(1);
   });

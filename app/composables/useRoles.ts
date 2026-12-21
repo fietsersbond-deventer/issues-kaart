@@ -24,7 +24,7 @@ const roles: RoleDefinition[] = ROLES.map((name) => ({
 }));
 
 export function useRoles() {
-  const { data: user } = useAuth();
+  const { user } = useUserSession();
 
   const currentRole = computed<Role | null>(() => {
     return (user.value?.role as Role) || null;

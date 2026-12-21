@@ -11,7 +11,7 @@
 // - useCategories, useTagsApi: vaste refs en refresh-functies;
 // - useSelectedIssue, useIsEditing: het geselecteerde onderwerp en de
 //   bewerkmodus als refs;
-// - useSharedSnackbar, useAuth: alleen bij de meldingen; ingelogd als gebruiker 1.
+// - useSharedSnackbar, useUserSession: alleen bij de meldingen; ingelogd als gebruiker 1.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import type { AnyWebSocketMessage } from "../shared/types/WebSocketMessages";
@@ -384,14 +384,14 @@ describe("meldingen bij wijzigingen", () => {
   const OTHER = 2;
   const showMessage = vi.fn();
   const showPersistent = vi.fn();
-  const authStatus = ref("authenticated");
+  const loggedIn = ref(true);
 
   beforeEach(() => {
-    authStatus.value = "authenticated";
+    loggedIn.value = true;
     vi.stubGlobal("useSharedSnackbar", () => ({ showMessage, showPersistent }));
-    vi.stubGlobal("useAuth", () => ({
-      status: authStatus,
-      data: ref({ id: String(ME) }),
+    vi.stubGlobal("useUserSession", () => ({
+      loggedIn,
+      user: ref({ id: ME }),
     }));
     const { wrapper } = withSetup(useIssueNotifications);
     cleanups.push(() => wrapper.unmount());
@@ -496,7 +496,7 @@ describe("meldingen bij wijzigingen", () => {
   });
 
   it("toont niets zonder ingelogde gebruiker", () => {
-    authStatus.value = "unauthenticated";
+    loggedIn.value = false;
     receiveFromServer("issue-deleted", {
       id: 1,
       title: "Issue",

@@ -1,4 +1,4 @@
-import { requireAdminSession } from "~~/server/utils/requireUserSession";
+import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import { isRole } from "~~/shared/utils/roles";

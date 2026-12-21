@@ -3,9 +3,10 @@
 //
 // Echt: de route, de gateways (issues, reacties, categorieën en tags, locks,
 // aanwezigheid) en de server-events. Nep: de websocketverbindingen en de
-// tokencontrole. Een nep-peer heeft een naam, request-headers (host localhost)
-// en vangt verstuurde berichten op in `send`. verifyToken accepteert standaard
-// elk token en geeft `testUser` terug. De klok is nep, zodat de opruimtijd na
+// sessiecontrole. Een nep-peer heeft een naam, request-headers (host localhost)
+// en vangt verstuurde berichten op in `send`. De sessiecookie is een nep:
+// getUserSession leest het sessietoken uit de cookie-header, en
+// findSessionUser accepteert standaard elk token en geeft `testUser` terug. De klok is nep, zodat de opruimtijd na
 // het sluiten zonder wachten verstrijkt.
 import type { Peer } from "crossws";
 import {
@@ -19,10 +20,17 @@ import {
 } from "vitest";
 import { getEmitter } from "../server/utils/getEmitter";
 
-const verifyTokenMock = vi.hoisted(() => vi.fn());
-vi.mock("../server/utils/verifyToken", () => ({
-  verifyToken: verifyTokenMock,
+const findSessionUserMock = vi.hoisted(() => vi.fn());
+vi.mock("../server/utils/sessions", () => ({
+  findSessionUser: findSessionUserMock,
 }));
+
+/** Zoals getUserSession van nuxt-auth-utils: het sessietoken uit de cookie. */
+const getUserSessionMock = vi.fn(async (peer: Peer) => {
+  const cookie = peer.request?.headers.get("cookie") ?? "";
+  const token = /nuxt-auth-session=([^;]+)/.exec(cookie)?.[1];
+  return token ? { secure: { sessionToken: token } } : {};
+});
 
 type Handlers = {
   open(peer: Peer): unknown;
@@ -66,7 +74,7 @@ const commentEvents = [
 type FakePeer = ReturnType<typeof fakePeer>;
 
 /**
- * Een nep-peer. Standaard een ingelogde browser op localhost: met auth-cookie
+ * Een nep-peer. Standaard een ingelogde browser op localhost: met sessiecookie
  * "valid" en origin http://localhost. Geef een lege string mee om de cookie of
  * origin weg te laten.
  */
@@ -76,7 +84,7 @@ function fakePeer(
 ) {
   const headers = new Headers({ host: "localhost" });
   if (origin) headers.set("origin", origin);
-  if (token) headers.set("cookie", `other=1; auth.token=${token}`);
+  if (token) headers.set("cookie", `other=1; nuxt-auth-session=${token}`);
   return {
     toString: () => id,
     send: vi.fn(),
@@ -120,6 +128,7 @@ beforeAll(async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("defineWebSocketHandler", (handlers: Handlers) => handlers);
+  vi.stubGlobal("getUserSession", getUserSessionMock);
   ws = (await import("../server/routes/ws")).default as unknown as Handlers;
   // Nitro voert de realtime-plugin uit bij het opstarten.
   vi.stubGlobal("defineNitroPlugin", (plugin: () => void) => plugin);
@@ -129,7 +138,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  verifyTokenMock.mockReset().mockResolvedValue(testUser);
+  findSessionUserMock.mockReset().mockReturnValue(testUser);
+  getUserSessionMock.mockClear();
 });
 
 afterAll(() => {
@@ -144,12 +154,12 @@ afterAll(() => {
 // ---------------------------------------------------------------------------
 
 describe("verbinding openen", () => {
-  it("controleert het token uit de auth-cookie", async () => {
+  it("controleert het sessietoken uit de cookie", async () => {
     const peer = fakePeer("user");
 
     await ws.open(asPeer(peer));
 
-    expect(verifyTokenMock).toHaveBeenLastCalledWith("valid");
+    expect(findSessionUserMock).toHaveBeenLastCalledWith("valid");
     ws.close(asPeer(peer));
   });
 
@@ -194,13 +204,13 @@ describe("verbinding openen", () => {
 
     expect(visitor.close).not.toHaveBeenCalled();
     expect(visitor.send).not.toHaveBeenCalled();
-    // De cookie wordt dan niet eens gecontroleerd.
-    expect(verifyTokenMock).not.toHaveBeenCalled();
+    // De sessie wordt dan niet eens gecontroleerd.
+    expect(findSessionUserMock).not.toHaveBeenCalled();
     ws.close(asPeer(visitor));
   });
 
-  it("behandelt een bezoeker met een verlopen token als anoniem", async () => {
-    verifyTokenMock.mockRejectedValueOnce(new Error("expired"));
+  it("behandelt een bezoeker met een ingetrokken sessie als anoniem", async () => {
+    findSessionUserMock.mockReturnValueOnce(undefined);
     const visitor = fakePeer("expired");
 
     await ws.open(asPeer(visitor));
@@ -211,16 +221,16 @@ describe("verbinding openen", () => {
     ws.close(asPeer(visitor));
   });
 
-  it("negeert een peer die sloot terwijl zijn token werd gecontroleerd", async () => {
-    let finishVerification: (user: typeof testUser) => void = () => {};
-    verifyTokenMock.mockReturnValueOnce(
+  it("negeert een peer die sloot terwijl zijn sessie werd gecontroleerd", async () => {
+    let finishVerification: (session: object) => void = () => {};
+    getUserSessionMock.mockReturnValueOnce(
       new Promise((resolve) => (finishVerification = resolve)),
     );
     const peer = fakePeer("gone");
 
     const opening = ws.open(asPeer(peer));
     ws.close(asPeer(peer));
-    finishVerification(testUser);
+    finishVerification({ secure: { sessionToken: "valid" } });
     await opening;
     getEmitter().emit("issue:created", { id: 3 });
 

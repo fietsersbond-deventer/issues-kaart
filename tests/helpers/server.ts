@@ -4,10 +4,7 @@ import { resolve } from "node:path";
 import type { H3Event } from "h3";
 import { createError } from "h3";
 import { vi } from "vitest";
-import {
-  requireAdminSession,
-  requireUserSession,
-} from "../../server/utils/requireUserSession";
+import { requireAdminSession } from "../../server/utils/requireAdminSession";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 /** A fresh real schema, without contributor data or external services. */
 export async function migratedDatabase() {
@@ -74,7 +71,14 @@ export function routeHarness() {
       responseHeaders.set(name, value),
   );
   vi.stubGlobal("createError", createError);
-  vi.stubGlobal("requireUserSession", requireUserSession);
+  // Zoals requireUserSession van nuxt-auth-utils: de middleware wist een
+  // ingetrokken sessie, dus een ingelogde gebruiker staat in event.context.user.
+  // Async zoals het origineel: een vergeten await laat de 401 dan weglekken.
+  vi.stubGlobal("requireUserSession", async (event: H3Event) => {
+    if (!event.context.user)
+      throw createError({ statusCode: 401, message: "Unauthorized" });
+    return { user: event.context.user };
+  });
   vi.stubGlobal("requireAdminSession", requireAdminSession);
   vi.stubGlobal("getPlainText", getPlainText);
   return { input, event, responseHeaders };

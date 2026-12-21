@@ -2,7 +2,7 @@ import { getDb } from "~~/server/utils/db";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 
 export default defineEventHandler(async (event) => {
-  requireUserSession(event);
+  await requireUserSession(event);
 
   const { slug, issueId }: { slug?: unknown; issueId?: unknown } =
     await readBody(event);

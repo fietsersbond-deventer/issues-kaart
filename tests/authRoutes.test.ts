@@ -1,22 +1,15 @@
-// Inloggen, sessies, refresh tokens en wachtwoordherstel.
+// Inloggen, sessies en wachtwoordherstel.
 //
-// Echt: de route-handlers, tokenUtils, verifyToken, bcrypt en een gemigreerde
-// in-memory database met een beheerder (wachtwoord STRONG_PASSWORD) en een
-// gewone gebruiker. Nep: de Nuxt/H3-laag (routeHarness uit helpers/server: de
-// test vult body en headers zelf in) en de mailer, die alleen de verzonden
-// mails opvangt.
+// Echt: de route-handlers, de middleware, de sessie-hooks, server/utils/sessions,
+// bcrypt en een gemigreerde in-memory database met een beheerder (wachtwoord
+// STRONG_PASSWORD) en een gewone gebruiker. Nep: de Nuxt/H3-laag (routeHarness
+// uit helpers/server), de sessiecookie van nuxt-auth-utils (een object per
+// test) en de mailer, die alleen de verzonden mails opvangt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SignJWT } from "jose";
 import bcrypt from "bcryptjs";
 import type { DatabaseSync } from "node:sqlite";
 import type { H3Event } from "h3";
-import {
-  admin,
-  member,
-  migratedDatabase,
-  routeHarness,
-  seed,
-} from "./helpers/server";
+import { admin, migratedDatabase, routeHarness, seed } from "./helpers/server";
 import { createHash } from "node:crypto";
 
 let db: DatabaseSync;
@@ -38,7 +31,6 @@ let harness: ReturnType<typeof routeHarness>;
 const sendMail = vi.fn().mockResolvedValue(undefined);
 
 beforeEach(async () => {
-  vi.stubEnv("NUXT_JWT_SECRET", "unit-test-secret-not-for-production");
   vi.spyOn(console, "error").mockImplementation(() => {});
   harness = routeHarness();
   db = await migratedDatabase();
@@ -50,6 +42,7 @@ beforeEach(async () => {
   );
   vi.stubGlobal("useNodeMailer", () => ({ sendMail }));
   sendMail.mockClear();
+  useFakeSessionCookie();
 });
 
 afterEach(() => {
@@ -62,8 +55,6 @@ afterEach(() => {
 /** De auth-routes, per pad onder server/api/auth. */
 const routes = {
   "login.post": () => import("../server/api/auth/login.post"),
-  "refresh.post": () => import("../server/api/auth/refresh.post"),
-  "session.get": () => import("../server/api/auth/session.get"),
   "check-password.post": () => import("../server/api/auth/check-password.post"),
   "reset-password/request.post": () =>
     import("../server/api/auth/reset-password/request.post"),
@@ -98,31 +89,30 @@ async function login() {
   });
 }
 
-/** Zet de echte verifyToken klaar voor routes die hem als Nuxt-auto-import gebruiken. */
-async function useRealVerifyToken() {
-  const { verifyToken } = await import("../server/utils/verifyToken");
-  vi.stubGlobal("verifyToken", verifyToken);
-  return verifyToken;
+/** De inhoud van de sessiecookie, zoals nuxt-auth-utils die versleuteld bewaart. */
+let sessionCookie: { user?: unknown; secure?: { sessionToken: string } };
+
+/** De sessie-functies van nuxt-auth-utils, met de cookie als gewoon object. */
+function useFakeSessionCookie() {
+  sessionCookie = {};
+  vi.stubGlobal("setUserSession", async (_event: H3Event, data: object) => {
+    sessionCookie = structuredClone(data);
+  });
+  vi.stubGlobal("replaceUserSession", async (_event: H3Event, data: object) => {
+    sessionCookie = structuredClone(data);
+  });
+  vi.stubGlobal("getUserSession", async () => structuredClone(sessionCookie));
+  vi.stubGlobal("clearUserSession", async () => {
+    sessionCookie = {};
+  });
 }
 
-/** Een toegangstoken zoals een site met hetzelfde geheim het zou uitgeven. */
-function signAccessToken(
-  claims: { site?: string; expiresAt?: number | string } = {},
-) {
-  const { site = "http://localhost:3000", expiresAt = "1h" } = claims;
-  return new SignJWT({ ...admin })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuer(site)
-    .setAudience(site)
-    .setExpirationTime(expiresAt)
-    .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
+/** Het sessietoken in de cookie na inloggen. */
+function sessionToken() {
+  return sessionCookie.secure!.sessionToken;
 }
 
-function setBearer(token: string) {
-  harness.input.headers.authorization = `Bearer ${token}`;
-}
-
-function storedRefreshTokens() {
+function storedSessions() {
   return db.prepare("SELECT * FROM refresh_tokens").all();
 }
 
@@ -172,11 +162,24 @@ describe("inloggen", () => {
     expect(result).not.toHaveProperty("password_hash");
   });
 
-  it("geeft een geldig toegangstoken uit", async () => {
+  it("zet de gebruiker in de sessiecookie, met het sessietoken in het geheime deel", async () => {
     const result = await login();
 
-    const verifyToken = await useRealVerifyToken();
-    expect(await verifyToken(result.token)).toMatchObject(admin);
+    expect(sessionCookie.user).toEqual(admin);
+    expect(result).not.toHaveProperty("secure");
+    const { findSessionUser } = await import("../server/utils/sessions");
+    expect(findSessionUser(sessionToken())).toEqual(admin);
+  });
+
+  it("trekt een eerdere sessie in dezelfde browser in", async () => {
+    await login();
+    const previous = sessionToken();
+
+    await login();
+
+    const { findSessionUser } = await import("../server/utils/sessions");
+    expect(findSessionUser(previous)).toBeUndefined();
+    expect(findSessionUser(sessionToken())).toEqual(admin);
   });
 
   it("weigert een verzoek zonder gebruikersnaam en wachtwoord met 400", async () => {
@@ -197,13 +200,14 @@ describe("inloggen", () => {
       password: "wrong",
     },
   ])(
-    "weigert $credentials met 401 en geeft geen refresh token uit",
+    "weigert $credentials met 401 en maakt geen sessie aan",
     async ({ username, password }) => {
       await expect(
         post("login.post", { username, password }),
       ).rejects.toMatchObject({ statusCode: 401 });
 
-      expect(storedRefreshTokens()).toEqual([]);
+      expect(storedSessions()).toEqual([]);
+      expect(sessionCookie).toEqual({});
     },
   );
 
@@ -221,144 +225,30 @@ describe("inloggen", () => {
   });
 });
 
-describe("sessie", () => {
-  it("geeft de gebruiker van een geldig toegangstoken terug", async () => {
-    const { token } = await login();
-    const session = await handler("session.get");
-    await useRealVerifyToken();
-
-    setBearer(token);
-
-    expect(await session(harness.event)).toEqual(admin);
-  });
-
-  it("geeft de actuele rol terug na een wijziging door een beheerder", async () => {
-    const { token } = await login();
-    const session = await handler("session.get");
-    await useRealVerifyToken();
-    db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(admin.id);
-
-    setBearer(token);
-
-    expect(await session(harness.event)).toEqual({ ...admin, role: "user" });
-  });
-
-  it("weigert het token van een verwijderde gebruiker met 401", async () => {
-    const { token } = await login();
-    const session = await handler("session.get");
-    await useRealVerifyToken();
-    db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(admin.id);
-    db.prepare("DELETE FROM users WHERE id = ?").run(admin.id);
-
-    setBearer(token);
-
-    await expect(session(harness.event)).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
-
-  it("weigert een verzoek zonder token met 401", async () => {
-    const session = await handler("session.get");
-    await useRealVerifyToken();
-
-    await expect(session(harness.event)).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
-
-  it("weigert een ongeldig token met 401", async () => {
-    const session = await handler("session.get");
-    await useRealVerifyToken();
-
-    setBearer("broken");
-
-    await expect(session(harness.event)).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
-
-  it("herkent een verlopen toegangstoken als TokenExpiredError", async () => {
-    const verifyToken = await useRealVerifyToken();
-    // Verlopen op 1 seconde na 1 januari 1970.
-    const expired = await signAccessToken({ expiresAt: 1 });
-
-    await expect(verifyToken(expired)).rejects.toMatchObject({
-      name: "TokenExpiredError",
-    });
-  });
-
-  // Alle afdelingen kunnen hetzelfde JWT-geheim hebben: een token is alleen
-  // geldig op de site die het uitgaf.
-  it("weigert een toegangstoken van een andere site met hetzelfde geheim", async () => {
-    const verifyToken = await useRealVerifyToken();
-    const otherSite = await signAccessToken({
-      site: "https://andere-afdeling.example",
-    });
-
-    await expect(verifyToken(otherSite)).rejects.toThrow();
-  });
-
-  it("weigert een toegangstoken zonder site, zoals van vóór deze controle", async () => {
-    const verifyToken = await useRealVerifyToken();
-    const withoutSite = await new SignJWT({ ...admin })
-      .setProtectedHeader({ alg: "HS256" })
-      .setExpirationTime("1h")
-      .sign(new TextEncoder().encode(process.env.NUXT_JWT_SECRET));
-
-    await expect(verifyToken(withoutSite)).rejects.toThrow();
-  });
-
-  it("geeft geen toegangstoken uit als NUXT_PUBLIC_APP_URL ontbreekt", async () => {
-    vi.stubEnv("NUXT_PUBLIC_APP_URL", "");
-
-    await expect(login()).rejects.toMatchObject({ statusCode: 500 });
-  });
-
-  it("controleert de site tegen NUXT_PUBLIC_APP_URL, ook met een slash erachter", async () => {
-    vi.stubEnv("NUXT_PUBLIC_APP_URL", "https://deventer.example/");
-    const verifyToken = await useRealVerifyToken();
-
-    const ownSite = await signAccessToken({ site: "https://deventer.example" });
-    const localhost = await signAccessToken();
-
-    expect(await verifyToken(ownSite)).toMatchObject(admin);
-    await expect(verifyToken(localhost)).rejects.toThrow();
-  });
-});
-
 describe("gebruiker in de request-context", () => {
   async function runMiddleware() {
-    await useRealVerifyToken();
     const middleware = (await import("../server/middleware/user")).default;
     await middleware(harness.event);
     return harness.event.context.user;
   }
 
-  it("is leeg zonder token", async () => {
+  it("is leeg zonder sessiecookie", async () => {
     expect(await runMiddleware()).toBeNull();
   });
 
-  it("is leeg bij een ongeldig token", async () => {
-    setBearer("bad");
+  it("is de gebruiker van een geldige sessie", async () => {
+    await login();
 
-    expect(await runMiddleware()).toBeNull();
+    expect(await runMiddleware()).toEqual(admin);
   });
 
-  it("is de gebruiker van een geldig token", async () => {
-    const { token } = await login();
-    setBearer(token);
-
-    expect(await runMiddleware()).toMatchObject(admin);
-  });
-
-  // Het token is 4 uur geldig; rol en naam komen uit de database, zodat een
-  // wijziging door een beheerder direct geldt.
-  it("heeft de actuele rol en naam, niet die uit het token", async () => {
-    const { token } = await login();
+  // Rol en naam komen uit de database, zodat een wijziging door een beheerder
+  // direct geldt.
+  it("heeft de actuele rol en naam, niet die uit de cookie", async () => {
+    await login();
     db.prepare(
       "UPDATE users SET role = 'user', name = 'Nieuwe naam' WHERE id = ?",
     ).run(admin.id);
-    setBearer(token);
 
     expect(await runMiddleware()).toEqual({
       id: admin.id,
@@ -368,75 +258,115 @@ describe("gebruiker in de request-context", () => {
     });
   });
 
-  it("is leeg als de gebruiker van het token verwijderd is", async () => {
-    const { token } = await login();
+  it("is leeg en wist de cookie als de sessie is ingetrokken", async () => {
+    await login();
+    const { revokeAllUserSessions } = await import("../server/utils/sessions");
+    revokeAllUserSessions(admin.id);
+
+    expect(await runMiddleware()).toBeNull();
+    expect(sessionCookie).toEqual({});
+  });
+
+  // Zuster-subdomeinen zijn same-site: SameSite=Lax stuurt de cookie dan mee.
+  it.each(["https://zutphen.kaart.fietsersbond.nl", "https://evil.test"])(
+    "weigert een wijzigend verzoek van %s",
+    async (origin) => {
+      await login();
+      Object.assign(harness.event, {
+        method: "POST",
+        headers: new Headers({
+          origin,
+          host: "deventer.kaart.fietsersbond.nl",
+        }),
+      });
+
+      await expect(runMiddleware()).rejects.toMatchObject({ statusCode: 403 });
+    },
+  );
+
+  it.each([
+    { method: "POST", origin: "https://deventer.kaart.fietsersbond.nl" },
+    { method: "GET", origin: "https://zutphen.kaart.fietsersbond.nl" },
+  ])("laat $method van $origin door", async ({ method, origin }) => {
+    await login();
+    Object.assign(harness.event, {
+      method,
+      headers: new Headers({ origin, host: "deventer.kaart.fietsersbond.nl" }),
+    });
+
+    expect(await runMiddleware()).toEqual(admin);
+  });
+
+  it("verlengt een sessie die over de helft is en zet de cookie opnieuw", async () => {
+    await login();
+    db.prepare(
+      "UPDATE refresh_tokens SET expires_at = datetime('now', '+2 days')",
+    ).run();
+    const replace = vi.fn(globalThis.replaceUserSession);
+    vi.stubGlobal("replaceUserSession", replace);
+
+    expect(await runMiddleware()).toEqual(admin);
+    expect(replace).toHaveBeenCalledOnce();
+    const { expires_at } = db
+      .prepare("SELECT expires_at FROM refresh_tokens")
+      .get() as { expires_at: string };
+    expect(Date.parse(expires_at) - Date.now()).toBeGreaterThan(6 * 86_400_000);
+  });
+
+  it("zet de cookie niet opnieuw bij een verse sessie", async () => {
+    await login();
+    const replace = vi.fn(globalThis.replaceUserSession);
+    vi.stubGlobal("replaceUserSession", replace);
+
+    await runMiddleware();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("is leeg als de gebruiker verwijderd is", async () => {
+    await login();
     db.prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(admin.id);
     db.prepare("DELETE FROM users WHERE id = ?").run(admin.id);
-    setBearer(token);
 
     expect(await runMiddleware()).toBeNull();
   });
 });
 
-describe("refresh token vernieuwen", () => {
-  it("weigert een verzoek zonder refresh token met 400", async () => {
-    await expect(post("refresh.post", {})).rejects.toMatchObject({
-      statusCode: 400,
+describe("sessie-hooks", () => {
+  type Hook = (session: typeof sessionCookie, event: H3Event) => unknown;
+  let hooks: Record<string, Hook>;
+
+  beforeEach(async () => {
+    hooks = {};
+    vi.stubGlobal("defineNitroPlugin", (plugin: () => void) => plugin);
+    vi.stubGlobal("sessionHooks", {
+      hook: (name: string, hook: Hook) => {
+        hooks[name] = hook;
+      },
     });
+    const plugin = (await import("../server/plugins/session")).default;
+    (plugin as unknown as () => void)();
   });
 
-  it("geeft de gebruiker en een nieuw refresh token terug", async () => {
-    const { refreshToken } = await login();
+  it("trekt bij uitloggen de sessie in de database in", async () => {
+    await login();
+    const token = sessionToken();
 
-    const next = await post("refresh.post", { refreshToken });
+    await hooks.clear!(sessionCookie, harness.event);
 
-    expect(next.user).toEqual(admin);
-    expect(next.refreshToken).not.toBe(refreshToken);
+    const { findSessionUser } = await import("../server/utils/sessions");
+    expect(findSessionUser(token)).toBeUndefined();
   });
 
-  it("weigert een refresh token dat al gebruikt is met 401", async () => {
-    const { refreshToken } = await login();
-    await post("refresh.post", { refreshToken });
+  it("geeft de browser de actuele naam en rol", async () => {
+    await login();
+    db.prepare("UPDATE users SET name = 'Nieuwe naam' WHERE id = ?").run(
+      admin.id,
+    );
 
-    await expect(post("refresh.post", { refreshToken })).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
+    await hooks.fetch!(structuredClone(sessionCookie), harness.event);
 
-  it("kan het nieuwe refresh token weer gebruiken", async () => {
-    const { refreshToken } = await login();
-    const next = await post("refresh.post", { refreshToken });
-
-    const latest = await post("refresh.post", {
-      refreshToken: next.refreshToken,
-    });
-
-    expect(latest.user).toEqual(admin);
-    expect(latest.refreshToken).not.toBe(next.refreshToken);
-  });
-});
-
-describe("refresh tokens intrekken", () => {
-  it("trekt één token in en laat de andere van dezelfde gebruiker geldig", async () => {
-    const tokens = await import("../server/utils/tokenUtils");
-    const revoked = tokens.generateRefreshToken(admin.id);
-    const kept = tokens.generateRefreshToken(admin.id);
-
-    tokens.revokeRefreshToken(revoked);
-
-    expect(() => tokens.verifyRefreshToken(revoked)).toThrow();
-    expect(tokens.verifyRefreshToken(kept).id).toBe(admin.id);
-  });
-
-  it("trekt alle tokens van een gebruiker in, maar niet die van een ander", async () => {
-    const tokens = await import("../server/utils/tokenUtils");
-    const own = tokens.generateRefreshToken(admin.id);
-    const other = tokens.generateRefreshToken(member.id);
-
-    tokens.revokeAllUserRefreshTokens(admin.id);
-
-    expect(() => tokens.verifyRefreshToken(own)).toThrow();
-    expect(tokens.verifyRefreshToken(other).id).toBe(member.id);
+    expect(sessionCookie.user).toEqual({ ...admin, name: "Nieuwe naam" });
+    expect(sessionCookie.secure?.sessionToken).toBeDefined();
   });
 });
 
@@ -614,14 +544,14 @@ describe("wachtwoordherstel bevestigen", () => {
   });
 
   it("beëindigt de bestaande sessies van de gebruiker", async () => {
-    const { refreshToken } = await login();
+    await login();
+    const token = sessionToken();
     insertResetToken("valid", tomorrow());
 
     await post(CONFIRM, { token: "valid", password: NEW_PASSWORD });
 
-    await expect(post("refresh.post", { refreshToken })).rejects.toMatchObject({
-      statusCode: 401,
-    });
+    const { findSessionUser } = await import("../server/utils/sessions");
+    expect(findSessionUser(token)).toBeUndefined();
   });
 
   it("weigert een token dat vandaag om middernacht (UTC) verliep", async () => {

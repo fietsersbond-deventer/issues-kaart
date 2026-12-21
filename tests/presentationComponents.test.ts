@@ -100,7 +100,7 @@ const showSuccess = vi.fn();
 const showPersistent = vi.fn();
 const browserNavigator = window.navigator;
 const mobile = ref(false);
-const auth = ref("authenticated");
+const loggedIn = ref(true);
 
 let wrapper: VueWrapper;
 enableAutoUnmount(afterEach);
@@ -110,13 +110,13 @@ beforeEach(() => {
   showSuccess.mockClear();
   showPersistent.mockClear();
   vueGlobals();
-  auth.value = "authenticated";
+  loggedIn.value = true;
   mobile.value = false;
   vi.stubGlobal("useVDisplay", () => ({ mobile }));
   vi.stubGlobal("getContrastColor", getContrastColor);
   vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
   vi.stubGlobal("handleLocalLinks", handleLocalLinks);
-  vi.stubGlobal("useAuth", () => ({ status: auth }));
+  vi.stubGlobal("useUserSession", () => ({ loggedIn }));
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useCategoryFilters", () => ({
     isShowingAllCategories: ref(true),
@@ -624,7 +624,7 @@ describe("Intro", () => {
   });
 
   it("toont bezoekers geen bewerkknop", async () => {
-    auth.value = "unauthenticated";
+    loggedIn.value = false;
     await flushPromises();
 
     expect(exists(EDIT_BUTTON)).toBe(false);
@@ -809,7 +809,7 @@ describe("IssueDetails", () => {
     });
 
     it("toont bezoekers geen opmerkingen", async () => {
-      auth.value = "unauthenticated";
+      loggedIn.value = false;
       await flushPromises();
 
       expect(exists(".issue-comments-stub")).toBe(false);
@@ -1319,10 +1319,9 @@ describe("IssueComments", () => {
     user: typeof alice = alice,
   ) {
     commentsApi.list.mockResolvedValueOnce(comments);
-    vi.stubGlobal("useAuth", () => ({
-      status: ref("authenticated"),
-      data: ref(user),
-      token: ref("Bearer token"),
+    vi.stubGlobal("useUserSession", () => ({
+      loggedIn: ref(true),
+      user: ref(user),
     }));
     wrapper = mount(IssueComments, {
       props: { issueId: ISSUE_ID },
@@ -1653,7 +1652,6 @@ describe("CommentEditor", () => {
     quill.setText.mockReset();
     fetchMock.mockReset();
     vi.stubGlobal("$fetch", fetchMock);
-    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer token") }));
     vi.stubGlobal("useConnectionStatus", () => ({ isConnected: ref(true) }));
   });
 
@@ -1770,7 +1768,6 @@ describe("StreetViewDialog", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("$fetch", fetchMock);
-    vi.stubGlobal("useAuth", () => ({ token: ref("Bearer auth-token") }));
     wrapper = mount(StreetViewDialog, {
       props: { modelValue: true },
       global: { stubs },
