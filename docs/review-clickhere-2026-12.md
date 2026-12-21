@@ -12,25 +12,25 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 
 ## Overzicht
 
-| Bevinding                                | Prioriteit | Stand                                   |
-| ---------------------------------------- | ---------- | --------------------------------------- |
-| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)  |
-| S2 Rate limiting                         | Hoog       | Opgelost                                |
-| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust   |
-| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                |
-| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 opgelost, compressie open (#250) |
-| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                           |
-| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                |
-| S7 Matomo-proxy                          | Laag       | Opgelost                                |
-| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                           |
-| S8 Kleine security-punten                | Laag       | Deels opgelost, rest gepland of bewust  |
-| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                          |
-| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)        |
-| P2 Afbeeldingen als base64               | Laag       | Gepland (#246)                          |
-| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                            |
-| P4 Volledig iconenfont                   | Laag       | Gepland (#247)                          |
-| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Gepland (#248)                          |
-| A1 Toegankelijkheid en vindbaarheid      | Laag       | Gepland (#249)                          |
+| Bevinding                                | Prioriteit | Stand                                                                              |
+| ---------------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
+| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)                                             |
+| S2 Rate limiting                         | Hoog       | Opgelost                                                                           |
+| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                              |
+| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                           |
+| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 opgelost, compressie open (#250)                                            |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                      |
+| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                           |
+| S7 Matomo-proxy                          | Laag       | Opgelost                                                                           |
+| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                      |
+| S8 Kleine security-punten                | Laag       | Deels opgelost, rest gepland of bewust                                             |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                     |
+| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)                                                   |
+| P2 Afbeeldingen als base64               | Laag       | In review ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                                                                       |
+| P4 Volledig iconenfont                   | Laag       | Gepland (#247)                                                                     |
+| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Gepland (#248)                                                                     |
+| A1 Toegankelijkheid en vindbaarheid      | Laag       | In review ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253)) |
 
 De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.com/fietsersbond-deventer/issues-kaart/issues).
 
@@ -136,7 +136,7 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 
 **Review:** Afbeeldingen staan als data-URL in de omschrijving van een onderwerp. `GET /api/issues` zonder `fields` haalt alle omschrijvingen op, inclusief afbeeldingen. De kaart zelf vraagt alleen de velden op die hij nodig heeft, dus het dagelijks gebruik merkt er weinig van.
 
-**Reactie:** `description` gaat uit de standaardvelden van `GET /api/issues` (#246). Afbeeldingen als bestand opslaan staat nog niet gepland.
+**Reactie:** `description` gaat uit de standaardvelden van `GET /api/issues` ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252), nog niet gemerged). Afbeeldingen als bestand opslaan staat nog niet gepland.
 
 ### P3 Meerdere instanties: SQLite en gedeelde state
 
@@ -160,7 +160,15 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 
 **Review:** Lighthouse gaf /lijst 84 voor toegankelijkheid en 83 voor SEO: aria-attributen die niet bij hun rol passen, te weinig kleurcontrast, afbeeldingen zonder alt, links zonder naam en een tabel zonder koppen per cel. /kaart en /lijst hebben geen meta description. De redirect van / naar /kaart kost op mobiel ongeveer 0,9 seconde.
 
-**Reactie:** De Lighthouse-punten op /lijst en de meta descriptions worden opgelost (#249). De redirect is nog niet opgepakt.
+**Reactie:** Opgelost in [#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253), nog niet gemerged. Lokaal gaat /lijst daarmee van 84 naar 97 voor toegankelijkheid en van 83 naar 100 voor SEO; /kaart van 92 naar 100 voor SEO.
+
+- Filterchips hebben een passende rol, miniaturen een `alt`, en rijen zonder afbeelding hebben geen lege link meer.
+- Grijze veldlabels halen 4,5:1 contrast.
+- /kaart en /lijst hebben een meta description.
+
+Bewuste keuze: de tekstkleur op categoriechips. Wit wordt gebruikt zolang het contrast minstens 3:1 is. Bij de WCAG-grens van 4,5:1 voor kleine tekst krijgen 10 van de 30 paletkleuren zwarte tekst, zoals oranje en middengroen. Dat bleek in een vergelijking niet beter leesbaar.
+
+De redirect van / naar /kaart is nog niet opgepakt.
 
 ## Antwoorden op de vragen
 
