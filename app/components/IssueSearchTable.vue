@@ -38,10 +38,14 @@
         @click:row="onRowClick"
       >
         <template #item.imageUrl="{ item }">
-          <component :is="linkComponent" v-bind="linkAttrs(item)">
+          <component
+            :is="linkComponent"
+            v-if="item.imageUrl"
+            v-bind="linkAttrs(item)"
+          >
             <v-img
-              v-if="item.imageUrl"
               :src="thumbnailUrl(item.imageUrl)"
+              :alt="item.title"
               class="thumbnail"
               :height="100"
               width="fit-content"

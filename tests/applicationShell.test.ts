@@ -117,6 +117,7 @@ const connected = ref(true);
 const lockedBy = ref<string | false>(false);
 const mapMenuOpen = ref(false);
 const signOut = vi.fn();
+const useSeoMeta = vi.fn();
 const startNewIssue = vi.fn();
 
 let wrapper: VueWrapper;
@@ -146,6 +147,11 @@ beforeEach(() => {
   vi.stubGlobal("onServerPrefetch", vi.fn());
   vi.stubGlobal("useTitle", vi.fn());
   vi.stubGlobal("useHead", vi.fn());
+  useSeoMeta.mockReset();
+  vi.stubGlobal("useSeoMeta", useSeoMeta);
+  vi.stubGlobal("useRuntimeConfig", () => ({
+    public: { organization: { name: ORGANIZATION } },
+  }));
   vi.stubGlobal("useRequestURL", () => new URL("https://example.test/kaart"));
   vi.stubGlobal("useIssueOpenGraph", vi.fn());
   vi.stubGlobal("definePageMeta", vi.fn());
@@ -953,6 +959,15 @@ describe("instappagina's", () => {
     wrapper = mount(WelcomePage, { global: { stubs } });
 
     expect(exists("intro-stub")).toBe(true);
+  });
+
+  it("geeft de welkomstpagina een beschrijving met de naam van de afdeling", () => {
+    wrapper = mount(WelcomePage, { global: { stubs } });
+
+    const { description } = useSeoMeta.mock.calls.at(-1)![0];
+    expect(description()).toBe(
+      `Alle onderwerpen van ${ORGANIZATION} op de kaart.`,
+    );
   });
 
   describe("startpagina", () => {
