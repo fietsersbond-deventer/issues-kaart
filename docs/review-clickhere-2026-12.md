@@ -90,7 +90,7 @@ Daarbij bleek dat nginx afgebroken HTTP/3-verzoeken logt als status 400. De fail
 
 **Reactie:** Bewuste keuze: ingelogde gebruikers beheren samen de kaart van hun afdeling. Van de database worden back-ups gemaakt.
 
-Soft delete: _In te vullen_
+Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijderd onderwerp is terug te halen uit de back-up: dagelijks een kopie, 30 dagen en 12 maanden terug (zie de antwoorden op de vragen).
 
 ### S6 Beheerders zien actieve reset-links van andere gebruikers
 
