@@ -12,25 +12,25 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 
 ## Overzicht
 
-| Bevinding                                | Prioriteit | Stand                                                                             |
-| ---------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
-| S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)) |
-| S2 Rate limiting                         | Hoog       | Opgelost                                                                          |
-| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                             |
-| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                          |
-| P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                          |
-| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                     |
-| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                          |
-| S7 Matomo-proxy                          | Laag       | Opgelost                                                                          |
-| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                     |
-| S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                           |
-| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                    |
-| C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257)) |
-| P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
-| P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                        |
-| P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255)) |
-| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254)) |
-| A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253)) |
+| Bevinding                                | Prioriteit | Stand                                                                                                             |
+| ---------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| S1 Security-headers en CSP               | Hoog       | Opgelost ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256))                                 |
+| S2 Rate limiting                         | Hoog       | Opgelost                                                                                                          |
+| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly gepland ([#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258)) |
+| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                                                          |
+| P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                                                          |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                                                     |
+| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                                                          |
+| S7 Matomo-proxy                          | Laag       | Opgelost                                                                                                          |
+| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                                                     |
+| S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                                                           |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                                                    |
+| C1 CI en deploy                          | Laag       | Opgelost ([#257](https://github.com/fietsersbond-deventer/issues-kaart/pull/257))                                 |
+| P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252))                                 |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet nodig                                                                                                        |
+| P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255))                                 |
+| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254))                                 |
+| A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253))                                 |
 
 De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.com/fietsersbond-deventer/issues-kaart/issues).
 
@@ -62,7 +62,7 @@ Sinds [#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256) wor
 
 **Reactie:** De Secure-vlag staat in productie aan voor beide cookies (`e0868c9`).
 
-httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest het token in de browser, dus voor het access token kan het niet. Voor het refresh-token zou de refresh-flow van die module moeten worden omgebouwd; dat staat nu niet gepland. Het risico van een gestolen token is kleiner doordat de CSP nu wordt afgedwongen ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)).
+httpOnly kan met de huidige library niet zonder workaround: de local provider van `@sidebase/nuxt-auth` laat de browser de tokens beheren en zet ze zelf in de `Authorization`-header. We stappen daarom over op `nuxt-auth-utils`, dat met een versleutelde, httpOnly sessiecookie werkt; JavaScript ziet dan geen token meer. Dat is gepland in [#258](https://github.com/fietsersbond-deventer/issues-kaart/issues/258), met behoud van het intrekken van sessies uit S4. Tot dan is het risico beperkt: HTML-invoer wordt opgeschoond, de afgedwongen CSP ([#256](https://github.com/fietsersbond-deventer/issues-kaart/pull/256)) blokkeert geïnjecteerde scripts, refresh-tokens worden bij elk gebruik vervangen, en sessies worden ingetrokken bij een wachtwoordreset of rolwijziging (S4).
 
 ### S4 Sessies blijven geldig na wachtwoordreset, rolwijziging of verwijderen
 
