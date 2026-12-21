@@ -482,6 +482,43 @@ describe("gebruikersbeheer", () => {
 
     expect(remove).toHaveBeenCalledWith(user.id);
   });
+
+  // Bij 422 legt de server uit waarom, zoals bij de laatste admin.
+  it.each([
+    {
+      action: "wijzigen",
+      fail: () => update,
+      submit: () =>
+        submitEditedUser({ username: "x", name: null, role: "user" }),
+    },
+    {
+      action: "verwijderen",
+      fail: () => remove,
+      submit: async () => {
+        await wrapper.get('button[icon="mdi-delete"]').trigger("click");
+        await button("Verwijderen").trigger("click");
+        await flushPromises();
+      },
+    },
+  ])("toont bij $action de uitleg van de server", async ({ fail, submit }) => {
+    const message = "De laatste admin kan niet worden verwijderd";
+    fail().mockRejectedValueOnce({ statusCode: 422, data: { message } });
+
+    await submit();
+
+    expect(showError).toHaveBeenCalledWith(message);
+  });
+
+  it("meldt een mislukte verwijdering", async () => {
+    remove.mockRejectedValueOnce({ statusCode: 500 });
+    await wrapper.get('button[icon="mdi-delete"]').trigger("click");
+    await button("Verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith(
+      "De gebruiker kon niet worden verwijderd",
+    );
+  });
 });
 
 describe("tekstbeheer", () => {

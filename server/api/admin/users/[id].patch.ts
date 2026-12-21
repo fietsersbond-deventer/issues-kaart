@@ -1,7 +1,9 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
+import { countAdmins } from "~~/server/utils/countAdmins";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import { revokeAllUserRefreshTokens } from "~~/server/utils/tokenUtils";
+import { isRole } from "~~/shared/utils/roles";
 
 export default defineEventHandler(async (event) => {
   requireAdminSession(event);
@@ -23,10 +25,20 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  if (!isRole(role)) {
+    throw createError({ statusCode: 400, message: "Onbekende rol" });
+  }
+
   const db = getDb();
   const before = db
     .prepare("SELECT username, role FROM users WHERE id = ?")
     .get(id) as { username: string; role: string } | undefined;
+  if (before?.role === "admin" && role !== "admin" && countAdmins() === 1) {
+    throw createError({
+      statusCode: 422,
+      message: "De laatste admin kan geen andere rol krijgen",
+    });
+  }
   try {
     const updateResult = db
       .prepare("UPDATE users SET username = ?, name = ?, role = ? WHERE id = ?")

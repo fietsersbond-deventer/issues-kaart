@@ -1,6 +1,7 @@
 import { requireAdminSession } from "~~/server/utils/requireUserSession";
 import { getDb } from "~~/server/utils/db";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
+import { isRole } from "~~/shared/utils/roles";
 import {
   ADMIN_LINK_VALID_DAYS,
   createPasswordResetToken,
@@ -24,6 +25,10 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: "Gebruikersnaam is verplicht",
     });
+  }
+
+  if (!isRole(role)) {
+    throw createError({ statusCode: 400, message: "Onbekende rol" });
   }
 
   const db = getDb();
