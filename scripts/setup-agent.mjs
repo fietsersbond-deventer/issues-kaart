@@ -6,7 +6,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
@@ -44,12 +44,19 @@ export function configureEnvironment(root) {
     );
   }
   const dbPath = environment.NUXT_DB_PATH;
-  if (!dbPath || dirname(dbPath) !== dataPath || resolve(dbPath) !== dbPath) {
+  // Een pad via een symlink naar de checkout (bijv. ~/sources -> /opt/sources)
+  // wijst naar dezelfde .data; vergelijk daarom de echte map.
+  const dbDir =
+    dbPath && resolve(dbPath) === dbPath && existsSync(dirname(dbPath))
+      ? realpathSync(dirname(dbPath))
+      : undefined;
+  if (dbDir !== dataPath) {
     throw new Error(
       "NUXT_DB_PATH must be an absolute file path directly inside this checkout’s .data.",
     );
   }
-  if (existsSync(dbPath) && realpathSync(dbPath) !== dbPath)
+  const realDbPath = join(dbDir, basename(dbPath));
+  if (existsSync(realDbPath) && realpathSync(realDbPath) !== realDbPath)
     throw new Error("Database must not be a symlink.");
   if (process.env.NUXT_DB_PATH && process.env.NUXT_DB_PATH !== dbPath) {
     throw new Error(
