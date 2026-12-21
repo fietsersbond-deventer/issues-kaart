@@ -12,25 +12,25 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 
 ## Overzicht
 
-| Bevinding                                | Prioriteit | Stand                                                                              |
-| ---------------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
-| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)                                             |
-| S2 Rate limiting                         | Hoog       | Opgelost                                                                           |
-| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                              |
-| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                           |
-| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 opgelost, compressie open (#250)                                            |
-| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                      |
-| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                           |
-| S7 Matomo-proxy                          | Laag       | Opgelost                                                                           |
-| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                      |
-| S8 Kleine security-punten                | Laag       | Deels opgelost, rest gepland of bewust                                             |
-| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                     |
-| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)                                                   |
-| P2 Afbeeldingen als base64               | Laag       | In review ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
-| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                                                                       |
-| P4 Volledig iconenfont                   | Laag       | Gepland (#247)                                                                     |
-| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Gepland (#248)                                                                     |
-| A1 Toegankelijkheid en vindbaarheid      | Laag       | In review ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253)) |
+| Bevinding                                | Prioriteit | Stand                                                                             |
+| ---------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
+| S1 Security-headers en CSP               | Hoog       | Opgelost, CSP afdwingen gepland (#242)                                            |
+| S2 Rate limiting                         | Hoog       | Opgelost                                                                          |
+| S3 Inlogtokens in cookies                | Hoog       | Secure-vlag opgelost, httpOnly bewust                                             |
+| S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                          |
+| P1 Compressie en HTTP/2                  | Hoog       | HTTP/2 en HTTP/3 werken, compressie open (#250)                                   |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                     |
+| S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                          |
+| S7 Matomo-proxy                          | Laag       | Opgelost                                                                          |
+| S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                     |
+| S8 Kleine security-punten                | Laag       | Opgelost, locks bewust niet afgedwongen                                           |
+| D1 Oude kaartsleutel, LocationIQ-sleutel | Laag       | _In te vullen_                                                                    |
+| C1 CI en deploy                          | Laag       | Opgelost, hostkey gepland (#245)                                                  |
+| P2 Afbeeldingen als base64               | Laag       | Opgelost ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)) |
+| P3 Meerdere instanties en SQLite         | Laag       | Niet gepland                                                                      |
+| P4 Volledig iconenfont                   | Laag       | Opgelost ([#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255)) |
+| PR1 Kaarttegels via Amerikaans CDN       | Laag       | Opgelost ([#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254)) |
+| A1 Toegankelijkheid en vindbaarheid      | Laag       | Opgelost ([#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253)) |
 
 De nummers met # verwijzen naar issues in de [GitHub-repository](https://github.com/fietsersbond-deventer/issues-kaart/issues).
 
@@ -76,7 +76,9 @@ httpOnly is een bewuste keuze. De local provider van `@sidebase/nuxt-auth` leest
 
 **Reactie:** HTTP/2 staat aan op productie.
 
-Nog open, in de nginx-configuratie (#250): JavaScript en CSS gaan nog zonder gzip over de lijn (de grootste JS-chunk is 524 KB, de entry-CSS 597 KB), en de server kondigt nog HTTP/3 aan. Die header gaat weg, of HTTP/3 wordt echt ingeschakeld.
+HTTP/3 werkt ook: de `alt-svc`-header is nodig om het aan te kondigen. Op 21 december gecontroleerd met Chromium: na het eerste bezoek gaan de verzoeken via h3.
+
+Nog open, in de nginx-configuratie (#250): JavaScript en CSS gaan nog zonder gzip over de lijn. De grootste JS-chunk is 521 KB.
 
 ## Lagere prioriteit
 
@@ -110,7 +112,7 @@ Soft delete: _In te vullen_
 
 **Review en reactie per punt:**
 
-- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Wordt opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251), nog niet gemerged: alleen bekende rollen, en de laatste admin kan geen andere rol krijgen en niet worden verwijderd.
+- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen, en de laatste admin kan geen andere rol krijgen en niet worden verwijderd.
 - **De naam in de resetmail werd niet ge-escaped.** Opgelost in `d5ea465`: alle variabele tekst in de mail wordt ge-escaped.
 - **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in `e0868c9`: ook dan wordt een bcrypt-vergelijking gedaan.
 - **De bewerk-locks via WebSocket worden niet door de server afgedwongen.** Niet gepland. De locks zijn een hulpmiddel voor gebruikers die tegelijk werken.
@@ -136,7 +138,7 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 
 **Review:** Afbeeldingen staan als data-URL in de omschrijving van een onderwerp. `GET /api/issues` zonder `fields` haalt alle omschrijvingen op, inclusief afbeeldingen. De kaart zelf vraagt alleen de velden op die hij nodig heeft, dus het dagelijks gebruik merkt er weinig van.
 
-**Reactie:** `description` gaat uit de standaardvelden van `GET /api/issues` ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252), nog niet gemerged). Afbeeldingen als bestand opslaan staat nog niet gepland.
+**Reactie:** `description` gaat uit de standaardvelden van `GET /api/issues` ([#252](https://github.com/fietsersbond-deventer/issues-kaart/pull/252)). Afbeeldingen als bestand opslaan staat nog niet gepland.
 
 ### P3 Meerdere instanties: SQLite en gedeelde state
 
@@ -148,19 +150,19 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 
 **Review:** `@mdi/font` wordt in zijn geheel geladen (font van 394 KB en een entry-CSS van 583 KB), terwijl maar een fractie van de iconen wordt gebruikt.
 
-**Reactie:** `@mdi/font` wordt vervangen door alleen de gebruikte iconen als SVG (#247).
+**Reactie:** Opgelost in [#255](https://github.com/fietsersbond-deventer/issues-kaart/pull/255). Vuetify tekent de iconen nu als SVG via `@nuxt/icon`, en `@mdi/font` is verwijderd. De entry-CSS gaat van 583 KB naar 267 KB, en het font van 394 KB wordt niet meer geladen.
 
 ### PR1 Standaardkaart stuurt het IP-adres van bezoekers naar een Amerikaans CDN
 
 **Review:** De standaardondergrond komt van CARTO via Fastly. Elke bezoeker maakt zo zonder toestemming contact met een partij buiten de EU.
 
-**Reactie:** De grijze BRT-Achtergrondkaart van PDOK wordt de standaardondergrond (#248).
+**Reactie:** Opgelost in [#254](https://github.com/fietsersbond-deventer/issues-kaart/pull/254). De grijze BRT-Achtergrondkaart van PDOK is de standaardondergrond. Straten zijn daarop ook beter leesbaar, waarover eerder een klacht was. PDOK dekt alleen Nederland.
 
 ### A1 Toegankelijkheid en vindbaarheid van de lijstpagina
 
 **Review:** Lighthouse gaf /lijst 84 voor toegankelijkheid en 83 voor SEO: aria-attributen die niet bij hun rol passen, te weinig kleurcontrast, afbeeldingen zonder alt, links zonder naam en een tabel zonder koppen per cel. /kaart en /lijst hebben geen meta description. De redirect van / naar /kaart kost op mobiel ongeveer 0,9 seconde.
 
-**Reactie:** Opgelost in [#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253), nog niet gemerged. Lokaal gaat /lijst daarmee van 84 naar 97 voor toegankelijkheid en van 83 naar 100 voor SEO; /kaart van 92 naar 100 voor SEO.
+**Reactie:** Opgelost in [#253](https://github.com/fietsersbond-deventer/issues-kaart/pull/253). Lokaal gaat /lijst daarmee van 84 naar 97 voor toegankelijkheid en van 83 naar 100 voor SEO; /kaart van 92 naar 100 voor SEO.
 
 - Filterchips hebben een passende rol, miniaturen een `alt`, en rijen zonder afbeelding hebben geen lege link meer.
 - Grijze veldlabels halen 4,5:1 contrast.
@@ -169,6 +171,22 @@ De hostkey wordt als secret opgeslagen in plaats van bij elke deploy opgehaald m
 Bewuste keuze: de tekstkleur op categoriechips. Wit wordt gebruikt zolang het contrast minstens 3:1 is. Bij de WCAG-grens van 4,5:1 voor kleine tekst krijgen 10 van de 30 paletkleuren zwarte tekst, zoals oranje en middengroen. Dat bleek in een vergelijking niet beter leesbaar.
 
 De redirect van / naar /kaart is nog niet opgepakt.
+
+## Metingen na de wijzigingen
+
+Lighthouse op productie (deventer.kaart.fietsersbond.nl), mobiel met gesimuleerde trage 4G, op 21 december na de deploy. De meting is op een andere machine en met een andere Lighthouse-versie gedaan dan in de review; vergelijk de tijden daarom met enige voorzichtigheid.
+
+|                  | /kaart review | /kaart nu | /lijst review | /lijst nu |
+| ---------------- | ------------- | --------- | ------------- | --------- |
+| Performance      | 50            | 54        | 55            | 63        |
+| Toegankelijkheid | 100           | 100       | 84            | 100       |
+| Best practices   | 93            | 92        | 96            | 96        |
+| SEO              | 92            | 100       | 83            | 100       |
+| Eerste content   | 15,0 s        | 3,9 s     | 13,1 s        | 4,1 s     |
+| Grootste content | 15,8 s        | 3,9 s     | 13,8 s        | 4,1 s     |
+| Totaal geladen   | 3,5 MB        | 3,0 MB    | 3,0 MB        | 2,3 MB    |
+
+De performance-score blijft beperkt zolang JavaScript en CSS niet gecomprimeerd worden (#250).
 
 ## Antwoorden op de vragen
 
