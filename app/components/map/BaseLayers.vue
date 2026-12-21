@@ -5,9 +5,10 @@
     :visible="preferredLayer === 'Licht'"
     :base-layer="true"
   >
+    <!-- PDOK (Kadaster): geen partij buiten de EU bij het eerste bezoek. -->
     <ol-source-xyz
-      url="https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png?key=cb1_2g3h_1_01ad081dc8ac0a49f3be7436"
-      attributions='© <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href= "https://carto.com/about-carto/">CARTO</a>'
+      url="https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png"
+      attributions='&copy; <a href="https://www.kadaster.nl">Kadaster</a>'
     />
   </ol-tile-layer>
 

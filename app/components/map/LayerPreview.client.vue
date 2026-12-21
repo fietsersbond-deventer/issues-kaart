@@ -10,7 +10,7 @@
     <!-- Light layer -->
     <ol-tile-layer v-if="name === 'Licht'" :visible="true">
       <ol-source-xyz
-        url="https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png?key=cb1_2g3h_1_01ad081dc8ac0a49f3be7436"
+        url="https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png"
       />
     </ol-tile-layer>
 

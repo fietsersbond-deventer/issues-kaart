@@ -148,11 +148,13 @@ describe("BaseLayers", () => {
   });
 
   describe("bronnen", () => {
-    it("haalt Licht als XYZ-tegels van CARTO", async () => {
+    it("haalt Licht als grijze XYZ-tegels van PDOK", async () => {
       await mountLayers();
       const light = sourceOf<XYZ>("Licht");
       expect(light).toBeInstanceOf(XYZ);
-      expect(light.getUrls()![0]).toContain("cartodb-basemaps");
+      expect(light.getUrls()![0]).toContain(
+        "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
+      );
     });
 
     it("haalt Fiets als XYZ-tegels van CyclOSM", async () => {
@@ -196,7 +198,7 @@ describe("BaseLayers", () => {
     });
 
     it.each([
-      { title: "Licht", attribution: "CARTO" },
+      { title: "Licht", attribution: "Kadaster" },
       { title: "Fiets", attribution: "OpenStreetMap" },
       { title: "Foto", attribution: "Kadaster" },
     ])("vermeldt $attribution bij $title", async ({ title, attribution }) => {
