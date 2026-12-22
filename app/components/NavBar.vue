@@ -64,9 +64,8 @@
     </v-menu>
     <template v-else>
       <template v-for="action in secondaryActions" :key="action.title">
-        <!-- De online gebruikers staan direct links van uitloggen -->
         <OnlineUsers
-          v-if="action.onClick === handleLogout"
+          v-if="action.isLogout"
           :avatar-size="28"
           :max-avatars="4"
         />
@@ -141,6 +140,7 @@ interface NavAction {
   to?: string;
   href?: string;
   onClick?: () => void;
+  isLogout?: boolean;
 }
 
 const secondaryActions = computed<NavAction[]>(() => {
@@ -149,6 +149,7 @@ const secondaryActions = computed<NavAction[]>(() => {
       title: "Uitloggen",
       icon: "mdi-logout",
       onClick: handleLogout,
+      isLogout: true,
     };
     return hasAdminAccess.value
       ? [{ title: "Beheer", icon: "mdi-cog", to: "/admin" }, logout]
