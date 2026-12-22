@@ -115,14 +115,17 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
 
   await app.loginPage.login("admin@example.test");
   await page.goto("/admin/import");
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "mymaps.kmz",
-    mimeType: "application/vnd.google-earth.kmz",
-    buffer: Buffer.from(kmz),
-  });
-  await expect(
-    page.getByText("mymaps.kmz: 2 objecten met een geometrie."),
-  ).toBeVisible();
+  // Het file-input werkt pas na de hydratatie; kies het bestand tot het is ingelezen.
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "mymaps.kmz",
+      mimeType: "application/vnd.google-earth.kmz",
+      buffer: Buffer.from(kmz),
+    });
+    await expect(
+      page.getByText("mymaps.kmz: 2 objecten met een geometrie."),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   // The stepper keeps visited steps in the DOM; act within the active step.
   const step = page.locator(".v-window-item--active");
   const next = step.getByRole("button", { name: "Volgende", exact: true });
