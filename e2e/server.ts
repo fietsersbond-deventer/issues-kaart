@@ -19,6 +19,7 @@ const environment = {
   NUXT_DB_PATH: join(directory, "test.sqlite3"),
   NUXT_APP_SECRET: "e2e-only-app-secret-never-use-in-production",
   NUXT_PUBLIC_APP_URL: "http://127.0.0.1:3100",
+  NUXT_SUPERADMIN_EMAIL: "superadmin@example.test",
   NUXT_PUBLIC_MAP_CENTER_LAT: "52.2511467",
   NUXT_PUBLIC_MAP_CENTER_LON: "6.1574997",
   NUXT_PUBLIC_MAP_INITIAL_ZOOM: "13",

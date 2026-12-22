@@ -29,6 +29,10 @@ export function configureEnvironment(root) {
       .replace(
         "NUXT_DB_PATH=/path/to/fietsersbond.sqlite3",
         `NUXT_DB_PATH=${JSON.stringify(join(dataPath, "development.sqlite3"))}`,
+      )
+      .replace(
+        "NUXT_SUPERADMIN_EMAIL=<e-mailadres van de superadmin>",
+        "NUXT_SUPERADMIN_EMAIL=superadmin@example.test",
       );
     writeFileSync(envPath, content, { flag: "wx", mode: 0o600 });
   }

@@ -2,6 +2,7 @@ import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import { isRole } from "~~/shared/utils/roles";
+import { requireCanManageRole } from "~~/server/utils/requireCanManageRole";
 import {
   ADMIN_LINK_VALID_DAYS,
   createPasswordResetToken,
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
   if (!isRole(role)) {
     throw createError({ statusCode: 400, message: "Onbekende rol" });
   }
+  requireCanManageRole(event, role);
 
   const db = getDb();
 

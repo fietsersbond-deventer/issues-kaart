@@ -1,7 +1,7 @@
 // Beheerroutes: gebruikers, categorieën (legenda), tags en teksten.
 //
 // Echt: de route-handlers, de SQL en een gemigreerde in-memory database met
-// een beheerder, een gewone gebruiker en twee categorieën (1 "Routes" met de
+// een superadmin, een beheerder, een gewone gebruiker en twee categorieën (1 "Routes" met de
 // oude kleur #ff0000, 2 "Parking"). Nep: de Nuxt/H3-laag (routeHarness uit
 // helpers/server). De test vult params, query en body zelf in; standaard is
 // de beheerder ingelogd.
@@ -14,6 +14,7 @@ import {
   migratedDatabase,
   routeHarness,
   seed,
+  superadmin,
 } from "./helpers/server";
 import { getEmitter } from "../server/utils/getEmitter";
 
@@ -110,6 +111,12 @@ describe("toegang", () => {
       await expect(call(route)).rejects.toMatchObject({ statusCode: 403 });
     },
   );
+
+  it("laat een superadmin de gebruikers zien", async () => {
+    harness.event.context.user = superadmin;
+
+    expect(await call("admin/users/index.get")).toHaveLength(3);
+  });
 
   // De sessiecontrole komt vóór elke databasequery.
   it.each([
@@ -227,8 +234,8 @@ describe("gebruikers", () => {
   it("toont een nieuwe gebruiker in de lijst, met de vervaldatum van de link", async () => {
     const user = await createUser();
 
-    // De beheerder en de gewone gebruiker uit de seed, plus de nieuwe.
-    expect(await call("admin/users/index.get")).toHaveLength(3);
+    // De superadmin, de beheerder en de gewone gebruiker, plus de nieuwe.
+    expect(await call("admin/users/index.get")).toHaveLength(4);
     expect(await listedUser(user.id)).toMatchObject({
       reset_link_expires_at: user.reset_link_expires_at,
     });
@@ -359,7 +366,7 @@ describe("gebruikers", () => {
 
     expect(await call("admin/users/[id].delete")).toEqual({ success: true });
 
-    expect(await call("admin/users/index.get")).toHaveLength(2);
+    expect(await call("admin/users/index.get")).toHaveLength(3);
   });
 
   it("verwijdert de sessies en links van een verwijderde gebruiker", async () => {
@@ -422,8 +429,8 @@ describe("gebruikers", () => {
 
   // Alleen bekende rollen; zonder rol zou de database een 500 geven.
   it.each([
-    { route: "admin/users/index.post", role: "superadmin" },
-    { route: "admin/users/[id].patch", role: "superadmin" },
+    { route: "admin/users/index.post", role: "owner" },
+    { route: "admin/users/[id].patch", role: "owner" },
     { route: "admin/users/[id].patch", role: undefined },
   ])("weigert $route met rol $role met 400", async ({ route, role }) => {
     harness.event.context.params = { id: String(member.id) };
@@ -433,16 +440,102 @@ describe("gebruikers", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  describe("de laatste admin", () => {
+  describe("een admin", () => {
     beforeEach(() => {
+      harness.event.context.params = { id: String(superadmin.id) };
+    });
+
+    it("kan geen superadmin aanmaken", async () => {
+      await expect(
+        callWith("admin/users/index.post", {
+          username: "new@example.test",
+          role: "superadmin",
+        }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("kan niemand superadmin maken", async () => {
+      harness.event.context.params = { id: String(member.id) };
+
+      await expect(
+        callWith("admin/users/[id].patch", {
+          username: member.username,
+          role: "superadmin",
+        }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it.each([
+      { route: "admin/users/[id].patch" },
+      { route: "admin/users/[id].delete" },
+      { route: "admin/users/[id]/reset-link.post" },
+    ])("kan op $route geen superadmin wijzigen", async ({ route }) => {
+      await expect(
+        callWith(route, { username: superadmin.username, role: "admin" }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+      expect(
+        db.prepare("SELECT role FROM users WHERE id = ?").get(superadmin.id),
+      ).toEqual({ role: "superadmin" });
+    });
+
+    it("mag de laatste admin een andere rol geven", async () => {
       harness.event.context.params = { id: String(admin.id) };
+
+      expect(
+        await callWith("admin/users/[id].patch", {
+          username: admin.username,
+          role: "user",
+        }),
+      ).toMatchObject({ role: "user" });
+    });
+  });
+
+  describe("een superadmin", () => {
+    beforeEach(() => {
+      harness.event.context.user = superadmin;
+    });
+
+    it("mag een superadmin aanmaken", async () => {
+      expect(
+        await callWith("admin/users/index.post", {
+          username: "new@example.test",
+          role: "superadmin",
+        }),
+      ).toMatchObject({ role: "superadmin" });
+    });
+
+    it("mag een ander superadmin maken", async () => {
+      harness.event.context.params = { id: String(member.id) };
+
+      expect(
+        await callWith("admin/users/[id].patch", {
+          username: member.username,
+          role: "superadmin",
+        }),
+      ).toMatchObject({ role: "superadmin" });
+    });
+
+    it("mag een andere superadmin verwijderen", async () => {
+      db.prepare("UPDATE users SET role = 'superadmin' WHERE id = ?").run(
+        member.id,
+      );
+      harness.event.context.params = { id: String(member.id) };
+
+      expect(await call("admin/users/[id].delete")).toEqual({ success: true });
+    });
+  });
+
+  describe("de laatste superadmin", () => {
+    beforeEach(() => {
+      harness.event.context.user = superadmin;
+      harness.event.context.params = { id: String(superadmin.id) };
     });
 
     it("kan geen andere rol krijgen", async () => {
       await expect(
         callWith("admin/users/[id].patch", {
-          username: admin.username,
-          role: "user",
+          username: superadmin.username,
+          role: "admin",
         }),
       ).rejects.toMatchObject({ statusCode: 422 });
     });
@@ -453,15 +546,17 @@ describe("gebruikers", () => {
       });
     });
 
-    it("mag een andere rol krijgen als er nog een admin is", async () => {
-      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(member.id);
+    it("mag een andere rol krijgen als er nog een superadmin is", async () => {
+      db.prepare("UPDATE users SET role = 'superadmin' WHERE id = ?").run(
+        admin.id,
+      );
 
       expect(
         await callWith("admin/users/[id].patch", {
-          username: admin.username,
-          role: "user",
+          username: superadmin.username,
+          role: "admin",
         }),
-      ).toMatchObject({ role: "user" });
+      ).toMatchObject({ role: "admin" });
     });
   });
 

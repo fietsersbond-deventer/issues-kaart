@@ -52,8 +52,8 @@ const emit = defineEmits<{
 }>();
 
 const editMode = computed(() => !!user);
-const { getAllRoles } = useRoles();
-const roles = getAllRoles();
+const { getAssignableRoles } = useRoles();
+const roles = getAssignableRoles();
 
 const form = ref({
   username: user?.username ?? "",

@@ -57,7 +57,7 @@ const otherUser = {
   role: "contributor",
 };
 const secondAdmin = {
-  id: 2,
+  id: 98,
   username: "admin2",
   name: "Admin Two",
   role: "admin",
@@ -1516,25 +1516,28 @@ describe("reacties", () => {
       },
     );
 
-    it("laat een beheerder de reactie van een ander wijzigen", async () => {
-      const comment = await addComment(issueId, "Author comment");
-      setUser(secondAdmin);
-      setId(comment.id);
-      setBody({ body: "Changed by admin" });
+    it.each([{ role: "admin" }, { role: "superadmin" }])(
+      "laat een $role de reactie van een ander wijzigen",
+      async ({ role }) => {
+        const comment = await addComment(issueId, "Author comment");
+        setUser({ ...secondAdmin, role });
+        setId(comment.id);
+        setBody({ body: "Changed by admin" });
 
-      expect((await commentRoutes.update(harness.event)).body).toBe(
-        "Changed by admin",
-      );
-      expect(lastEvent()).toEqual({
-        name: "comment:modified",
-        payload: expect.objectContaining({
-          id: comment.id,
-          body: "Changed by admin",
-          modifiedBy: secondAdmin.name,
-          modifiedByUserId: secondAdmin.id,
-        }),
-      });
-    });
+        expect((await commentRoutes.update(harness.event)).body).toBe(
+          "Changed by admin",
+        );
+        expect(lastEvent()).toEqual({
+          name: "comment:modified",
+          payload: expect.objectContaining({
+            id: comment.id,
+            body: "Changed by admin",
+            modifiedBy: secondAdmin.name,
+            modifiedByUserId: secondAdmin.id,
+          }),
+        });
+      },
+    );
   });
 
   describe("verwijderen", () => {

@@ -27,14 +27,14 @@
             <tr v-for="user in users" :key="user.id">
               <td>{{ user.username }}</td>
               <td>{{ user.name || "-" }}</td>
-              <td>{{ user.role }}</td>
+              <td>{{ roleLabel(user.role) }}</td>
               <td class="text-caption">
                 <template v-if="user.reset_link_expires_at">
                   Actief tot {{ formatExpiryDate(user.reset_link_expires_at) }}
                 </template>
                 <template v-else>-</template>
               </td>
-              <td>
+              <td v-if="canManage(user)">
                 <v-btn
                   aria-label="Gebruiker bewerken"
                   icon="mdi-pencil"
@@ -73,6 +73,7 @@
                   @click="confirmDelete(user)"
                 />
               </td>
+              <td v-else />
             </tr>
           </tbody>
         </v-table>
@@ -211,6 +212,7 @@
 
 <script setup lang="ts">
 import type { ResetLink, User } from "~~/shared/types/User";
+import type { Role } from "~~/shared/utils/roles";
 
 useTitle("Gebruikers");
 
@@ -250,6 +252,16 @@ const { user: currentUser } = useUserSession();
 /** Voor je eigen account maak je geen link: dat gaat via 'Wachtwoord vergeten'. */
 function isOwnAccount(user: User) {
   return String(user.id) === String(currentUser.value?.id);
+}
+
+// De server weigert een admin die een superadmin wijzigt; toon de knoppen dan niet.
+const { isSuperadmin, getRoleInfo } = useRoles();
+
+function roleLabel(role: string) {
+  return getRoleInfo(role as Role)?.label ?? role;
+}
+function canManage(user: User) {
+  return user.role !== "superadmin" || isSuperadmin.value;
 }
 
 const showConfirmLinkDialog = ref(false);

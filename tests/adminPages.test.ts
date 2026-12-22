@@ -3,7 +3,7 @@
 // Beheerpagina's: tags, categorieën, gebruikers, teksten en de importwizard.
 //
 // Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
-// readImportFile en useImportImages. Nep: Vuetify (eenvoudige stubs), de
+// readImportFile en useImportImages, en bij gebruikers useRoles. Nep: Vuetify (eenvoudige stubs), de
 // stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
 // useImportApi; create/update/remove zijn gedeelde mocks) en de
 // onderdelen van een pagina die elders getest worden (UserForm, de
@@ -26,6 +26,7 @@ import ImportCategoryStep from "../app/components/admin/import/ImportCategorySte
 import ImportConfirmStep from "../app/components/admin/import/ImportConfirmStep.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
+import { useRoles } from "../app/composables/useRoles";
 
 // ---------------------------------------------------------------------------
 // Nep-onderdelen
@@ -287,12 +288,16 @@ describe("gebruikersbeheer", () => {
   const clipboard = { writeText: vi.fn() };
 
   /** De ingelogde admin; standaard een ander account dan `user`. */
-  const currentUser = ref({ id: 99 });
+  const currentUser = ref<{ id: number | string; role: string }>({
+    id: 99,
+    role: "admin",
+  });
 
   beforeEach(() => {
     users.value = [user];
-    currentUser.value = { id: 99 };
+    currentUser.value = { id: 99, role: "admin" };
     vi.stubGlobal("useUserSession", () => ({ user: currentUser }));
+    vi.stubGlobal("useRoles", useRoles);
     clipboard.writeText.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -364,6 +369,40 @@ describe("gebruikersbeheer", () => {
     expect(wrapper.text()).toContain("kon niet worden verstuurd");
   });
 
+  describe("een superadmin in de lijst", () => {
+    const ACTIONS = ["mdi-pencil", "mdi-link-variant", "mdi-delete"];
+
+    function actionsShown() {
+      return ACTIONS.filter((icon) =>
+        wrapper.find(`button[icon="${icon}"]`).exists(),
+      );
+    }
+
+    function showSuperadminTo(role: string) {
+      wrapper.unmount();
+      users.value = [{ ...user, role: "superadmin" }];
+      currentUser.value = { id: 99, role };
+      wrapper = mount(UsersPage, { global: { stubs } });
+    }
+
+    it("is voor een admin niet te bewerken, te verwijderen of te resetten", () => {
+      showSuperadminTo("admin");
+
+      expect(actionsShown()).toEqual([]);
+    });
+
+    it("is voor een superadmin wel te beheren", () => {
+      showSuperadminTo("superadmin");
+
+      expect(actionsShown()).toEqual(ACTIONS);
+    });
+  });
+
+  it("toont de rol met haar Nederlandse naam", () => {
+    const ROLE_COLUMN = 2;
+    expect(wrapper.findAll("td")[ROLE_COLUMN]!.text()).toBe("Gebruiker");
+  });
+
   it("toont tot wanneer een openstaande link geldig is, maar niet de link zelf", () => {
     expect(wrapper.text()).toContain("Actief tot");
     expect(wrapper.text()).not.toContain("/reset-password/");
@@ -376,7 +415,7 @@ describe("gebruikersbeheer", () => {
 
   it("schakelt een nieuwe link voor het eigen account uit en legt uit waarom", async () => {
     wrapper.unmount();
-    currentUser.value = { id: String(user.id) };
+    currentUser.value = { id: String(user.id), role: "admin" };
     wrapper = mount(UsersPage, { global: { stubs } });
 
     expect(

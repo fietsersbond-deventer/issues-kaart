@@ -3,8 +3,8 @@
 //
 // Echt: runMigrations met alle migraties uit server/database/migrations, op een
 // SQLite-bestand in een tijdelijke map. Nep: dotenv (leest geen .env) en de
-// organisatiegegevens in de omgeving: alleen de naam is gevuld, met tekens
-// die HTML-escaping nodig hebben.
+// omgeving: het e-mailadres van de superadmin en de organisatiegegevens, waarvan
+// alleen de naam is gevuld, met tekens die HTML-escaping nodig hebben.
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import fs, { mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -22,6 +22,7 @@ const migrationFiles = readdirSync("server/database/migrations").filter(
   (file) => /\.(sql|js)$/.test(file),
 );
 const ORGANIZATION_NAME = "Test <Organization>";
+const SUPERADMIN_EMAIL = "superadmin@example.test";
 
 // ---------------------------------------------------------------------------
 // Hulpfuncties
@@ -74,6 +75,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "issues-migrations-"));
   dbPath = join(dir, "test.sqlite");
   vi.stubEnv("NUXT_DB_PATH", dbPath);
+  vi.stubEnv("NUXT_SUPERADMIN_EMAIL", SUPERADMIN_EMAIL);
   vi.stubEnv("NUXT_PUBLIC_ORGANIZATION_NAME", ORGANIZATION_NAME);
   for (const name of ["SHORT_NAME", "WEBSITE", "CONTACT_URL"])
     vi.stubEnv(`NUXT_PUBLIC_ORGANIZATION_${name}`, "");
@@ -185,7 +187,10 @@ describe("migratierunner", () => {
 
     readDatabase((db) => {
       expect(appliedMigrationCount(db)).toBe(migrationFiles.length);
-      expect(db.prepare("SELECT username FROM users").all()).toEqual([
+      expect(
+        db.prepare("SELECT username FROM users ORDER BY id").all(),
+      ).toEqual([
+        { username: SUPERADMIN_EMAIL },
         { username: "keep@example.test" },
       ]);
     });
@@ -220,6 +225,89 @@ describe("migratierunner", () => {
     }
 
     expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+  });
+});
+
+describe("superadmin", () => {
+  /** Een users-tabel zoals vóór de superadmin, met één bestaande admin. */
+  function withExistingAdmin(
+    use: (db: DatabaseSync) => void,
+  ): Record<string, unknown>[] {
+    return withMemoryDatabase((db) => {
+      db.exec(
+        `CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT,
+           username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+           role TEXT NOT NULL DEFAULT 'user')`,
+      );
+      db.exec(
+        "INSERT INTO users (username, password_hash, role) VALUES ('admin@example.test', 'hash', 'admin')",
+      );
+      use(db);
+      return db
+        .prepare("SELECT username, password_hash, role FROM users ORDER BY id")
+        .all();
+    });
+  }
+
+  async function addSuperadmin() {
+    return (
+      await import("../server/database/migrations/0025_add_superadmin.js")
+    ).default;
+  }
+
+  it("maakt de gebruiker uit NUXT_SUPERADMIN_EMAIL superadmin", async () => {
+    const migrate = await addSuperadmin();
+
+    const users = withExistingAdmin((db) =>
+      migrate(db, { NUXT_SUPERADMIN_EMAIL: "admin@example.test" }),
+    );
+
+    expect(users).toEqual([
+      {
+        username: "admin@example.test",
+        password_hash: "hash",
+        role: "superadmin",
+      },
+    ]);
+  });
+
+  it("maakt een ontbrekende superadmin aan zonder bruikbaar wachtwoord", async () => {
+    const migrate = await addSuperadmin();
+
+    const users = withExistingAdmin((db) =>
+      migrate(db, { NUXT_SUPERADMIN_EMAIL: SUPERADMIN_EMAIL }),
+    );
+
+    expect(users).toEqual([
+      { username: "admin@example.test", password_hash: "hash", role: "admin" },
+      { username: SUPERADMIN_EMAIL, password_hash: "!", role: "superadmin" },
+    ]);
+  });
+
+  it.each([
+    { value: undefined },
+    { value: "" },
+    { value: "<e-mailadres van de superadmin>" },
+  ])(
+    "stopt met een fout die NUXT_SUPERADMIN_EMAIL noemt als die $value is",
+    async ({ value }) => {
+      const migrate = await addSuperadmin();
+
+      expect(() =>
+        withExistingAdmin((db) =>
+          migrate(db, { NUXT_SUPERADMIN_EMAIL: value }),
+        ),
+      ).toThrow("NUXT_SUPERADMIN_EMAIL");
+    },
+  );
+
+  it("laat de runner stoppen zonder NUXT_SUPERADMIN_EMAIL", async () => {
+    vi.stubEnv("NUXT_SUPERADMIN_EMAIL", undefined);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(runMigrations()).rejects.toThrow("NUXT_SUPERADMIN_EMAIL");
+
+    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length - 1);
   });
 });
 

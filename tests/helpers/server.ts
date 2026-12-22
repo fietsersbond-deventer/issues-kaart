@@ -21,19 +21,26 @@ export async function migratedDatabase() {
       const migration = await import(
         `../../server/database/migrations/${file}`
       );
-      migration.default(db);
+      migration.default(db, { NUXT_SUPERADMIN_EMAIL: superadmin.username });
     }
   }
   return db;
 }
-export const admin = {
+/** Maakt de superadmin-migratie aan; staat dus in elke gemigreerde database. */
+export const superadmin = {
   id: 1,
+  username: "superadmin@example.test",
+  name: null,
+  role: "superadmin",
+};
+export const admin = {
+  id: 2,
   username: "admin@example.test",
   name: "Test Admin",
   role: "admin",
 };
 export const member = {
-  id: 2,
+  id: 3,
   username: "user@example.test",
   name: "Test User",
   role: "user",
@@ -47,7 +54,9 @@ export function routeHarness() {
     headers: {} as Record<string, string>,
   };
   const event = {
-    context: { user: admin as typeof admin | null },
+    context: {
+      user: admin as typeof admin | typeof superadmin | null,
+    },
   } as unknown as H3Event;
   const responseHeaders = new Map<string, string>();
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);

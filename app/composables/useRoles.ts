@@ -1,26 +1,20 @@
-import { ROLES, type Role } from "~~/shared/utils/roles";
+import { hasAdminRights, ROLES, type Role } from "~~/shared/utils/roles";
 
 export interface RoleDefinition {
   name: Role;
   label: string;
-  description: string;
 }
 
 // Record<Role, …>: typecheck faalt als een rol uit ROLES hier ontbreekt.
-const roleInfo: Record<Role, Omit<RoleDefinition, "name">> = {
-  admin: {
-    label: "Administrator",
-    description: "Full system access including user management",
-  },
-  user: {
-    label: "User",
-    description: "Standard user access",
-  },
+const roleLabels: Record<Role, string> = {
+  superadmin: "Superadmin",
+  admin: "Beheerder",
+  user: "Gebruiker",
 };
 
 const roles: RoleDefinition[] = ROLES.map((name) => ({
   name,
-  ...roleInfo[name],
+  label: roleLabels[name],
 }));
 
 export function useRoles() {
@@ -30,7 +24,8 @@ export function useRoles() {
     return (user.value?.role as Role) || null;
   });
 
-  const isAdmin = computed(() => currentRole.value === "admin");
+  const isAdmin = computed(() => hasAdminRights(currentRole.value));
+  const isSuperadmin = computed(() => currentRole.value === "superadmin");
 
   function hasRole(role: Role): boolean {
     return currentRole.value === role;
@@ -40,15 +35,19 @@ export function useRoles() {
     return roles.find((r) => r.name === role);
   }
 
-  function getAllRoles(): RoleDefinition[] {
-    return [...roles];
+  /** Alleen een superadmin kan iemand superadmin maken. */
+  function getAssignableRoles(): RoleDefinition[] {
+    return roles.filter(
+      (role) => isSuperadmin.value || role.name !== "superadmin",
+    );
   }
 
   return {
     currentRole,
     isAdmin,
+    isSuperadmin,
     hasRole,
     getRoleInfo,
-    getAllRoles,
+    getAssignableRoles,
   };
 }
