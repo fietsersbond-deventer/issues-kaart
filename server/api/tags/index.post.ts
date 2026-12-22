@@ -1,3 +1,4 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { normalizeTag, setTagMetadata } from "~~/server/utils/issueTags";
@@ -5,7 +6,7 @@ import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOpti
 import { toTagType } from "~~/server/utils/typeConversions";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "tags");
 
   const body = await readBody<{
     tag?: string;

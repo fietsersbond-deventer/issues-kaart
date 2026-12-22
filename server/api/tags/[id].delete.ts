@@ -1,8 +1,9 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "tags");
 
   const idParam = getRouterParam(event, "id");
   const tagId = Number(idParam);

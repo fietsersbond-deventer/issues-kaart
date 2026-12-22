@@ -145,6 +145,25 @@ describe("migratierunner", () => {
     });
   });
 
+  it("zet standaard categorieën, tags en teksten open voor gebruikers, importeren niet", async () => {
+    await runMigrations();
+
+    expect(
+      readDatabase((db) =>
+        db
+          .prepare(
+            "SELECT section, open_to_users FROM admin_sections ORDER BY section",
+          )
+          .all(),
+      ),
+    ).toEqual([
+      { section: "import", open_to_users: 0 },
+      { section: "legends", open_to_users: 1 },
+      { section: "tags", open_to_users: 1 },
+      { section: "texts", open_to_users: 1 },
+    ]);
+  });
+
   it("maakt de indexen voor veelgebruikte verwijzingen aan", async () => {
     await runMigrations();
 
@@ -307,7 +326,9 @@ describe("superadmin", () => {
 
     await expect(runMigrations()).rejects.toThrow("NUXT_SUPERADMIN_EMAIL");
 
-    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length - 1);
+    // De runner stopt bij deze migratie: alleen de eerdere zijn toegepast.
+    const earlier = migrationFiles.filter((file) => file < "0025").length;
+    expect(readDatabase(appliedMigrationCount)).toBe(earlier);
   });
 });
 

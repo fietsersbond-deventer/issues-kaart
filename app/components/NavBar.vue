@@ -87,6 +87,7 @@
 import { NuxtLink } from "#components";
 
 const { loggedIn, clear } = useUserSession();
+const { hasAdminAccess } = useAdminSections();
 const route = useRoute();
 const filterQuery = useFilterQuery();
 const { listQuery } = useListQuery();
@@ -143,10 +144,14 @@ interface NavAction {
 
 const secondaryActions = computed<NavAction[]>(() => {
   if (loggedIn.value) {
-    return [
-      { title: "Beheer", icon: "mdi-cog", to: "/admin" },
-      { title: "Uitloggen", icon: "mdi-logout", onClick: handleLogout },
-    ];
+    const logout = {
+      title: "Uitloggen",
+      icon: "mdi-logout",
+      onClick: handleLogout,
+    };
+    return hasAdminAccess.value
+      ? [{ title: "Beheer", icon: "mdi-cog", to: "/admin" }, logout]
+      : [logout];
   }
   const actions: NavAction[] = [];
   if (websiteUrl.value) {

@@ -1,3 +1,4 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import type { TextEntry } from "~~/server/database/schema";
 import { getDb } from "~~/server/utils/db";
 
@@ -6,7 +7,7 @@ type AdminTextEntry = TextEntry & {
 };
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "texts");
 
   const db = getDb();
   const rows = db
