@@ -1,6 +1,6 @@
 # Reactie op de review van de kaartapplicatie
 
-Stand van 21 december 2026.
+Stand van 22 december 2026.
 
 ## Inleiding
 
@@ -19,7 +19,7 @@ Na de controle van Clickhere zijn op 9 en 16 december 18 commits toegevoegd die 
 | S3 Inlogtokens in cookies                | Hoog       | Opgelost ([#261](https://github.com/fietsersbond-deventer/issues-kaart/pull/261))                                                                         |
 | S4 Sessies na reset of rolwijziging      | Hoog       | Opgelost                                                                                                                                                  |
 | P1 Compressie en HTTP/2                  | Hoog       | Opgelost                                                                                                                                                  |
-| S5 Rechten van ingelogde gebruikers      | Laag       | Bewuste keuze                                                                                                                                             |
+| S5 Rechten van ingelogde gebruikers      | Laag       | Instelbaar ([#265](https://github.com/fietsersbond-deventer/issues-kaart/pull/265))                                                                       |
 | S6 Reset-links zichtbaar voor beheerders | Laag       | Opgelost                                                                                                                                                  |
 | S7 Matomo-proxy                          | Laag       | Opgelost                                                                                                                                                  |
 | S7 Afbeelding-import haalt elke URL op   | Laag       | Bewuste keuze                                                                                                                                             |
@@ -92,6 +92,10 @@ Daarbij bleek dat nginx afgebroken HTTP/3-verzoeken logt als status 400. De fail
 
 **Reactie:** Bewuste keuze: ingelogde gebruikers beheren samen de kaart van hun afdeling. Van de database worden back-ups gemaakt.
 
+Sinds [#265](https://github.com/fietsersbond-deventer/issues-kaart/pull/265) (22 december) kunnen gewone gebruikers niet meer vanzelf overal bij. Per afdeling stelt een superadmin in welke beheeronderdelen gewone gebruikers mogen gebruiken: categorieën, tags, teksten en importeren. Gebruikers beheren blijft altijd voor admins. Standaard staan categorieën, tags en teksten open en importeren niet, zoals voorheen. De server dwingt de instelling af: een gewone gebruiker krijgt 403 op een onderdeel dat dicht staat, en wie tags niet mag beheren, kan bij een onderwerp ook geen nieuwe tags aanmaken. Onderwerpen kan elke ingelogde gebruiker blijven wijzigen en verwijderen.
+
+De rol superadmin is nieuw sinds [#264](https://github.com/fietsersbond-deventer/issues-kaart/pull/264). Een admin beheert de gebruikers van de afdeling, maar kan geen superadmin aanmaken of wijzigen.
+
 Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijderd onderwerp is terug te halen uit de back-up: dagelijks een kopie, 30 dagen en 12 maanden terug (zie de antwoorden op de vragen).
 
 ### S6 Beheerders zien actieve reset-links van andere gebruikers
@@ -110,13 +114,13 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 
 **Review:** Bij het importeren haalt de server een afbeelding op van een opgegeven URL. Hij volgt redirects, controleert niet op interne adressen, en leest het hele antwoord in voordat de limiet van 50 MB wordt gecontroleerd. De review merkt op dat alleen admins de import kunnen gebruiken.
 
-**Reactie:** Bewust geaccepteerd. Alleen admins kunnen de import gebruiken, en een admin kan via de gewone beheerfuncties al veel meer doen dan via deze route. De server geeft alleen iets terug als het antwoord een afbeelding is, dus de inhoud van interne pagina's lekt niet; hooguit is te zien of een adres bestaat. Een download wordt na 20 seconden afgebroken.
+**Reactie:** Bewust geaccepteerd. Standaard kunnen alleen admins de import gebruiken; een superadmin kan hem openzetten voor gewone gebruikers (zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen)). Een admin kan via de gewone beheerfuncties al veel meer doen dan via deze route. De server geeft alleen iets terug als het antwoord een afbeelding is, dus de inhoud van interne pagina's lekt niet; hooguit is te zien of een adres bestaat. Een download wordt na 20 seconden afgebroken.
 
 ### S8 Kleine security-punten
 
 **Review en reactie per punt:**
 
-- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen, en de laatste admin kan geen andere rol krijgen en niet worden verwijderd.
+- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen. Sinds [#264](https://github.com/fietsersbond-deventer/issues-kaart/pull/264) geldt de bescherming voor de laatste superadmin: die kan geen andere rol krijgen en niet worden verwijderd.
 - **De naam in de resetmail werd niet ge-escaped.** Opgelost in [`d5ea465`](https://github.com/fietsersbond-deventer/issues-kaart/commit/d5ea465): alle variabele tekst in de mail wordt ge-escaped.
 - **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in [`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9): ook dan wordt een bcrypt-vergelijking gedaan.
 - **De bewerk-locks via WebSocket worden niet door de server afgedwongen.** Niet gepland. De locks zijn een hulpmiddel voor gebruikers die tegelijk werken.
@@ -204,5 +208,5 @@ De review sluit af met vragen over de server, die Clickhere zonder servertoegang
 | Wie heeft SSH- en admintoegang tot de server, en zijn de sleutels persoonlijk?      | Alleen de beheerder, met persoonlijke sleutels per apparaat. Daarnaast een aparte deploysleutel, die alleen als secret in de GitHub-omgeving `production` staat.                                                                                                                                                                                                                                                    |
 | Hoe worden OS, Node, nginx en de applicatie bijgewerkt?                             | Debian-updates, ook nginx, installeert unattended-upgrades automatisch; vraagt een update om een herstart (zoals een nieuwe kernel), dan herstart de server om 04:00. PM2 start de apps daarna vanzelf. De applicatie wordt bij elke merge naar `main` via CI gedeployed; Dependabot houdt de dependencies bij. Node.js wordt met de hand bijgewerkt via nvm, volgens `.nvmrc`.                                     |
 | Staan de serverinstellingen goed (firewall, open poorten, toegang tot de database)? | Ja. De firewall (ufw) laat van buitenaf alleen SSH (22) en nginx (80, 443 en UDP 443 voor HTTP/3) door; de Node-apps, Matomo en Nextcloud zijn alleen via nginx bereikbaar. SSH accepteert alleen sleutels, ook voor root; inloggen met een wachtwoord staat uit. fail2ban blokkeert misbruik van SSH en nginx. De databases zijn SQLite-bestanden zonder netwerkpoort, van de gebruiker waaronder de apps draaien. |
-| S5: wie mag wat? Moeten gewone gebruikers alles kunnen verwijderen?                 | Ja, bewuste keuze. Zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen).                                                                                                                                                                                                                                                                                                                                    |
+| S5: wie mag wat? Moeten gewone gebruikers alles kunnen verwijderen?                 | Onderwerpen ja, als bewuste keuze. Welke beheeronderdelen gewone gebruikers mogen gebruiken, stelt een superadmin per afdeling in. Zie [S5](#s5-elke-ingelogde-gebruiker-kan-alles-verwijderen).                                                                                                                                                                                                                    |
 | S6: is het tonen van reset-links aan admins gewenst?                                | Nee. Admins zien alleen nog de vervaldatum; de link zelf alleen bij het aanmaken.                                                                                                                                                                                                                                                                                                                                   |
