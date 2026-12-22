@@ -5,6 +5,10 @@ export class AppHeader {
   get logoutButton() {
     return this.page.getByRole("button", { name: "Uitloggen", exact: true });
   }
+  /** Alleen zichtbaar voor wie een beheeronderdeel mag gebruiken. */
+  get adminLink() {
+    return this.page.getByRole("link", { name: "Beheer", exact: true });
+  }
   get loginLink() {
     return this.page.getByRole("link", {
       name: "Inloggen beheer",

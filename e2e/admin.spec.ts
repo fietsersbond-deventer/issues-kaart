@@ -192,3 +192,71 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
     [crossing.id, roundabout.id].sort(),
   );
 });
+
+test("superadmin sluit Tags voor gewone gebruikers; de server dwingt het af", async ({
+  app,
+  page,
+  request,
+}) => {
+  await app.loginPage.login("superadmin@example.test");
+  await app.access.goto();
+  await expect(app.access.section("Tags")).toBeChecked();
+  expect((await app.access.toggle("Tags")).ok()).toBeTruthy();
+  await page.reload();
+  await expect(app.access.section("Tags")).not.toBeChecked();
+  await expect(app.access.section("Categorieën")).toBeChecked();
+
+  await app.header.logout();
+  await app.loginPage.login();
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(app.access.menuLink("Categorieën")).toBeVisible();
+  await expect(app.access.menuLink("Tags")).toHaveCount(0);
+  await app.tags.goto();
+  await expect(page).toHaveURL(/\/admin\/legends$/);
+
+  const headers = await apiHeaders(request);
+  expect(
+    (
+      await request.post("/api/tags", { headers, data: { tag: "e2e-dicht" } })
+    ).status(),
+  ).toBe(403);
+  const withNewTag = await request.patch("/api/issues/101", {
+    headers,
+    data: { tags: ["e2e-veilig", "e2e-nieuw"] },
+  });
+  expect(withNewTag.status()).toBe(403);
+  const withExistingTags = await request.patch("/api/issues/101", {
+    headers,
+    data: { tags: ["e2e-veilig", "e2e-route"] },
+  });
+  expect(withExistingTags.ok()).toBeTruthy();
+
+  // Toegang instellen is alleen voor een superadmin, niet voor een admin.
+  await app.header.logout();
+  await app.loginPage.login("admin@example.test");
+  await app.access.goto();
+  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(app.access.menuLink("Tags")).toBeVisible();
+});
+
+test("zonder open beheeronderdelen ziet een gewone gebruiker geen Beheer", async ({
+  app,
+  page,
+  request,
+}) => {
+  const headers = await apiHeaders(request, "superadmin@example.test");
+  expect(
+    (
+      await request.put("/api/admin/sections", {
+        headers,
+        data: { openToUsers: [] },
+      })
+    ).ok(),
+  ).toBeTruthy();
+
+  await app.loginPage.login();
+  await expect(app.header.adminLink).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(page).not.toHaveURL(/\/admin/);
+});
