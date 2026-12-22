@@ -21,11 +21,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "Onbekend onderdeel" });
   }
 
-  const update = getDb().prepare(
-    "UPDATE admin_sections SET open_to_users = ? WHERE section = ?",
+  // Upsert: een onderdeel zonder rij (nieuw, zonder migratie) wordt ook opgeslagen.
+  const db = getDb();
+  const save = db.prepare(
+    `INSERT INTO admin_sections (section, open_to_users) VALUES (?, ?)
+     ON CONFLICT(section) DO UPDATE SET open_to_users = excluded.open_to_users`,
   );
-  for (const section of ADMIN_SECTIONS) {
-    update.run(openToUsers.includes(section) ? 1 : 0, section);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const section of ADMIN_SECTIONS) {
+      save.run(section, openToUsers.includes(section) ? 1 : 0);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
   }
   return sectionsOpenToUsers();
 });
