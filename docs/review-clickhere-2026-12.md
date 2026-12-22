@@ -120,7 +120,7 @@ Soft delete komt er niet; verwijderen blijft definitief. Een per ongeluk verwijd
 
 **Review en reactie per punt:**
 
-- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen. Sinds [#264](https://github.com/fietsersbond-deventer/issues-kaart/pull/264) geldt de bescherming voor de laatste superadmin: die kan geen andere rol krijgen en niet worden verwijderd.
+- **De gebruikersrol werd niet gevalideerd, en de laatste admin kon zichzelf degraderen.** Opgelost in [#251](https://github.com/fietsersbond-deventer/issues-kaart/pull/251): alleen bekende rollen, en de laatste admin kon geen andere rol meer krijgen. Sinds [#264](https://github.com/fietsersbond-deventer/issues-kaart/pull/264) is er een superadmin boven de admins, en geldt die bescherming voor de laatste superadmin: die kan geen andere rol krijgen en niet worden verwijderd.
 - **De naam in de resetmail werd niet ge-escaped.** Opgelost in [`d5ea465`](https://github.com/fietsersbond-deventer/issues-kaart/commit/d5ea465): alle variabele tekst in de mail wordt ge-escaped.
 - **Inloggen met een onbekende gebruikersnaam was meetbaar sneller.** Opgelost in [`e0868c9`](https://github.com/fietsersbond-deventer/issues-kaart/commit/e0868c9): ook dan wordt een bcrypt-vergelijking gedaan.
 - **De bewerk-locks via WebSocket worden niet door de server afgedwongen.** Niet gepland. De locks zijn een hulpmiddel voor gebruikers die tegelijk werken.
