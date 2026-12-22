@@ -16,9 +16,10 @@ const shared = {
     // Alleen bereikbaar via nginx, ook als de firewall ooit uit staat.
     HOST: "127.0.0.1",
 
-    // Een toegangstoken is alleen geldig op de site die het uitgaf
-    // (NUXT_PUBLIC_APP_URL), dus afdelingen mogen dit geheim delen.
-    NUXT_JWT_SECRET: "<lang willekeurig geheim, bijv. openssl rand -hex 32>",
+    // Versleutelt de sessiecookie (minstens 32 tekens). Een sessie staat in de
+    // database van de afdeling, dus een cookie werkt alleen op de site die
+    // hem uitgaf; afdelingen mogen dit geheim delen.
+    NUXT_APP_SECRET: "<lang willekeurig geheim, bijv. openssl rand -hex 32>",
 
     // Verplicht voor de migraties: deze gebruiker wordt in elke afdeling
     // superadmin, en wordt aangemaakt als hij nog niet bestaat.
