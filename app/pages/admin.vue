@@ -21,7 +21,7 @@
           :key="section"
           :prepend-icon="ADMIN_SECTION_MENU[section].icon"
           :title="ADMIN_SECTION_MENU[section].title"
-          :to="`/admin/${section}`"
+          :to="ADMIN_SECTION_MENU[section].path"
         />
       </v-list>
       <v-list @click="expanded = false">
