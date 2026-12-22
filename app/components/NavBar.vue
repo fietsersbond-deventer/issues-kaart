@@ -28,23 +28,18 @@
       icon="mdi-list-box-outline"
     />
 
-    <template v-if="loggedIn">
-      <OnlineUsers
-        :avatar-size="28"
-        :max-avatars="mobile ? 1 : 4"
-        :class="mobile ? 'mr-1' : 'mr-4'"
-      />
-      <v-btn
-        v-tooltip:top="`Nieuw ${singular} toevoegen`"
-        to="/kaart/new"
-        :aria-label="`Nieuw ${singular} toevoegen`"
-        variant="text"
-        :density="mobile ? 'comfortable' : 'default'"
-        icon="mdi-plus-circle"
-      />
-    </template>
+    <v-btn
+      v-if="loggedIn"
+      v-tooltip:top="`Nieuw ${singular} toevoegen`"
+      to="/kaart/new"
+      :aria-label="`Nieuw ${singular} toevoegen`"
+      variant="text"
+      :density="mobile ? 'comfortable' : 'default'"
+      icon="mdi-plus-circle"
+    />
 
     <!-- On mobile the secondary actions move into an overflow menu -->
+    <OnlineUsers v-if="loggedIn && mobile" :avatar-size="28" :max-avatars="1" />
     <v-menu v-if="mobile" location="bottom end">
       <template #activator="{ props: menuProps }">
         <v-btn
@@ -68,17 +63,23 @@
       </v-list>
     </v-menu>
     <template v-else>
-      <v-btn
-        v-for="action in secondaryActions"
-        :key="action.title"
-        v-tooltip:top="action.title"
-        :to="action.to"
-        :href="action.href"
-        variant="text"
-        :icon="action.icon"
-        :aria-label="action.title"
-        @click="action.onClick?.()"
-      />
+      <template v-for="action in secondaryActions" :key="action.title">
+        <!-- De online gebruikers staan direct links van uitloggen -->
+        <OnlineUsers
+          v-if="action.onClick === handleLogout"
+          :avatar-size="28"
+          :max-avatars="4"
+        />
+        <v-btn
+          v-tooltip:top="action.title"
+          :to="action.to"
+          :href="action.href"
+          variant="text"
+          :icon="action.icon"
+          :aria-label="action.title"
+          @click="action.onClick?.()"
+        />
+      </template>
     </template>
   </v-app-bar>
 </template>
