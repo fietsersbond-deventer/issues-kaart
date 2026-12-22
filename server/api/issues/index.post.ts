@@ -7,6 +7,7 @@ import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { hasUnknownTags, replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
+import { requireTagCreation } from "~~/server/utils/requireTagCreation";
 import {
   getImageVersion,
   getIssueImageUrl,
@@ -71,6 +72,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = getDb();
+  requireTagCreation(event, db, tags);
   const updatedByUserId = event.context.user?.id ?? null;
   const insertStmt = db.prepare(
     "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
