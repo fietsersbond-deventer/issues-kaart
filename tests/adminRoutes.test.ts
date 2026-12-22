@@ -193,6 +193,15 @@ describe("toegang tot beheeronderdelen", () => {
     expect(await call(`${SECTIONS}.get`)).toEqual(["import", "tags"]);
   });
 
+  it("slaat ook een onderdeel op dat nog geen rij heeft", async () => {
+    db.prepare("DELETE FROM admin_sections WHERE section = 'import'").run();
+    harness.event.context.user = superadmin;
+
+    await callWith(`${SECTIONS}.put`, { openToUsers: ["import"] });
+
+    expect(await call(`${SECTIONS}.get`)).toEqual(["import"]);
+  });
+
   it("weigert een admin die de instelling wijzigt met 403", async () => {
     await expect(
       callWith(`${SECTIONS}.put`, { openToUsers: [] }),
