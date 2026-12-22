@@ -1,5 +1,6 @@
 <template>
-  <v-combobox
+  <component
+    :is="canCreateTags ? VCombobox : VAutocomplete"
     v-model="selected"
     :items="items"
     item-title="title"
@@ -23,14 +24,19 @@
         </template>
       </v-list-item>
     </template>
-  </v-combobox>
+  </component>
 </template>
 
 <script setup lang="ts">
+import { VAutocomplete, VCombobox } from "vuetify/components";
 import type { Tag } from "~~/shared/types/Tag";
 
 const selected = defineModel<string[]>({ required: true });
 defineProps<{ label?: string }>();
+
+const { available } = useAdminSections();
+// Zonder rechten op Tags alleen bestaande tags: geen vrije invoer.
+const canCreateTags = computed(() => available.value.includes("tags"));
 
 const tagsApi = useTagsApi();
 const { getTag } = tagsApi;

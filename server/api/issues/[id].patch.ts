@@ -13,6 +13,7 @@ import {
   createUniqueIssueSlug,
   getIssueIdFromIdentifier,
 } from "~~/server/utils/issueSlugs";
+import { requireTagCreation } from "~~/server/utils/requireTagCreation";
 import {
   getImageVersion,
   getIssueImageUrl,
@@ -130,6 +131,7 @@ export default defineEventHandler(async (event) => {
   let createsTags = false;
   let result;
 
+  requireTagCreation(event, db, updates.tags);
   db.exec("BEGIN IMMEDIATE");
   try {
     if (updates.slug !== undefined) {

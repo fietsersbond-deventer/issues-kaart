@@ -403,6 +403,48 @@ describe("onderwerp aanmaken", () => {
   });
 });
 
+describe("nieuwe tags zonder rechten op tags", () => {
+  beforeEach(() => {
+    db.exec(
+      "UPDATE admin_sections SET open_to_users = 0 WHERE section = 'tags'",
+    );
+    db.exec("INSERT INTO tags (tag, label) VALUES ('bike', 'Bike')");
+    setUser(member);
+  });
+
+  it("weigert een nieuw onderwerp met een nieuwe tag met 403", async () => {
+    setBody(validIssueBody({ tags: ["nieuw"] }));
+
+    await expect(routes.create(harness.event)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(issueCount()).toBe(0);
+  });
+
+  it("weigert een wijziging met een nieuwe tag met 403", async () => {
+    setUser(admin);
+    await createIssue();
+    setUser(member);
+
+    await expect(updateIssue({ tags: ["nieuw"] })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  });
+
+  it("laat een bestaande tag wel toe", async () => {
+    setBody(validIssueBody({ tags: ["bike"] }));
+
+    expect((await routes.create(harness.event)).tags).toEqual(["bike"]);
+  });
+
+  it("laat een admin wel nieuwe tags aanmaken", async () => {
+    setUser(admin);
+    setBody(validIssueBody({ tags: ["nieuw"] }));
+
+    expect((await routes.create(harness.event)).tags).toEqual(["nieuw"]);
+  });
+});
+
 describe("onderwerp ophalen", () => {
   it("geeft geometrie, gesorteerde tags en afbeeldings-URL terug", async () => {
     const issue = await createIssue();
