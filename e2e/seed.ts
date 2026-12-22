@@ -24,6 +24,19 @@ export function seedDatabase(db: DatabaseSync) {
   insertUser.run(101, "admin@example.test", "E2E Admin", "admin", passwordHash);
   insertUser.run(102, "user@example.test", "E2E User", "user", passwordHash);
   insertUser.run(103, "reset@example.test", "E2E Reset", "user", passwordHash);
+  insertUser.run(
+    104,
+    "superadmin@example.test",
+    "E2E Superadmin",
+    "superadmin",
+    passwordHash,
+  );
+  // Zelfde standaard als migratie 0026; een test kan de toegang wijzigen.
+  db.exec(`
+    DELETE FROM admin_sections;
+    INSERT INTO admin_sections (section, open_to_users) VALUES
+      ('legends', 1), ('tags', 1), ('texts', 1), ('import', 0);
+  `);
   db.prepare("INSERT INTO legend (id, name, color) VALUES (?, ?, ?)").run(
     101,
     "E2E Verkeer",

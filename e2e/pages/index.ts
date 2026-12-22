@@ -8,6 +8,7 @@ import { UsersPage } from "./admin/UsersPage.js";
 import { CategoriesPage } from "./admin/CategoriesPage.js";
 import { TagsPage } from "./admin/TagsPage.js";
 import { TextsPage } from "./admin/TextsPage.js";
+import { AccessPage } from "./admin/AccessPage.js";
 
 export function createPages(page: Page) {
   return {
@@ -20,6 +21,7 @@ export function createPages(page: Page) {
     categories: new CategoriesPage(page),
     tags: new TagsPage(page),
     texts: new TextsPage(page),
+    access: new AccessPage(page),
   };
 }
 
