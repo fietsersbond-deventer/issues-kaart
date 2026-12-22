@@ -565,7 +565,7 @@ describe("gebruikersbeheer", () => {
 describe("toegang", () => {
   const VSwitch = defineComponent({
     name: "VSwitch",
-    props: ["modelValue", "label"],
+    props: ["modelValue", "label", "disabled"],
     emits: ["update:modelValue"],
     template: "<label>{{ label }}</label>",
   });
@@ -615,6 +615,23 @@ describe("toegang", () => {
     await flushPromises();
 
     expect(setOpenToUsers).toHaveBeenCalledWith(["legends", "texts"]);
+  });
+
+  it("zet de schakelaars uit zolang het opslaan loopt", async () => {
+    let finishSaving!: () => void;
+    setOpenToUsers.mockReturnValue(
+      new Promise<void>((resolve) => (finishSaving = resolve)),
+    );
+    const disabled = () =>
+      wrapper.findAllComponents(VSwitch).map((s) => s.props("disabled"));
+
+    toggle("Tags").vm.$emit("update:modelValue", false);
+    await flushPromises();
+    expect(disabled()).toEqual([true, true, true, true]);
+
+    finishSaving();
+    await flushPromises();
+    expect(disabled()).toEqual([false, false, false, false]);
   });
 
   it("meldt het als opslaan mislukt", async () => {
