@@ -129,6 +129,13 @@ describe("configureEnvironment", () => {
     );
   });
 
+  it("maakt een lokale superadmin", () => {
+    const root = createCheckout();
+    expect(configureEnvironment(root).NUXT_SUPERADMIN_EMAIL).toBe(
+      "superadmin@example.test",
+    );
+  });
+
   it("maakt een willekeurig app-geheim aan", () => {
     const root = createCheckout();
     expect(configureEnvironment(root).NUXT_APP_SECRET).toHaveLength(

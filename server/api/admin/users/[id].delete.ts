@@ -1,6 +1,7 @@
 import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
-import { countAdmins } from "~~/server/utils/countAdmins";
+import { countSuperadmins } from "~~/server/utils/countSuperadmins";
+import { requireCanManageRole } from "~~/server/utils/requireCanManageRole";
 import { revokeAllUserSessions } from "~~/server/utils/sessions";
 
 export default defineEventHandler((event) => {
@@ -20,10 +21,11 @@ export default defineEventHandler((event) => {
   const db = getDb();
   const user = db.prepare("SELECT role FROM users WHERE id = ?").get(id) as
     { role: string } | undefined;
-  if (user?.role === "admin" && countAdmins() === 1) {
+  requireCanManageRole(event, user?.role);
+  if (user?.role === "superadmin" && countSuperadmins() === 1) {
     throw createError({
       statusCode: 422,
-      message: "De laatste admin kan niet worden verwijderd",
+      message: "De laatste superadmin kan niet worden verwijderd",
     });
   }
   db.exec("BEGIN IMMEDIATE");

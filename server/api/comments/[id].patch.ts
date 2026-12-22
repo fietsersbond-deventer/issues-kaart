@@ -1,4 +1,5 @@
 import { getDb } from "~~/server/utils/db";
+import { hasAdminRights } from "~~/shared/utils/roles";
 import { getCommentById, updateComment } from "~~/server/utils/comments";
 import { emitEvent } from "~~/server/utils/serverEvents";
 
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
 
   const user = event.context.user;
   const isAuthor = user && existing.author_id === user.id;
-  const isAdmin = user && user.role === "admin";
+  const isAdmin = user && hasAdminRights(user.role);
 
   if (!isAuthor && !isAdmin) {
     throw createError({

@@ -20,6 +20,10 @@ const shared = {
     // (NUXT_PUBLIC_APP_URL), dus afdelingen mogen dit geheim delen.
     NUXT_JWT_SECRET: "<lang willekeurig geheim, bijv. openssl rand -hex 32>",
 
+    // Verplicht voor de migraties: deze gebruiker wordt in elke afdeling
+    // superadmin, en wordt aangemaakt als hij nog niet bestaat.
+    NUXT_SUPERADMIN_EMAIL: "<e-mailadres van de superadmin>",
+
     // Mail
     NUXT_NODEMAILER_HOST: "smtp.example.com",
     NUXT_NODEMAILER_PORT: 465,

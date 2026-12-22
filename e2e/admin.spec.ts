@@ -9,11 +9,15 @@ test("9 — admin manages users, categories, tags and texts; validation and role
   await app.loginPage.login("admin@example.test");
   await app.users.goto();
   await app.users.editButton("user@example.test").click();
-  await app.users.selectRole("Administrator");
+  await app.users.selectRole("Beheerder");
   await app.users.save();
-  await expect(app.users.roleCell("user@example.test", "admin")).toBeVisible();
+  await expect(
+    app.users.roleCell("user@example.test", "Beheerder"),
+  ).toBeVisible();
   await page.reload();
-  await expect(app.users.roleCell("user@example.test", "admin")).toBeVisible();
+  await expect(
+    app.users.roleCell("user@example.test", "Beheerder"),
+  ).toBeVisible();
 
   await app.categories.goto();
   await app.categories.create();

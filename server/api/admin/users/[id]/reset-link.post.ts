@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
+import { requireCanManageRole } from "~~/server/utils/requireCanManageRole";
 import {
   ADMIN_LINK_VALID_DAYS,
   createPasswordResetToken,
@@ -35,15 +36,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const user = getDb()
-    .prepare("SELECT id, username, name FROM users WHERE id = ?")
+    .prepare("SELECT id, username, name, role FROM users WHERE id = ?")
     .get(id) as
-    { id: number; username: string; name: string | null } | undefined;
+    | { id: number; username: string; name: string | null; role: string }
+    | undefined;
   if (!user) {
     throw createError({
       statusCode: 404,
       message: "User not found",
     });
   }
+  requireCanManageRole(event, user.role);
 
   const { token, expiresAt } = createPasswordResetToken(
     user.id,

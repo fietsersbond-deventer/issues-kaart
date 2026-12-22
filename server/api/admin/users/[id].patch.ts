@@ -1,6 +1,7 @@
 import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
-import { countAdmins } from "~~/server/utils/countAdmins";
+import { countSuperadmins } from "~~/server/utils/countSuperadmins";
+import { requireCanManageRole } from "~~/server/utils/requireCanManageRole";
 import { isUniqueConstraintError } from "~~/server/utils/isUniqueConstraintError";
 import { revokeAllUserSessions } from "~~/server/utils/sessions";
 import { isRole } from "~~/shared/utils/roles";
@@ -33,10 +34,16 @@ export default defineEventHandler(async (event) => {
   const before = db
     .prepare("SELECT username, role FROM users WHERE id = ?")
     .get(id) as { username: string; role: string } | undefined;
-  if (before?.role === "admin" && role !== "admin" && countAdmins() === 1) {
+  requireCanManageRole(event, before?.role);
+  requireCanManageRole(event, role);
+  if (
+    before?.role === "superadmin" &&
+    role !== "superadmin" &&
+    countSuperadmins() === 1
+  ) {
     throw createError({
       statusCode: 422,
-      message: "De laatste admin kan geen andere rol krijgen",
+      message: "De laatste superadmin kan geen andere rol krijgen",
     });
   }
   try {

@@ -1,7 +1,8 @@
 import type { H3Event, EventHandlerRequest } from "h3";
+import { hasAdminRights } from "~~/shared/utils/roles";
 
 /**
- * Alleen voor admins. De rol komt uit event.context.user, die de middleware
+ * Alleen voor admins en superadmins. De rol komt uit event.context.user, die de middleware
  * bij elk verzoek uit de database haalt; een gewone ingelogde gebruiker
  * controleer je met requireUserSession van nuxt-auth-utils.
  */
@@ -13,7 +14,7 @@ export function requireAdminSession(event: H3Event<EventHandlerRequest>) {
       message: "Unauthorized",
     });
   }
-  if (user.role !== "admin") {
+  if (!hasAdminRights(user.role)) {
     throw createError({
       statusCode: 403,
       message: "Admin access required",

@@ -120,6 +120,7 @@
 
 <script setup lang="ts">
 import type { Comment } from "~~/shared/types/Comment";
+import { hasAdminRights } from "~~/shared/utils/roles";
 import type { AnyWebSocketMessage } from "~~/shared/types/WebSocketMessages";
 
 const { issueId } = defineProps<{
@@ -179,7 +180,7 @@ function canManageComment(comment: Comment): boolean {
   const currentUserId = Number(user.value.id);
   const isAuthor =
     comment.author_id !== null && comment.author_id === currentUserId;
-  const isAdmin = user.value.role === "admin";
+  const isAdmin = hasAdminRights(user.value.role);
   return isAuthor || isAdmin;
 }
 

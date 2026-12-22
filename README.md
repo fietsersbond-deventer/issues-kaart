@@ -226,6 +226,12 @@ Het voorbeeld draait meerdere afdelingen op één server, elk met een eigen
 poort, `NUXT_PUBLIC_APP_URL` en database. `ecosystem.config.cjs` bevat
 geheimen en staat daarom in `.gitignore`.
 
+`NUXT_SUPERADMIN_EMAIL` is verplicht: zonder deze variabele stopt de migratie
+die de superadmin aanmaakt, en start de app niet. Die gebruiker wordt
+superadmin en wordt aangemaakt als hij nog niet bestaat; een nieuwe superadmin
+stelt zijn wachtwoord in via "Wachtwoord vergeten". Alleen een superadmin kan
+superadmins aanmaken, wijzigen of verwijderen.
+
 Start de applicatie met PM2:
 
 ```bash

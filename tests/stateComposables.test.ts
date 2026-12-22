@@ -36,6 +36,7 @@ import { usePrintOrientation } from "../app/composables/usePrintOrientation";
 
 const ADMIN = { id: 1, role: "admin" };
 const USER = { id: 2, role: "user" };
+const SUPERADMIN = { id: 3, role: "superadmin" };
 
 const auth = {
   token: ref("Bearer token"),
@@ -129,6 +130,29 @@ describe("rollen", () => {
     expect(roles.hasRole("admin")).toBe(false);
   });
 
+  it("herkent een superadmin, die ook beheerder is", () => {
+    const roles = useRoles();
+    auth.user.value = SUPERADMIN;
+    expect(roles.isAdmin.value).toBe(true);
+    expect(roles.isSuperadmin.value).toBe(true);
+  });
+
+  it("ziet een admin niet als superadmin", () => {
+    expect(useRoles().isSuperadmin.value).toBe(false);
+  });
+
+  it.each([
+    { user: ADMIN, roles: ["admin", "user"] },
+    { user: SUPERADMIN, roles: ["superadmin", "admin", "user"] },
+  ])("laat een $user.role de rollen $roles toekennen", ({ user, roles }) => {
+    auth.user.value = user;
+    expect(
+      useRoles()
+        .getAssignableRoles()
+        .map((role) => role.name),
+    ).toEqual(roles);
+  });
+
   it("heeft geen rol zonder ingelogde gebruiker", () => {
     auth.user.value = null;
     expect(useRoles().currentRole.value).toBeNull();
@@ -140,8 +164,8 @@ describe("rollen", () => {
 
   it("de rollenlijst kan niet van buitenaf worden gewijzigd", () => {
     const roles = useRoles();
-    roles.getAllRoles().pop();
-    expect(roles.getAllRoles()).toHaveLength(2);
+    roles.getAssignableRoles().pop();
+    expect(roles.getAssignableRoles()).toHaveLength(2);
   });
 });
 

@@ -557,7 +557,7 @@ describe("wachtwoordherstel bevestigen", () => {
   it("weigert een token dat vandaag om middernacht (UTC) verliep", async () => {
     // ISO-datum zoals de server die opslaat; vergeleken via julianday().
     db.exec(
-      "INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (1, 'expired', strftime('%Y-%m-%dT00:00:00.000Z', 'now'))",
+      `INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES (${admin.id}, 'expired', strftime('%Y-%m-%dT00:00:00.000Z', 'now'))`,
     );
 
     await expect(
