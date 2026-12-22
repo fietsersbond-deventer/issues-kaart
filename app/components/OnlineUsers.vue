@@ -1,48 +1,47 @@
 <template>
-  <div class="online-users">
-    <template v-if="displayedUserCount > 0">
-      <!-- Show individual avatars when there are few users -->
-      <template v-if="displayedUserCount <= maxAvatars">
-        <div class="avatar-container">
-          <UserAvatar
-            v-for="user in displayedOnlineUsers"
-            :key="user.peerId"
-            :user="user"
-            :size="avatarSize"
-            class="avatar-item"
-          />
-        </div>
-      </template>
+  <div v-if="displayedUserCount > 0" class="online-users">
+    <!-- v-if op de wortel: zonder gebruikers ook geen marge van de navigatiebalk -->
+    <!-- Show individual avatars when there are few users -->
+    <template v-if="displayedUserCount <= maxAvatars">
+      <div class="avatar-container">
+        <UserAvatar
+          v-for="user in displayedOnlineUsers"
+          :key="user.peerId"
+          :user="user"
+          :size="avatarSize"
+          class="avatar-item"
+        />
+      </div>
+    </template>
 
-      <!-- Show summary when there are many users -->
-      <template v-else>
-        <div class="avatar-container">
-          <!-- Show first few avatars -->
-          <UserAvatar
-            v-for="user in displayedOnlineUsers.slice(0, maxAvatars - 1)"
-            :key="user.peerId"
-            :user="user"
-            :size="avatarSize"
-            class="avatar-item"
-          />
+    <!-- Show summary when there are many users -->
+    <template v-else>
+      <div class="avatar-container">
+        <!-- Show first few avatars -->
+        <UserAvatar
+          v-for="user in displayedOnlineUsers.slice(0, maxAvatars - 1)"
+          :key="user.peerId"
+          :user="user"
+          :size="avatarSize"
+          class="avatar-item"
+        />
 
-          <!-- Show overflow count -->
-          <v-tooltip :text="overflowTooltip" location="bottom">
-            <template #activator="{ props: tooltipProps }">
-              <v-avatar
-                v-bind="tooltipProps"
-                :size="avatarSize"
-                color="grey-lighten-1"
-                class="avatar-item overflow-avatar"
-              >
-                <span class="overflow-text">
-                  +{{ displayedUserCount - (maxAvatars - 1) }}
-                </span>
-              </v-avatar>
-            </template>
-          </v-tooltip>
-        </div>
-      </template>
+        <!-- Show overflow count -->
+        <v-tooltip :text="overflowTooltip" location="bottom">
+          <template #activator="{ props: tooltipProps }">
+            <v-avatar
+              v-bind="tooltipProps"
+              :size="avatarSize"
+              color="grey-lighten-1"
+              class="avatar-item overflow-avatar"
+            >
+              <span class="overflow-text">
+                +{{ displayedUserCount - (maxAvatars - 1) }}
+              </span>
+            </v-avatar>
+          </template>
+        </v-tooltip>
+      </div>
     </template>
   </div>
 </template>

@@ -539,6 +539,28 @@ describe("online gebruikers", () => {
 
       expect(wrapper.findAllComponents({ name: "UserAvatar" })).toHaveLength(1);
     });
+
+    // Een klasse van de ouder, zoals een marge, laat zonder gebruikers geen gat.
+    it.each([
+      { online: 1, rendered: true },
+      { online: 0, rendered: false },
+    ])(
+      "rendert met $online gebruikers online het blok met marge: $rendered",
+      ({ online, rendered }) => {
+        const everyone = users.value;
+        users.value = everyone.slice(0, online);
+        try {
+          wrapper = mount(OnlineUsers, {
+            attrs: { class: "mr-4" },
+            global: { stubs: { ...stubs, UserAvatar: true } },
+          });
+
+          expect(wrapper.find(".mr-4").exists()).toBe(rendered);
+        } finally {
+          users.value = everyone;
+        }
+      },
+    );
   });
 });
 

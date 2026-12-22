@@ -224,6 +224,13 @@ async function logOut() {
   await flushPromises();
 }
 
+/** De knoppen en de online gebruikers in de navigatiebalk, op volgorde. */
+function navBarOrder() {
+  return wrapper
+    .findAll("button, online-users-stub")
+    .map((element) => element.attributes("aria-label") ?? "online gebruikers");
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -281,6 +288,17 @@ describe("navigatiebalk op desktop", () => {
       path: "/lijst",
       query: { s: "old", page: "4", pageSize: "25", cat: "1,2", tag: "bike" },
     });
+  });
+
+  it("toont de online gebruikers direct links van uitloggen", () => {
+    expect(navBarOrder()).toEqual([
+      "Ga naar kaart",
+      "Ga naar lijst",
+      "Nieuw onderwerp toevoegen",
+      "Beheer",
+      "online gebruikers",
+      "Uitloggen",
+    ]);
   });
 
   it("logt uit en blijft op de huidige pagina", async () => {
@@ -393,6 +411,16 @@ describe("navigatiebalk op mobiel", () => {
       "Ga naar kaart",
       "Ga naar lijst",
       "Nieuw onderwerp toevoegen",
+      "Meer",
+    ]);
+  });
+
+  it("toont de online gebruikers direct links van het menu", () => {
+    expect(navBarOrder()).toEqual([
+      "Ga naar kaart",
+      "Ga naar lijst",
+      "Nieuw onderwerp toevoegen",
+      "online gebruikers",
       "Meer",
     ]);
   });
