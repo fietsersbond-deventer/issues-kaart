@@ -1,6 +1,6 @@
 <template>
   <div v-if="displayedUserCount > 0" class="online-users">
-    <!-- v-if op de wortel: zonder gebruikers ook geen marge van de navigatiebalk -->
+    <!-- v-if op de root: zonder gebruikers rendert het component niets, ook geen klasse van de ouder -->
     <!-- Show individual avatars when there are few users -->
     <template v-if="displayedUserCount <= maxAvatars">
       <div class="avatar-container">
