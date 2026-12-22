@@ -141,6 +141,77 @@ describe("toegang", () => {
   );
 });
 
+describe("toegang tot beheeronderdelen", () => {
+  const SECTIONS = "admin/sections";
+
+  function closeForUsers(section: string) {
+    db.prepare(
+      "UPDATE admin_sections SET open_to_users = 0 WHERE section = ?",
+    ).run(section);
+  }
+
+  // Per onderdeel een route die een gewone gebruiker standaard mag gebruiken.
+  it.each([
+    { section: "legends", route: "legends/index.post" },
+    { section: "legends", route: "admin/legends/usage.get" },
+    { section: "tags", route: "tags/index.post" },
+    { section: "texts", route: "admin/texts/index.get" },
+    { section: "texts", route: "texts/[key].patch" },
+  ])(
+    "weigert een gewone gebruiker $route met 403 als $section dicht staat",
+    async ({ section, route }) => {
+      closeForUsers(section);
+      harness.event.context.user = member;
+
+      await expect(call(route)).rejects.toMatchObject({ statusCode: 403 });
+    },
+  );
+
+  it("laat een gewone gebruiker een open onderdeel gebruiken", async () => {
+    harness.event.context.user = member;
+
+    expect(await call("admin/texts/index.get")).toEqual(expect.any(Array));
+  });
+
+  it("laat een admin een dicht onderdeel gebruiken", async () => {
+    closeForUsers("texts");
+
+    expect(await call("admin/texts/index.get")).toEqual(expect.any(Array));
+  });
+
+  it("geeft de onderdelen die open staan voor gebruikers", async () => {
+    harness.event.context.user = member;
+
+    expect(await call(`${SECTIONS}.get`)).toEqual(["legends", "tags", "texts"]);
+  });
+
+  it("laat een superadmin instellen welke onderdelen open staan", async () => {
+    harness.event.context.user = superadmin;
+
+    await callWith(`${SECTIONS}.put`, { openToUsers: ["tags", "import"] });
+
+    expect(await call(`${SECTIONS}.get`)).toEqual(["import", "tags"]);
+  });
+
+  it("weigert een admin die de instelling wijzigt met 403", async () => {
+    await expect(
+      callWith(`${SECTIONS}.put`, { openToUsers: [] }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it.each([
+    { openToUsers: undefined },
+    { openToUsers: ["users"] },
+    { openToUsers: "tags" },
+  ])("weigert de instelling $openToUsers met 400", async ({ openToUsers }) => {
+    harness.event.context.user = superadmin;
+
+    await expect(
+      callWith(`${SECTIONS}.put`, { openToUsers }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
 describe("gebruikers", () => {
   type CreatedUser = {
     id: number;

@@ -1,3 +1,4 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import type {
   CategoryMappings,
   ImportResult,
@@ -10,7 +11,6 @@ import {
   listImportFields,
   parseFeatureCollection,
 } from "~~/shared/utils/geojsonImport";
-import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getDb } from "~~/server/utils/db";
@@ -117,7 +117,7 @@ function validateSettings(value: unknown, fields: Set<string>): ImportSettings {
 }
 
 export default defineEventHandler(async (event): Promise<ImportResult> => {
-  requireAdminSession(event);
+  requireSectionAccess(event, "import");
   const body = await readBody<{
     geojson?: unknown;
     settings?: unknown;

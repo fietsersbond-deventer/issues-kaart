@@ -17,16 +17,11 @@
       </v-list>
       <v-list @click="expanded = false">
         <v-list-item
-          prepend-icon="mdi-palette"
-          title="Categorieën"
-          to="/admin/legends"
-        />
-        <v-list-item prepend-icon="mdi-tag" title="Tags" to="/admin/tags" />
-
-        <v-list-item
-          prepend-icon="mdi-text"
-          title="Teksten"
-          to="/admin/texts"
+          v-for="section in available"
+          :key="section"
+          :prepend-icon="ADMIN_SECTION_MENU[section].icon"
+          :title="ADMIN_SECTION_MENU[section].title"
+          :to="`/admin/${section}`"
         />
       </v-list>
       <v-list @click="expanded = false">
@@ -37,10 +32,10 @@
           to="/admin/users"
         />
         <v-list-item
-          v-if="isAdmin"
-          prepend-icon="mdi-file-import"
-          title="Importeren"
-          to="/admin/import"
+          v-if="isSuperadmin"
+          prepend-icon="mdi-shield-account"
+          title="Toegang"
+          to="/admin/access"
         />
       </v-list>
     </v-navigation-drawer>
@@ -55,21 +50,16 @@
 
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
+import { ADMIN_SECTION_MENU } from "~/utils/adminSectionMenu";
 
 definePageMeta({
   navTitle: "Beheer",
 
-  middleware: [
-    "auth",
-    function (to) {
-      if (to.path === "/admin") {
-        return "/admin/legends";
-      }
-    },
-  ],
+  middleware: ["auth", "admin-section"],
 });
 useTitle("Beheer");
-const { isAdmin } = useRoles();
+const { isAdmin, isSuperadmin } = useRoles();
+const { available } = useAdminSections();
 
 const isPrinting = useMediaQuery("print");
 

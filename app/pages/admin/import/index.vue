@@ -120,15 +120,7 @@ import {
   nearestCategoryColor,
 } from "~~/shared/utils/categoryColors";
 
-// Inloggen controleert admin.vue al; deze pagina is alleen voor admins.
-definePageMeta({
-  middleware: [
-    function () {
-      const { isAdmin } = useRoles();
-      return isAdmin.value || "/admin";
-    },
-  ],
-});
+// Inloggen en toegang tot dit onderdeel controleert admin.vue al.
 useTitle("Importeren");
 
 const categoriesStore = useCategories();

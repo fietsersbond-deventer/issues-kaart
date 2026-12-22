@@ -1,3 +1,4 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import type { LegendRow } from "~~/shared/types/LegendRow";
 import type { Legend } from "~~/server/database/schema";
@@ -7,7 +8,7 @@ import { toLegendType } from "~~/server/utils/typeConversions";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "legends");
 
   const { name, description, color, icon, icon_data_url } =
     await readBody<Partial<Legend>>(event);

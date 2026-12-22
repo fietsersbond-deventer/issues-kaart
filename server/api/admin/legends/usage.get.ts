@@ -1,7 +1,8 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { getDb } from "~~/server/utils/db";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "legends");
 
   const db = getDb();
   const results = db

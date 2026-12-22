@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 //
-// Beheerpagina's: tags, categorieën, gebruikers, teksten en de importwizard.
+// Beheerpagina's: tags, categorieën, gebruikers, teksten, toegang en de
+// importwizard.
 //
 // Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
 // readImportFile en useImportImages, en bij gebruikers useRoles. Nep: Vuetify (eenvoudige stubs), de
 // stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
-// useImportApi; create/update/remove zijn gedeelde mocks) en de
+// useImportApi, useAdminSections; create/update/remove zijn gedeelde mocks) en de
 // onderdelen van een pagina die elders getest worden (UserForm, de
 // categorietabel en -vensters, TextEditorDialog en TagEditor). Die nep-
 // onderdelen tonen niets behalve, voor de categorietabel, het aantal
@@ -20,6 +21,7 @@ import CategoriesPage from "../app/pages/admin/legends/index.vue";
 import UsersPage from "../app/pages/admin/users/index.vue";
 import TextsPage from "../app/pages/admin/texts/index.vue";
 import ImportPage from "../app/pages/admin/import/index.vue";
+import AccessPage from "../app/pages/admin/access/index.vue";
 import ImportSourceStep from "../app/components/admin/import/ImportSourceStep.vue";
 import ImportSettingsStep from "../app/components/admin/import/ImportSettingsStep.vue";
 import ImportCategoryStep from "../app/components/admin/import/ImportCategoryStep.vue";
@@ -556,6 +558,73 @@ describe("gebruikersbeheer", () => {
 
     expect(showError).toHaveBeenCalledWith(
       "De gebruiker kon niet worden verwijderd",
+    );
+  });
+});
+
+describe("toegang", () => {
+  const VSwitch = defineComponent({
+    name: "VSwitch",
+    props: ["modelValue", "label"],
+    emits: ["update:modelValue"],
+    template: "<label>{{ label }}</label>",
+  });
+  const openToUsers = ref(["legends", "tags", "texts"]);
+  const setOpenToUsers = vi.fn();
+
+  beforeEach(() => {
+    openToUsers.value = ["legends", "tags", "texts"];
+    setOpenToUsers.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal("useAdminSections", () => ({ openToUsers, setOpenToUsers }));
+    wrapper = mount(AccessPage, { global: { stubs: { ...stubs, VSwitch } } });
+  });
+
+  function toggle(title: string) {
+    return wrapper
+      .findAllComponents(VSwitch)
+      .find((s) => s.props("label") === title)!;
+  }
+
+  it("toont per onderdeel of het open staat voor gebruikers", () => {
+    expect(
+      wrapper
+        .findAllComponents(VSwitch)
+        .map((s) => [s.props("label"), s.props("modelValue")]),
+    ).toEqual([
+      ["Categorieën", true],
+      ["Tags", true],
+      ["Teksten", true],
+      ["Importeren", false],
+    ]);
+  });
+
+  it("zet een onderdeel open voor gebruikers", async () => {
+    toggle("Importeren").vm.$emit("update:modelValue", true);
+    await flushPromises();
+
+    expect(setOpenToUsers).toHaveBeenCalledWith([
+      "legends",
+      "tags",
+      "texts",
+      "import",
+    ]);
+  });
+
+  it("zet een onderdeel dicht voor gebruikers", async () => {
+    toggle("Tags").vm.$emit("update:modelValue", false);
+    await flushPromises();
+
+    expect(setOpenToUsers).toHaveBeenCalledWith(["legends", "texts"]);
+  });
+
+  it("meldt het als opslaan mislukt", async () => {
+    setOpenToUsers.mockRejectedValue(new Error("403"));
+
+    toggle("Tags").vm.$emit("update:modelValue", false);
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith(
+      "Toegang kon niet worden opgeslagen",
     );
   });
 });

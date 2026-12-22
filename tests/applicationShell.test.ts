@@ -200,6 +200,10 @@ beforeEach(() => {
   );
   vi.stubGlobal("isExistingIssue", isExistingIssue);
   vi.stubGlobal("useRoles", () => ({ isAdmin: ref(true) }));
+  vi.stubGlobal("useAdminSections", () => ({
+    available: ref(["legends", "tags", "texts", "import"]),
+    hasAdminAccess: ref(true),
+  }));
 });
 
 afterEach(() => {
@@ -339,6 +343,16 @@ describe("navigatiebalk op desktop", () => {
     expect(
       wrapper.get('button[aria-label="Afdeling"]').attributes("href"),
     ).toBe(WEBSITE_URL);
+  });
+
+  it("toont geen link naar beheer zonder beheeronderdelen", () => {
+    vi.stubGlobal("useAdminSections", () => ({ hasAdminAccess: ref(false) }));
+    wrapper = mount(NavBar, {
+      global: { stubs, directives: { tooltip: () => {} } },
+    });
+
+    expect(exists('button[aria-label="Beheer"]')).toBe(false);
+    expect(exists('button[aria-label="Uitloggen"]')).toBe(true);
   });
 
   it("toont bezoekers geen link naar beheer", async () => {
@@ -884,29 +898,61 @@ describe("beheerpagina", () => {
     return wrapper.get("aside").attributes("rail") === "true";
   }
 
-  // Elke gebruiker van beheer ziet deze onderdelen.
+  /** Een gewone gebruiker die deze onderdelen mag gebruiken. */
+  function mountForUser(available: string[]) {
+    vi.stubGlobal("useRoles", () => ({
+      isAdmin: ref(false),
+      isSuperadmin: ref(false),
+    }));
+    vi.stubGlobal("useAdminSections", () => ({ available: ref(available) }));
+    mountAdmin();
+  }
+
   it.each([
     { path: "/admin/legends", title: "Categorieën" },
     { path: "/admin/tags", title: "Tags" },
     { path: "/admin/texts", title: "Teksten" },
-  ])("toont een gewone gebruiker de link naar $title", ({ path, title }) => {
-    vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
-    mountAdmin();
+    { path: "/admin/import", title: "Importeren" },
+  ])(
+    "toont de link naar $title als je dat mag gebruiken",
+    ({ path, title }) => {
+      mountForUser(["legends", "tags", "texts", "import"]);
 
-    expect(wrapper.get(`a[href="${path}"]`).text()).toBe(title);
+      expect(wrapper.get(`a[href="${path}"]`).text()).toBe(title);
+    },
+  );
+
+  it("toont geen link naar een onderdeel dat je niet mag gebruiken", () => {
+    mountForUser(["legends"]);
+
+    expect(hasLink("/admin/tags")).toBe(false);
   });
 
   it("toont een gewone gebruiker geen gebruikersbeheer", () => {
-    vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
-    mountAdmin();
+    mountForUser(["legends"]);
 
     expect(hasLink("/admin/users")).toBe(false);
   });
 
-  it("toont een beheerder het gebruikersbeheer", () => {
+  it("toont een beheerder het gebruikersbeheer, maar niet de toegang", () => {
+    vi.stubGlobal("useRoles", () => ({
+      isAdmin: ref(true),
+      isSuperadmin: ref(false),
+    }));
     mountAdmin();
 
     expect(wrapper.get('a[href="/admin/users"]').text()).toBe("Gebruikers");
+    expect(hasLink("/admin/access")).toBe(false);
+  });
+
+  it("toont een superadmin de toegang", () => {
+    vi.stubGlobal("useRoles", () => ({
+      isAdmin: ref(true),
+      isSuperadmin: ref(true),
+    }));
+    mountAdmin();
+
+    expect(wrapper.get('a[href="/admin/access"]').text()).toBe("Toegang");
   });
 
   describe("op desktop", () => {
@@ -1051,6 +1097,55 @@ describe("Matomo", () => {
       "Test",
       1,
     ]);
+  });
+});
+
+describe("toegang tot beheeronderdelen", () => {
+  async function middleware(name: "admin-section" | "admin-sections.global") {
+    vi.stubGlobal("defineNuxtRouteMiddleware", (handler: unknown) => handler);
+    const { default: handler } = await import(`../app/middleware/${name}.ts`);
+    return handler as (to: object) => unknown;
+  }
+
+  /** Een gewone gebruiker die deze onderdelen mag gebruiken. */
+  async function runForUser(path: string, available: string[]) {
+    vi.stubGlobal("useRoles", () => ({ isAdmin: ref(false) }));
+    vi.stubGlobal("useAdminSections", () => ({ available: ref(available) }));
+    return (await middleware("admin-section"))({ path });
+  }
+
+  it.each([
+    { path: "/admin", open: ["tags", "texts"], to: "/admin/tags" },
+    { path: "/admin/legends", open: ["tags"], to: "/admin/tags" },
+    { path: "/admin/users", open: ["texts"], to: "/admin/texts" },
+    { path: "/admin/tags", open: [], to: "/" },
+  ])(
+    "stuurt een gewone gebruiker van $path naar $to",
+    async ({ path, open, to }) => {
+      expect(await runForUser(path, open)).toBe(to);
+    },
+  );
+
+  it("laat een gewone gebruiker een open onderdeel gebruiken", async () => {
+    expect(await runForUser("/admin/tags", ["tags"])).toBeUndefined();
+  });
+
+  it("stuurt een admin van /admin naar categorieën en laat hem verder door", async () => {
+    const run = await middleware("admin-section");
+
+    expect(await run({ path: "/admin" })).toBe("/admin/legends");
+    expect(await run({ path: "/admin/import" })).toBeUndefined();
+  });
+
+  it("haalt bij navigeren de beheeronderdelen op", async () => {
+    const load = vi.fn();
+    vi.stubGlobal("useAdminSections", () => ({ load }));
+
+    await (
+      await middleware("admin-sections.global")
+    )({ path: "/kaart" });
+
+    expect(load).toHaveBeenCalledOnce();
   });
 });
 

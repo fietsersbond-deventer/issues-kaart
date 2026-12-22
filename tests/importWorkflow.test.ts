@@ -930,7 +930,7 @@ describe("importroutes", () => {
   }
 
   describe("toegang", () => {
-    // Beide routes zijn alleen voor beheerders.
+    // Importeren staat standaard dicht voor gewone gebruikers.
     it.each([
       { route: "import", user: null, who: "niet ingelogd", status: 401 },
       { route: "import", user: member, who: "geen beheerder", status: 403 },
@@ -946,6 +946,17 @@ describe("importroutes", () => {
         });
       },
     );
+
+    it("laat een gewone gebruiker importeren als het onderdeel open staat", async () => {
+      db.exec(
+        "UPDATE admin_sections SET open_to_users = 1 WHERE section = 'import'",
+      );
+      h.event.context.user = member;
+
+      expect(await importRequest({ fileName: "kaart.geojson" })).toMatchObject({
+        issues: 3,
+      });
+    });
   });
 
   describe("een geslaagde import", () => {

@@ -1,3 +1,4 @@
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import type { TextEntry, TextType } from "~~/server/database/schema";
 import { getDb } from "~~/server/utils/db";
 import { validateHTML } from "~~/server/utils/validateHTML";
@@ -7,7 +8,7 @@ type UpdateTextBody = {
 };
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  requireSectionAccess(event, "texts");
 
   const key = getRouterParam(event, "key");
   if (!key) {

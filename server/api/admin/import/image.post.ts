@@ -1,4 +1,4 @@
-import { requireAdminSession } from "~~/server/utils/requireAdminSession";
+import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { downloadImage, MAX_IMAGE_BYTES } from "~~/server/utils/downloadImage";
 import { storeImportImage } from "~~/server/utils/importImages";
 
@@ -9,7 +9,7 @@ import { storeImportImage } from "~~/server/utils/importImages";
  * The image is scaled down and kept on the server until the import.
  */
 export default defineEventHandler(async (event) => {
-  requireAdminSession(event);
+  requireSectionAccess(event, "import");
 
   let bytes: Buffer;
   try {
