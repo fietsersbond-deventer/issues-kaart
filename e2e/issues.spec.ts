@@ -94,6 +94,28 @@ test("3 — cancel preserves saved content; validation and failed save preserve 
   await expect(app.issueMap.details.article).toContainText("Route");
 });
 
+test("link to another issue by title from the description editor", async ({
+  app,
+  page,
+}) => {
+  await app.loginPage.login();
+  await app.issueMap.editIssue();
+  const { editor, details } = app.issueMap;
+  await editor.description.fill("Zie ");
+  await editor.description.press("End");
+  await editor.description.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("linestring");
+  await dialog.getByText("E2E LineString", { exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(editor.description).toBeFocused();
+  await editor.saveSuccessfully("PATCH");
+  const link = details.article.getByRole("link", { name: "E2E LineString" });
+  await expect(link).toHaveAttribute("href", "/kaart/102");
+  await link.click();
+  await expect(details.heading("E2E LineString")).toBeVisible();
+});
+
 test("8 — cancel and confirm deletion; deny unauthenticated mutations and non-admin writes", async ({
   app,
   page,

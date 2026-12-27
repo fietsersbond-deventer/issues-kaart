@@ -57,6 +57,7 @@
                     :toolbar="defaultQuillToolbar"
                     :modules="defaultQuillModules"
                     class="quill-editor"
+                    @ready="quill = $event"
                   />
                 </div>
                 <!-- Knop om de "Street View toevoegen"-dialoog te openen. Voegt
@@ -145,12 +146,14 @@
     @confirm="confirmDelete"
   />
 
+  <LinkDialog :quill="quill" />
   <StreetViewDialog v-model="showStreetViewDialog" @insert="insertStreetView" />
 </template>
 
 <script setup lang="ts">
 import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
+import LinkDialog from "./LinkDialog.vue";
 import StreetViewDialog from "./StreetViewDialog.vue";
 import SlugEditor from "./SlugEditor.vue";
 import IssueDeleteDialog from "~/components/IssueDeleteDialog.vue";
@@ -221,6 +224,8 @@ const canSubmit = computed(() => {
 
 // Ref to the QuillEditor component instance, used to access the underlying Quill API
 const quillEditorRef = ref<InstanceType<typeof QuillEditor> | null>(null);
+const quill =
+  shallowRef<ReturnType<InstanceType<typeof QuillEditor>["getQuill"]>>();
 
 // Status van de "Street View toevoegen"-dialoog.
 const showStreetViewDialog = ref(false);
