@@ -18,6 +18,7 @@
             content-type="html"
             :toolbar
             class="text-editor"
+            @ready="quill = $event"
           />
         </div>
         <v-alert v-if="error" type="error" variant="tonal" class="mt-4">
@@ -35,11 +36,14 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
+
+  <LinkDialog :quill="quill" />
 </template>
 
 <script setup lang="ts">
 import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
+import LinkDialog from "./LinkDialog.vue";
 import type { TextEntry } from "~~/shared/types/Text";
 
 const { entry } = defineProps<{
@@ -52,6 +56,8 @@ const emit = defineEmits<{
 
 const isOpen = defineModel<boolean>({ required: true });
 const editorText = ref("");
+const quill =
+  shallowRef<ReturnType<InstanceType<typeof QuillEditor>["getQuill"]>>();
 const error = ref("");
 const isSaving = ref(false);
 const { updateText } = useTexts();

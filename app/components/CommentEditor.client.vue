@@ -10,6 +10,7 @@
         :placeholder="placeholder"
         class="quill-editor"
         :style="{ height: editorHeight }"
+        @ready="quill = $event"
       />
     </div>
 
@@ -50,6 +51,8 @@
       </v-btn>
     </div>
 
+    <LinkDialog :quill="quill" />
+
     <!-- Street View dialog -->
     <StreetViewDialog
       v-model="showStreetViewDialog"
@@ -61,6 +64,7 @@
 <script setup lang="ts">
 import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
+import LinkDialog from "./LinkDialog.vue";
 import StreetViewDialog from "./StreetViewDialog.vue";
 import { defaultQuillToolbar, defaultQuillModules } from "~/utils/quillConfig";
 import {
@@ -107,6 +111,8 @@ const content = computed({
 const { isConnected } = useConnectionStatus();
 
 const quillEditorRef = ref<InstanceType<typeof QuillEditor> | null>(null);
+const quill =
+  shallowRef<ReturnType<InstanceType<typeof QuillEditor>["getQuill"]>>();
 const errorMessage = ref("");
 
 // vue-quill negeert een lege `content`, dus wissen van buitenaf (bv. na
