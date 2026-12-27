@@ -97,7 +97,13 @@ test("3 — cancel preserves saved content; validation and failed save preserve 
 test("link to another issue by title from the description editor", async ({
   app,
   page,
+  request,
 }) => {
+  const patched = await request.patch("/api/issues/102", {
+    headers: await apiHeaders(request),
+    data: { slug: "e2e-linestring" },
+  });
+  expect(patched.ok()).toBeTruthy();
   await app.loginPage.login();
   await app.issueMap.editIssue();
   const { editor, details } = app.issueMap;
@@ -112,8 +118,16 @@ test("link to another issue by title from the description editor", async ({
   await editor.saveSuccessfully("PATCH");
   const link = details.article.getByRole("link", { name: "E2E LineString" });
   await expect(link).toHaveAttribute("href", "/kaart/102");
+  // Following a link by id loads the issue once, straight by its slug.
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/^\/api\/issues\/[^/]+$/.test(pathname)) loaded.push(pathname);
+  });
   await link.click();
   await expect(details.heading("E2E LineString")).toBeVisible();
+  await expect(page).toHaveURL(/\/kaart\/e2e-linestring$/);
+  expect(loaded).toEqual(["/api/issues/e2e-linestring"]);
 });
 
 test("8 — cancel and confirm deletion; deny unauthenticated mutations and non-admin writes", async ({
