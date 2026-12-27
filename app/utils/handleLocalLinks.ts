@@ -23,5 +23,18 @@ export function handleLocalLinks(event: MouseEvent) {
   }
 
   event.preventDefault();
-  navigateTo(`${destination.pathname}${destination.search}${destination.hash}`);
+  navigateTo(
+    `${withSlug(destination.pathname)}${destination.search}${destination.hash}`,
+  );
+}
+
+/**
+ * Vervangt in /kaart/<id> het id door de slug, als het onderwerp bekend is.
+ * Anders laadt de pagina twee keer: voor het id en na de redirect voor de slug.
+ */
+function withSlug(path: string) {
+  const id = /^\/kaart\/(\d+)$/.exec(path)?.[1];
+  if (!id) return path;
+  const issue = useIssues().issues.find((issue) => issue.id === Number(id));
+  return issue?.slug ? `/kaart/${issue.slug}` : path;
 }

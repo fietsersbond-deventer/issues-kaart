@@ -117,6 +117,7 @@ beforeEach(() => {
   vi.stubGlobal("getContrastColor", getContrastColor);
   vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
   vi.stubGlobal("handleLocalLinks", handleLocalLinks);
+  vi.stubGlobal("useIssues", () => ({ issues: [] }));
   vi.stubGlobal("useUserSession", () => ({ loggedIn }));
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useCategoryFilters", () => ({
@@ -784,6 +785,16 @@ describe("IssueDetails", () => {
       await wrapper.get("a span").trigger("click");
 
       expect(navigate).toHaveBeenCalledWith("/kaart/2?cat=1#detail");
+    });
+
+    it("gaat bij een bekend onderwerp meteen naar de slug", async () => {
+      vi.stubGlobal("useIssues", () => ({ issues: [{ id: 2, slug: "brug" }] }));
+
+      await wrapper.get("a span").trigger("click");
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        "/kaart/brug?cat=1#detail",
+      );
     });
 
     it("opent een absolute link naar de eigen site binnen de app", async () => {
