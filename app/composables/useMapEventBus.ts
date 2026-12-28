@@ -7,14 +7,7 @@ export type MapEvents = {
   startPolygon: undefined;
   startLine: undefined;
 };
-/**
- * @example 
- * 
- * onMounted(async () => {
- *   map = await useMap().injectMap();
- * });
 
- */
 export function useMapEventBus() {
   const provideKey = "map-eventbus";
 

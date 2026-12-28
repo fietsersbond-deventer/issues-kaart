@@ -202,20 +202,13 @@ describe("bewerkingslocks", () => {
     },
   );
 
-  it.each([
-    {
-      type: "lockIssue",
-      message: { type: "lockIssue", payload: { issueId: 1 } },
-    },
-    { type: "clearMyLocks", message: { type: "clearMyLocks" } },
-  ])(
-    "weigert $type van een bezoeker zonder geverifieerde gebruiker",
-    ({ message }) => {
-      expect(locks.handleLockMessage(asPeer(peerA), message, undefined)).toBe(
-        false,
-      );
-    },
-  );
+  it("weigert lockIssue van een bezoeker zonder geverifieerde gebruiker", () => {
+    const message = { type: "lockIssue", payload: { issueId: 1 } };
+
+    expect(locks.handleLockMessage(asPeer(peerA), message, undefined)).toBe(
+      false,
+    );
+  });
 
   it("weigert een lockbericht zonder issue-id", () => {
     expect(sendLockMessage(peerB, { type: "lockIssue" })).toBe(false);
@@ -223,19 +216,6 @@ describe("bewerkingslocks", () => {
 
   it("laat berichten van een ander onderwerp liggen voor een andere gateway", () => {
     expect(sendLockMessage(peerB, { type: "unknown" })).toBe(false);
-  });
-
-  it("verwijdert bij clearMyLocks alleen de locks van de eigen peer", () => {
-    lockIssue(peerA, 1);
-    lockIssue(peerB, 2);
-
-    expect(sendLockMessage(peerA, { type: "clearMyLocks" })).toBe(true);
-
-    expect(lockOwnersSeenBy(peerA)).toEqual({ 2: "b" });
-  });
-
-  it("accepteert clearMyLocks ook als de peer geen locks heeft", () => {
-    expect(sendLockMessage(peerA, { type: "clearMyLocks" })).toBe(true);
   });
 
   it("geeft de locks van een peer vrij kort nadat de verbinding sluit", () => {

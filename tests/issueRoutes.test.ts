@@ -84,7 +84,6 @@ let routes: {
 let commentRoutes: {
   create: typeof import("../server/api/issues/[id]/comments/index.post").default;
   list: typeof import("../server/api/issues/[id]/comments/index.get").default;
-  get: typeof import("../server/api/comments/[id].get").default;
   update: typeof import("../server/api/comments/[id].patch").default;
   remove: typeof import("../server/api/comments/[id].delete").default;
 };
@@ -136,7 +135,6 @@ beforeEach(async () => {
       .default,
     list: (await import("../server/api/issues/[id]/comments/index.get"))
       .default,
-    get: (await import("../server/api/comments/[id].get")).default,
     update: (await import("../server/api/comments/[id].patch")).default,
     remove: (await import("../server/api/comments/[id].delete")).default,
   };
@@ -240,6 +238,12 @@ async function imageUrlsShown() {
     list: listed!.imageUrl,
     search: found!.imageUrl,
   };
+}
+
+/** De reactie zoals die in de database staat, of null. */
+async function storedComment(id: number) {
+  const { getCommentById } = await import("../server/utils/comments");
+  return getCommentById(db, id);
 }
 
 /** Plaatst een reactie bij een onderwerp en geeft die terug. */
@@ -1496,11 +1500,7 @@ describe("reacties", () => {
   });
 
   describe("toegang", () => {
-    it.each([
-      { action: "get" as const },
-      { action: "update" as const },
-      { action: "remove" as const },
-    ])(
+    it.each([{ action: "update" as const }, { action: "remove" as const }])(
       "weigert $action van een reactie door een bezoeker met 401",
       async ({ action }) => {
         const comment = await addComment(issueId, "Valid comment");
@@ -1595,7 +1595,7 @@ describe("reacties", () => {
     it("toont een zacht verwijderde reactie als [deleted comment]", async () => {
       await commentRoutes.remove(harness.event);
 
-      expect(await commentRoutes.get(harness.event)).toMatchObject({
+      expect(await storedComment(commentId)).toMatchObject({
         is_deleted: true,
         deleted_at: expect.any(String),
         body: "[deleted comment]",
@@ -1636,9 +1636,7 @@ describe("reacties", () => {
         issue_id: issueId,
         soft: false,
       });
-      await expect(commentRoutes.get(harness.event)).rejects.toMatchObject({
-        statusCode: 404,
-      });
+      expect(await storedComment(commentId)).toBeNull();
     });
 
     it("kan zacht verwijderde reacties weglaten uit de lijst", async () => {
@@ -1670,9 +1668,8 @@ describe("reacties", () => {
       expect(comment).toMatchObject({ author_id: 5, author_name: "Temp User" });
 
       db.prepare("DELETE FROM users WHERE id = 5").run();
-      setId(comment.id);
 
-      expect(await commentRoutes.get(harness.event)).toMatchObject({
+      expect(await storedComment(comment.id)).toMatchObject({
         id: comment.id,
         author_id: null,
         author_name: null,
@@ -1692,10 +1689,7 @@ describe("reacties", () => {
           .prepare("SELECT COUNT(*) AS count FROM comments WHERE issue_id = ?")
           .get(issueId),
       ).toEqual({ count: 0 });
-      setId(comment.id);
-      await expect(commentRoutes.get(harness.event)).rejects.toMatchObject({
-        statusCode: 404,
-      });
+      expect(await storedComment(comment.id)).toBeNull();
     });
 
     it("noemt in meldingen de gebruikersnaam als de weergavenaam ontbreekt", async () => {
@@ -1717,7 +1711,6 @@ describe("reacties", () => {
 
   describe("ongeldige en onbekende id's", () => {
     const allActions = [
-      { action: "get" as const },
       { action: "update" as const },
       { action: "remove" as const },
       { action: "list" as const },

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // Tests voor de kleinere onderdelen rond de kaart: tekenen, de werkbalk, de
-// legenda, filters, losse kaartvormen, de laagvoorvertoning, gebieden,
-// kaartbediening en ReactiveFeature.
+// legenda, filters, losse kaartvormen, de laagvoorvertoning, gebieden en
+// kaartbediening.
 //
 // De componenten zelf zijn echt. Vuetify- en vue3-openlayers-onderdelen zijn
 // vervangen door stubs: `Slot` toont alleen zijn inhoud, `OlStub` toont zijn
@@ -35,8 +35,6 @@ import Polygon from "../app/components/map/MapPolygon.vue";
 import AreaTooltip from "../app/components/map/AreaTooltip.vue";
 import Areas from "../app/components/map/Areas.vue";
 import ControlContainer from "../app/components/map/ControlContainer.vue";
-import CustomControl from "../app/components/ol-custom-control.vue";
-import { ReactiveFeature } from "../app/utils/ReactiveFeature";
 import type { NewIssue } from "../shared/types/Issue";
 import type { MapEvents } from "../app/composables/useMapEventBus";
 
@@ -836,7 +834,7 @@ describe("Gebieden (AreaTooltip en Areas)", () => {
   });
 });
 
-describe("Kaartbediening (ControlContainer en ol-custom-control)", () => {
+describe("Kaartbediening (ControlContainer)", () => {
   // Nepkaart: houdt de OpenLayers-controls bij die erop staan.
   const controls: Control[] = [];
   const map = {
@@ -849,81 +847,23 @@ describe("Kaartbediening (ControlContainer en ol-custom-control)", () => {
     controls.length = 0;
   });
 
-  function mountControl(component: Component) {
-    return mountComponent(component, {
+  function mountControl() {
+    return mountComponent(ControlContainer, {
       props: { position: "top-left" },
       slots: { default: "Inhoud" },
       global: { provide: { map } },
     });
   }
 
-  describe.each([
-    { name: "ControlContainer", component: ControlContainer },
-    { name: "ol-custom-control", component: CustomControl },
-  ])("$name", ({ component }) => {
-    it("zet zijn inhoud als OpenLayers-control op de kaart", () => {
-      mountControl(component);
-      expect(controls.map((control) => control.element.textContent)).toEqual([
-        "Inhoud",
-      ]);
-    });
-
-    it("haalt de control weg als het component verdwijnt", () => {
-      mountControl(component).unmount();
-      expect(controls).toEqual([]);
-    });
-  });
-});
-
-describe("Bewerkbare vorm (ReactiveFeature)", () => {
-  const line = {
-    type: "LineString" as const,
-    coordinates: [
-      [6, 52],
-      [7, 53],
-    ],
-  };
-
-  it("is leeg bij het aanmaken", () => {
-    const feature = new ReactiveFeature();
-    expect(feature.coordinates).toBeNull();
-    expect(feature.bounds).toBeNull();
+  it("zet zijn inhoud als OpenLayers-control op de kaart", () => {
+    mountControl();
+    expect(controls.map((control) => control.element.textContent)).toEqual([
+      "Inhoud",
+    ]);
   });
 
-  it("maakt van een losse geometrie een feature", () => {
-    const feature = new ReactiveFeature();
-    feature.setFeature(line);
-    expect(feature.feature.value?.geometry).toEqual(line);
-  });
-
-  it("onthoudt of de vorm bewerkbaar is", () => {
-    const feature = new ReactiveFeature();
-    feature.setFeature(line, true);
-    expect(feature.editable.value).toBe(true);
-  });
-
-  it("berekent de omsluitende rechthoek", () => {
-    const feature = new ReactiveFeature();
-    feature.setFeature(line);
-    expect(feature.bounds).toEqual({ west: 6, east: 7, south: 52, north: 53 });
-  });
-
-  it("is na clearFeature weer leeg en niet bewerkbaar", () => {
-    const feature = new ReactiveFeature();
-    feature.setFeature(line, true);
-    feature.clearFeature();
-    expect(feature.feature.value).toBeNull();
-    expect(feature.editable.value).toBe(false);
-  });
-
-  it("weigert een geometrietype dat niet ondersteund wordt", () => {
-    const feature = new ReactiveFeature();
-    expect(() =>
-      feature.setFeature({
-        type: "Feature",
-        properties: {},
-        geometry: { type: "MultiPoint", coordinates: [] },
-      }),
-    ).toThrow("not supported");
+  it("haalt de control weg als het component verdwijnt", () => {
+    mountControl().unmount();
+    expect(controls).toEqual([]);
   });
 });

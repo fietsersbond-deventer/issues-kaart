@@ -132,37 +132,6 @@ export function handleLockMessage(
     broadcastEditingStatus();
 
     return true; // Message handled
-  } else if (message.type === "clearMyLocks") {
-    const peerId = peer.toString();
-
-    if (!user) {
-      console.error("[locks] Lockbericht van een niet-ingelogde peer");
-      return false;
-    }
-    const displayName = user.name || user.username;
-
-    // Find and remove all locks for this peer
-    const removedIssues: number[] = [];
-    Object.keys(editingStatus).forEach((issueId) => {
-      const editor = editingStatus[issueId];
-      if (editor && editor.peer === peerId) {
-        removedIssues.push(Number(issueId));
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        delete editingStatus[issueId];
-      }
-    });
-
-    if (removedIssues.length > 0) {
-      console.log(
-        `${displayName} cleared locks for issues: ${removedIssues.join(
-          ", ",
-        )} (reconnected without selected issue)`,
-      );
-
-      broadcastEditingStatus();
-    }
-
-    return true; // Message handled
   }
 
   return false; // Message not handled
