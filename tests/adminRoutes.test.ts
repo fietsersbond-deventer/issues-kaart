@@ -858,6 +858,18 @@ describe("tags", () => {
     });
   });
 
+  it("weigert een nieuwe tag met een bestaande slug met 409 en laat de bestaande tag staan", async () => {
+    await createCafeTag();
+
+    await expect(
+      callWith("tags/index.post", { tag: "cafe", label: "Iets anders" }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await call("tags/index.get")).toEqual([
+      expect.objectContaining({ tag: "cafe", label: "Coffee" }),
+    ]);
+  });
+
   it("toont alle tags in de lijst", async () => {
     await createCafeTag();
     await callWith("tags/index.post", { tag: "bike" });

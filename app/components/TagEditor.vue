@@ -13,7 +13,7 @@
       <v-card-text>
         <v-form v-model="valid">
           <v-row>
-            <v-col cols="12" md="6">
+            <v-col cols="12">
               <v-text-field
                 v-model="form.label"
                 label="Label"
@@ -21,15 +21,16 @@
                 persistent-hint
                 :rules="[requiredRule]"
               />
-            </v-col>
-
-            <v-col cols="12" md="6">
-              <v-text-field
+              <SlugInput
+                :key="editorSession"
                 v-model="form.tag"
-                label="Slug / key"
-                :disabled="true"
-                hint="Wordt automatisch genormaliseerd"
-                persistent-hint
+                v-model:valid="slugValid"
+                :source="form.label"
+                :normalize="normalizeTagSlug"
+                :validate="validateSlug"
+                prefix="?tag="
+                label="Slug"
+                regenerate-label="Slug opnieuw genereren op basis van het label"
               />
             </v-col>
 
@@ -69,7 +70,7 @@
         <v-btn
           color="primary"
           :loading="saving"
-          :disabled="!valid"
+          :disabled="!valid || !slugValid"
           @click="handleSave"
         >
           Opslaan
@@ -84,6 +85,7 @@
 import type { Tag } from "~~/shared/types/Tag";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
+import { normalizeTagSlug } from "~~/shared/utils/slug";
 import type RichTextEditor from "./RichTextEditor.vue";
 
 type TagForm = {
@@ -93,7 +95,8 @@ type TagForm = {
   icon?: string;
 };
 
-const { create, update } = useTagsApi();
+const tagsApi = useTagsApi();
+const { create, update } = tagsApi;
 
 const sanitizeOptions = sanitizeDescriptionOptions();
 
@@ -114,19 +117,25 @@ const richTextEditorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
 // Edit state
 const isEditing = ref(false);
 const editingTagId = ref<number | null>(null);
+const slugValid = ref(true);
+// Een nieuwe waarde geeft elk geopend venster een vers slugveld.
+const editorSession = ref(0);
 
-// Watch label changes and auto-generate tag
-watch(
-  () => form.value.label,
-  (label) => {
-    form.value.tag = normalizeSlug(label);
-  },
-);
+async function validateSlug(slug: string) {
+  const taken = tagsApi.tags.some(
+    (tag) => tag.tag === slug && tag.id !== editingTagId.value,
+  );
+  return {
+    slug,
+    error: taken ? "Er bestaat al een tag met deze slug." : undefined,
+  };
+}
 
 // Public methods for parent component
 function openCreateDialog() {
   isEditing.value = false;
   editingTagId.value = null;
+  editorSession.value++;
   form.value = {
     tag: "",
     label: "",
@@ -139,6 +148,7 @@ function openCreateDialog() {
 function openEditDialog(tag: Tag) {
   isEditing.value = true;
   editingTagId.value = tag.id;
+  editorSession.value++;
   form.value = {
     tag: tag.tag,
     label: tag.label ?? tag.tag,
@@ -155,7 +165,7 @@ async function handleSave() {
     richTextEditorRef.value.sanitize();
   }
 
-  const tagValue = normalizeSlug(form.value.tag || "");
+  const tagValue = normalizeTagSlug(form.value.tag || "");
   if (!tagValue) return;
 
   saving.value = true;

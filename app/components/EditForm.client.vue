@@ -38,12 +38,16 @@
                 :rules="[(v: string) => !!v || 'Titel is verplicht']"
                 required
                 hide-details="auto"
-                @blur="slugEditorRef?.generateOnBlur()"
               />
-              <SlugEditor
-                ref="slugEditorRef"
-                v-model="issue"
+              <SlugInput
+                v-model="issue.slug"
                 v-model:valid="isSlugValid"
+                :source="issue.title"
+                :normalize="slugify"
+                :validate="validateSlug"
+                :prefix="`${requestURL.origin}/kaart/`"
+                label="URL-deel"
+                regenerate-label="URL opnieuw genereren op basis van de titel"
               />
             </v-col>
 
@@ -155,13 +159,13 @@ import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
 import LinkDialog from "./LinkDialog.vue";
 import StreetViewDialog from "./StreetViewDialog.vue";
-import SlugEditor from "./SlugEditor.vue";
 import IssueDeleteDialog from "~/components/IssueDeleteDialog.vue";
 import {
   isExistingIssue,
   type Issue,
   type NewIssue,
 } from "~~/shared/types/Issue";
+import { slugify } from "~~/shared/utils/slug";
 import { defaultQuillToolbar, defaultQuillModules } from "~/utils/quillConfig";
 import {
   ensureStreetViewEmbedBlotRegistered,
@@ -183,7 +187,7 @@ const emit = defineEmits<{ cancel: [] }>();
 const showDialog = defineModel<boolean>("dialog", { required: false });
 const issue = defineModel<Issue | NewIssue>({ required: true });
 const route = useRoute();
-const slugEditorRef = ref<InstanceType<typeof SlugEditor> | null>(null);
+const requestURL = useRequestURL();
 const isSlugValid = ref(true);
 const showDeleteDialog = ref(false);
 const deleting = ref(false);
@@ -246,7 +250,14 @@ async function insertStreetView(preview: StreetViewEmbedValue) {
   );
 }
 
-const { update, create, remove } = useIssuesMethods();
+const { update, create, remove, getUniqueSlug } = useIssuesMethods();
+
+function validateSlug(slug: string) {
+  return getUniqueSlug(
+    slug,
+    isExistingIssue(issue.value) ? issue.value.id : undefined,
+  );
+}
 const { categories } = storeToRefs(useCategories());
 const { isEditing } = useIsEditing();
 const { isConnected } = useConnectionStatus();
