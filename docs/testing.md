@@ -110,15 +110,15 @@ staan in `tests/components/`, in dezelfde mappen als `app/components/`:
 pagina's, routes, composables, utils en scripts staan in `tests/` zelf. Enkele
 startpunten:
 
-| Onderdeel                             | Tests (zonder `.test.ts`)                                                         |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| Inloggen, rechten en wachtwoorden     | `authRoutes`, `adminRoutes`, `sessions`, `passwordPages`                          |
-| Meldingen opslaan, zoeken en filteren | `issueRoutes`, `serviceRoutes`, `searchViews`, `filter`                           |
-| Bewerken, formulieren en selectie     | `components/issue`, `selectedIssue`, `issueState`, `forms`                        |
-| Realtime samenwerken                  | `realtimeServer`, `websocketRoutes`, `websocketClients`, `liveStores`             |
-| Kaart en geometrie                    | `components/map`, `issueMap*`, `mapControls`, `mapLifecycle`                      |
-| Beheer en interface                   | `adminPages`, `components/category`, `applicationShell`, `presentationComponents` |
-| Migraties en imports                  | `migrations`, `importWorkflow`, `areasCommand` en KML-tests                       |
+| Onderdeel                             | Tests (zonder `.test.ts`)                                             |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| Inloggen, rechten en wachtwoorden     | `authRoutes`, `adminRoutes`, `sessions`, `passwordPages`              |
+| Meldingen opslaan, zoeken en filteren | `issueRoutes`, `serviceRoutes`, `listPage`, `printPage`, `filter`     |
+| Bewerken, formulieren en selectie     | `components/issue`, `selectedIssue`, `issueState`, `components/user`  |
+| Realtime samenwerken                  | `realtimeServer`, `websocketRoutes`, `websocketClients`, `liveStores` |
+| Kaart en geometrie                    | `components/map`, `issueMap*`, `mapLifecycle`                         |
+| Beheer en interface                   | `adminPages`, `components/category`, `applicationShell`, `components` |
+| Migraties en imports                  | `migrations`, `importWorkflow`, `areasCommand` en KML-tests           |
 
 `selectedIssue` controleert ook kaartfocus tijdens slugnavigatie: zolang de
 gegevens van het aangeklikte onderwerp laden, mag de kaart niet eerst naar
