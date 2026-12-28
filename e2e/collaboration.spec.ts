@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures.js";
+import { apiHeaders } from "./support/api.js";
 import { createPages } from "./pages/index.js";
 import { socketConnections, interrupt } from "./support/sockets.js";
 
@@ -38,6 +39,7 @@ test("7 — another browser receives real create, update, delete and reconnect r
   page,
   secondUser,
   context,
+  request,
 }) => {
   const sockets = await socketConnections(page);
   await app.loginPage.login();
@@ -78,6 +80,23 @@ test("7 — another browser receives real create, update, delete and reconnect r
     app.issueMap.details.heading("Na herstel bijgewerkt"),
   ).toBeVisible();
   await expect(app.issueMap.filters.count(2)).toBeVisible();
+  // A change by someone else does not replace what is being typed.
+  await app.issueMap.editIssue(created.id);
+  await app.issueMap.editor.title.fill("Nog aan het typen");
+  const patched = await request.patch(`/api/issues/${created.id}`, {
+    headers: await apiHeaders(request, "admin@example.test"),
+    data: { title: "Realtime van een ander" },
+  });
+  expect(patched.ok()).toBeTruthy();
+  await expect(
+    page.getByText('"Realtime van een ander" gewijzigd door'),
+  ).toBeVisible();
+  await expect(app.issueMap.editor.title).toHaveValue("Nog aan het typen");
+  await app.issueMap.editor.cancel();
+  await expect(
+    app.issueMap.details.heading("Realtime van een ander"),
+  ).toBeVisible();
+  await app.issueMap.goto(created.id, "?tag=e2e-route");
   await other.issueMap.editIssue(created.id);
   await other.issueMap.editor.delete(true);
   await expect(page).toHaveURL(/\/kaart\?tag=e2e-route$/);

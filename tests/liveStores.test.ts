@@ -339,6 +339,20 @@ describe("locks op onderwerpen", () => {
       expect(sentMessages()).toEqual(["lockIssue 1", "unlockIssue 1"]);
     });
 
+    it("vernieuwt een lock hoogstens één keer per minuut", async () => {
+      vi.useFakeTimers();
+      cleanups.push(() => vi.useRealTimers());
+      const store = await connectedLocks();
+
+      store.refreshLock(1);
+      store.refreshLock(1);
+      expect(sentMessages()).toEqual(["lockIssue 1"]);
+
+      vi.advanceTimersByTime(61_000);
+      store.refreshLock(1);
+      expect(sentMessages()).toEqual(["lockIssue 1", "lockIssue 1"]);
+    });
+
     it("stuurt niets zonder verbinding", () => {
       const store = mountStore(() => useIssueLocks());
       store.acquireLock(9);

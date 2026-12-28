@@ -79,6 +79,7 @@ const getUniqueSlug = vi.fn();
 const navigate = vi.fn();
 const trackEvent = vi.fn();
 const fetch = vi.fn();
+const refreshLock = vi.fn();
 const editing = ref(true);
 const connected = ref(true);
 
@@ -95,6 +96,7 @@ beforeEach(() => {
     remove,
   }));
   vi.stubGlobal("useIssueEditLock", vi.fn());
+  vi.stubGlobal("useIssueLocks", () => ({ refreshLock }));
   vi.stubGlobal("useIssueEditAvailability", () => ({
     isConnected: computed(() => connected.value),
     isLockedByOther: computed(() => false),
@@ -187,6 +189,15 @@ async function fetchStreetView() {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+it("vernieuwt de lock bij elke wijziging", async () => {
+  mountEditor(existingIssue());
+  expect(refreshLock).not.toHaveBeenCalled();
+
+  await titleInput().setValue("Changed");
+
+  expect(refreshLock).toHaveBeenCalledWith(EXISTING_ID);
+});
 
 describe("nieuw onderwerp opslaan", () => {
   beforeEach(() => {

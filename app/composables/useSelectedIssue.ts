@@ -17,6 +17,9 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
   const issue = ref<Issue | NewIssue | null>(null);
   const loadError = ref("");
+  // Een wijziging die tijdens het bewerken binnenkomt, wacht hier tot het
+  // bewerken stopt. Zo verdwijnt getypte tekst niet.
+  let pendingUpdate: ExistingIssue | null = null;
 
   // Receive live updates for the selected issue
   const ws = useRealtime();
@@ -62,7 +65,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
       // Only update if this is the issue we're viewing
       if (updatedIssue.id === selectedId.value) {
-        issue.value = updatedIssue;
+        if (isEditing.value) pendingUpdate = updatedIssue;
+        else issue.value = updatedIssue;
       }
     } else if (parsed.type === "issue-deleted") {
       const deletedId = (
@@ -79,6 +83,14 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
         navigateTo({ path: "/kaart", query: route.query });
       }
     }
+  });
+
+  watch(isEditing, (editing) => {
+    if (editing) return;
+    if (pendingUpdate && pendingUpdate.id === selectedId.value) {
+      issue.value = pendingUpdate;
+    }
+    pendingUpdate = null;
   });
 
   // Cleanup subscription when the store is disposed. Not onUnmounted: in a
@@ -108,6 +120,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
       current = false;
     });
     loadError.value = "";
+    pendingUpdate = null;
     if (newId === "new") {
       // The page may already have started the draft; keep what is typed.
       if (selectedId.value !== null || !isNewDraft()) startNewIssue();

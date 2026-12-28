@@ -160,6 +160,14 @@ const deleting = ref(false);
 useIssueEditLock(
   computed(() => (issue.value && "id" in issue.value ? issue.value.id : null)),
 );
+const { refreshLock } = useIssueLocks();
+watch(
+  issue,
+  () => {
+    if (isExistingIssue(issue.value)) refreshLock(issue.value.id);
+  },
+  { deep: true },
+);
 const { canEdit: canEditByLock } = useIssueEditAvailability(
   computed(() => (issue.value && "id" in issue.value ? issue.value.id : null)),
 );

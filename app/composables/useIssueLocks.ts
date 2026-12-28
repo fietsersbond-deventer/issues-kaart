@@ -1,5 +1,6 @@
 import { ref, watch, computed } from "vue";
 import { defineStore } from "pinia";
+import { useThrottleFn } from "@vueuse/core";
 import { useRealtime } from "./useRealtime";
 import { useConnectionStatus } from "./useConnectionStatus";
 
@@ -66,6 +67,15 @@ export const useIssueLocks = defineStore("issueLocks", () => {
     if (count === 0) notifyEditing(issueId, true);
   }
 
+  /**
+   * De server laat een lock na 15 minuten verlopen. Roep dit aan bij elke
+   * wijziging om hem te behouden; er gaat hoogstens één bericht per minuut uit.
+   */
+  const refreshLock = useThrottleFn(
+    (issueId: number) => notifyEditing(issueId, true),
+    60_000,
+  );
+
   function releaseLock(issueId: number) {
     const key = String(issueId);
     const count = ownedLocks.value[key];
@@ -127,6 +137,7 @@ export const useIssueLocks = defineStore("issueLocks", () => {
   return {
     editingUsers,
     acquireLock,
+    refreshLock,
     releaseLock,
     isLockedByOther,
     isLocked,

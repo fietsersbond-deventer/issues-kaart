@@ -10,7 +10,7 @@
 // - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
 //   test serverberichten en een herverbinding kan nabootsen;
 // - useCategories: een ref met categorieën, standaard leeg;
-// - useIsEditing: niet aan het bewerken;
+// - useIsEditing: een ref, bij de start niet aan het bewerken;
 // - navigateTo: onthoudt alleen waarheen genavigeerd moest worden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -77,6 +77,7 @@ let receive: (message: { type: string; payload: unknown }) => void;
 let reconnect: () => void = () => {};
 let route: { name?: string; params: { id?: string } };
 const categories = ref<{ id: number; name: string }[]>([]);
+const isEditing = ref(false);
 const navigate = vi.fn();
 const unsubscribe = vi.fn();
 
@@ -90,6 +91,7 @@ let store: ReturnType<typeof useSelectedIssue>;
 beforeEach(async () => {
   vi.clearAllMocks();
   categories.value = [];
+  isEditing.value = false;
   route = reactive({ params: { id: "1" } });
   for (const [name, value] of Object.entries({
     computed,
@@ -102,7 +104,7 @@ beforeEach(async () => {
     vi.stubGlobal(name, value);
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useRoute", () => route);
-  vi.stubGlobal("useIsEditing", () => ({ isEditing: ref(false) }));
+  vi.stubGlobal("useIsEditing", () => ({ isEditing }));
   vi.stubGlobal("useCachedTexts", () => ({ getText: () => undefined }));
   vi.stubGlobal("useIssueTerms", useIssueTerms);
   vi.stubGlobal("useCategories", () => ({ categories }));
@@ -406,6 +408,30 @@ describe("live-updates van het geselecteerde onderwerp", () => {
     store.selectedId = null;
     receive({ type: "issue-deleted", payload: { id: 1 } });
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("wijziging van een ander tijdens het bewerken", () => {
+  beforeEach(() => {
+    isEditing.value = true;
+    store.issue = { ...loadedIssue, title: "Getypt" } as never;
+    receive(modifiedMessage({ title: "Van een ander" }));
+  });
+
+  it("behoudt de getypte tekst", () => {
+    expect(store.issue?.title).toBe("Getypt");
+  });
+
+  it("toont de nieuwste versie zodra het bewerken stopt", async () => {
+    isEditing.value = false;
+    await nextTick();
+    expect(store.issue?.title).toBe("Van een ander");
+  });
+
+  it("toont de wijziging niet bij een onderwerp dat daarna wordt geopend", async () => {
+    deferNextFetch();
+    await setRouteId("ander-onderwerp");
+    expect(store.issue).toBeNull();
   });
 });
 
