@@ -10,19 +10,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
-import CategoryDialog from "../app/components/category/CategoryDialog.vue";
-import CategoryDeleteDialog from "../app/components/category/CategoryDeleteDialog.vue";
-import CategoryTable from "../app/components/category/CategoryTable.vue";
-import { DEFAULT_CATEGORY_COLOR } from "../shared/utils/categoryColors";
-import { vueGlobals } from "./helpers/vue";
-import { Field, Slot, uiStubs } from "./helpers/ui";
-import type { Legend } from "../server/database/schema";
+import CategoryDialog from "../../../app/components/category/CategoryDialog.vue";
+import CategoryDeleteDialog from "../../../app/components/category/CategoryDeleteDialog.vue";
+import CategoryTable from "../../../app/components/category/CategoryTable.vue";
+import { DEFAULT_CATEGORY_COLOR } from "../../../shared/utils/categoryColors";
+import { vueGlobals } from "../../helpers/vue";
+import { Field, Slot, uiStubs } from "../../helpers/ui";
+import type { Legend } from "../../../server/database/schema";
 
 const canvas = vi.hoisted(() => ({
   createIconCanvasDataUrl: vi.fn(),
   createFallbackIconDataUrl: vi.fn(),
 }));
-vi.mock("../app/utils/iconCanvas", () => canvas);
+vi.mock("../../../app/utils/iconCanvas", () => canvas);
 
 // ---------------------------------------------------------------------------
 // Testdata

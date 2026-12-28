@@ -3,7 +3,7 @@ import {
   getPlainText,
   getPlainTextTruncated,
   removeLineBreaks,
-} from "./getPlainText";
+} from "../shared/utils/getPlainText";
 
 describe("getPlainText", () => {
   it("returns empty string for null", () => {
@@ -53,6 +53,16 @@ describe("getPlainText", () => {
 
   it("handles whitespace-only content", () => {
     expect(getPlainText("<p>   </p>")).toBe("");
+  });
+
+  it("geeft de tekst zonder HTML en zonder scripts, met spaties tussen blokken", () => {
+    expect(getPlainText("<p>One</p><script>bad()</script><p>Two</p>")).toBe(
+      "One Two",
+    );
+  });
+
+  it("geeft een lege tekst voor lege invoer", () => {
+    expect(getPlainText("")).toBe("");
   });
 });
 

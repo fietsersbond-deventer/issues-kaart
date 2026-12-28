@@ -24,7 +24,7 @@ import {
 } from "vue";
 import { Feature } from "ol";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
-import MapTooltips from "../app/components/map/MapTooltips.vue";
+import MapTooltips from "../../../app/components/map/MapTooltips.vue";
 
 // ---------------------------------------------------------------------------
 // Testdata

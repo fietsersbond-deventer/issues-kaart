@@ -22,7 +22,6 @@ import {
 } from "../app/utils/getAllMdiIcons";
 import { requiredRule } from "../app/utils/requiredRule";
 import { getMatch, getMatches } from "../app/utils/getMatch";
-import { getPlainText } from "~~/shared/utils/getPlainText";
 import { isExistingIssue, isNewIssue } from "../shared/types/Issue";
 
 let scope: ReturnType<typeof effectScope>;
@@ -217,18 +216,6 @@ describe("requiredRule", () => {
 
   it("keurt een ingevuld veld goed", () => {
     expect(requiredRule("value")).toBe(true);
-  });
-});
-
-describe("getPlainText", () => {
-  it("geeft de tekst zonder HTML en zonder scripts, met spaties tussen blokken", () => {
-    expect(getPlainText("<p>One</p><script>bad()</script><p>Two</p>")).toBe(
-      "One Two",
-    );
-  });
-
-  it("geeft een lege tekst voor lege invoer", () => {
-    expect(getPlainText("")).toBe("");
   });
 });
 

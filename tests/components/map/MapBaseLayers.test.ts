@@ -17,8 +17,8 @@ import WMTS from "ol/source/WMTS";
 import XYZ from "ol/source/XYZ";
 import type TileSource from "ol/source/Tile";
 import { transform } from "ol/proj";
-import BaseLayers from "../app/components/map/MapBaseLayers.vue";
-import { useMapLayerPreference } from "../app/composables/useMapLayerPreference";
+import BaseLayers from "../../../app/components/map/MapBaseLayers.vue";
+import { useMapLayerPreference } from "../../../app/composables/useMapLayerPreference";
 
 // ---------------------------------------------------------------------------
 // Testdata

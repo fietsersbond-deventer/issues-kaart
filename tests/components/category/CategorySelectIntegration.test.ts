@@ -10,7 +10,7 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { createVuetify } from "vuetify";
 import { VListItem } from "vuetify/components/VList";
-import CategorySelect from "../app/components/category/CategorySelect.vue";
+import CategorySelect from "../../../app/components/category/CategorySelect.vue";
 
 // ---------------------------------------------------------------------------
 // Testdata

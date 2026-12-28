@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import LayerPreview from "../app/components/map/MapLayerPreview.client.vue";
-import LayerSwitcher from "../app/components/map/MapLayerSwitcher.vue";
+import LayerPreview from "../../../app/components/map/MapLayerPreview.client.vue";
+import LayerSwitcher from "../../../app/components/map/MapLayerSwitcher.vue";
 
 // ---------------------------------------------------------------------------
 // Mounten en hulpfuncties

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toLegendType, toTagType } from "./typeConversions";
+import { toLegendType, toTagType } from "../server/utils/typeConversions";
 
 describe("toLegendType", () => {
   it("converts legend row to Legend with SanitizedHTML description", () => {

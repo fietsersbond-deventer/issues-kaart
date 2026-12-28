@@ -16,11 +16,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, defineComponent, reactive, ref } from "vue";
-import { vueGlobals } from "./helpers/vue";
-import { Field, Form, uiStubs } from "./helpers/ui";
-import type { Issue, NewIssue } from "../shared/types/Issue";
-import IssueEditForm from "../app/components/issue/IssueEditForm.client.vue";
-import SlugInput from "../app/components/SlugInput.vue";
+import { vueGlobals } from "../../helpers/vue";
+import { Field, Form, uiStubs } from "../../helpers/ui";
+import type { Issue, NewIssue } from "../../../shared/types/Issue";
+import IssueEditForm from "../../../app/components/issue/IssueEditForm.client.vue";
+import SlugInput from "../../../app/components/SlugInput.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
   QuillEditor: { name: "QuillEditor", template: "<div />" },
