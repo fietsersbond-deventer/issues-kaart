@@ -37,7 +37,7 @@
 
 <script setup lang="ts">
 import type { ImportTagRow } from "~/types/ImportTagRow";
-import ImportValueLabel from "~/components/admin/import/ImportValueLabel.vue";
+import ImportValueLabel from "~/components/import/ImportValueLabel.vue";
 
 const { tagField = "" } = defineProps<{ tagField?: string }>();
 const rows = defineModel<ImportTagRow[]>("rows", { required: true });

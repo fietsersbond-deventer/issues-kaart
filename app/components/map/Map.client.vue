@@ -70,12 +70,12 @@ import OlInteractionSelect from "vue3-openlayers/interactions/OlInteractionSelec
 import OlAttributionControl from "vue3-openlayers/controls/OlAttributionControl";
 import type { Feature } from "ol";
 import type { FeatureLike } from "ol/Feature";
-import type IssueLayer from "./map/IssueLayer.vue";
-import type AddFeature from "./map/AddFeature.vue";
+import type MapIssueLayer from "./MapIssueLayer.vue";
+import type MapAddFeature from "./MapAddFeature.vue";
 import type { SelectEvent } from "ol/interaction/Select";
 import type { Point } from "ol/geom";
 import { click } from "ol/events/condition";
-import { getClusterMapStyle, getIssueMapStyle } from "../utils/issueMapStyle";
+import { getClusterMapStyle, getIssueMapStyle } from "~/utils/issueMapStyle";
 // This component puts the map together and connects it to the page layout.
 // BaseLayers sets up the backgrounds; IssueLayer draws the issues and lets users
 // reshape them. Selection, navigation and geometry updates are handled by
@@ -90,9 +90,9 @@ defineSlots<{
 }>();
 const emit = defineEmits<{ "feature-clicked": [] }>();
 const issueLayer =
-  useTemplateRef<InstanceType<typeof IssueLayer>>("issueLayer");
+  useTemplateRef<InstanceType<typeof MapIssueLayer>>("issueLayer");
 const addFeature =
-  useTemplateRef<InstanceType<typeof AddFeature>>("addFeature");
+  useTemplateRef<InstanceType<typeof MapAddFeature>>("addFeature");
 const isDrawing = computed(() => addFeature.value?.isDrawing || false);
 const { isEditing } = useIsEditing();
 const { clusteringEnabled } = useRuntimeConfig().public.map;

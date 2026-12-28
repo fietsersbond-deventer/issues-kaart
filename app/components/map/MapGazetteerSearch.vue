@@ -86,7 +86,7 @@
                 >
                   <template #prepend>
                     <span class="d-flex align-center justify-center mr-3">
-                      <SearchResultIcon :item="item" />
+                      <MapSearchResultIcon :item="item" />
                     </span>
                   </template>
                   <template #title>
@@ -107,7 +107,7 @@
               </template>
             </template>
           </v-list>
-          <SearchResultPreviewMap
+          <MapSearchResultPreview
             v-if="hoveredResult"
             :lat="hoveredResult.lat"
             :lon="hoveredResult.lon"

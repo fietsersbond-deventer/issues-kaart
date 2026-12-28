@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 //
 // Weergavecomponenten: iconen en chips (AppIcon, CategoryChip, Tag,
-// LegendIndicator), online gebruikers (UserAvatar, OnlineUsers),
+// CategoryIndicator), online gebruikers (UserAvatar, OnlineUsers),
 // Intro, IssueDetails, ShareButton, ImageViewer,
-// TextEditorDialog, IssueComments, CommentEditor, LinkDialog en StreetViewDialog.
+// TextEditorDialog, IssueComments, IssueCommentEditor, LinkDialog en StreetViewDialog.
 //
 // Echt: de componenten, getContrastColor, parseDbTimestamp, handleLocalLinks
 // en useStreetViewEmbeds. Nep: Vuetify (eenvoudige stubs; VIcon toont zijn icoon
@@ -23,18 +23,18 @@ import { computed, defineComponent, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
 import AppIcon from "../app/components/AppIcon.vue";
-import CategoryChip from "../app/components/CategoryChip.vue";
-import Tag from "../app/components/Tag.vue";
-import LegendIndicator from "../app/components/LegendIndicator.vue";
-import UserAvatar from "../app/components/UserAvatar.vue";
+import CategoryChip from "../app/components/category/CategoryChip.vue";
+import Tag from "../app/components/tag/Tag.vue";
+import CategoryIndicator from "../app/components/category/CategoryIndicator.vue";
+import UserAvatar from "../app/components/user/UserAvatar.vue";
 import OnlineUsers from "../app/components/OnlineUsers.vue";
 import Intro from "../app/components/Intro.vue";
-import IssueDetails from "../app/components/IssueDetails.vue";
+import IssueDetails from "../app/components/issue/IssueDetails.vue";
 import ShareButton from "../app/components/ShareButton.vue";
 import ImageViewer from "../app/components/ImageViewer.vue";
 import TextEditor from "../app/components/TextEditorDialog.client.vue";
-import IssueComments from "../app/components/IssueComments.client.vue";
-import CommentEditor from "../app/components/CommentEditor.client.vue";
+import IssueComments from "../app/components/issue/IssueComments.vue";
+import IssueCommentEditor from "../app/components/issue/IssueCommentEditor.client.vue";
 import LinkDialog from "../app/components/LinkDialog.vue";
 import StreetViewDialog from "../app/components/StreetViewDialog.vue";
 import { getContrastColor } from "../app/utils/getContrastColor";
@@ -403,9 +403,9 @@ describe("categorie- en tagchips", () => {
   });
 });
 
-describe("LegendIndicator", () => {
+describe("CategoryIndicator", () => {
   function mountIndicator(icon?: string) {
-    wrapper = mount(LegendIndicator, {
+    wrapper = mount(CategoryIndicator, {
       props: { legend: { ...legend, icon }, size: 20 },
       global: { stubs, mocks: { getContrastColor } },
     });
@@ -1251,7 +1251,7 @@ describe("ImageViewer", () => {
 describe("IssueComments", () => {
   // Nep: de opmerkingen-API (list/create/update/remove), de ingelogde
   // gebruiker, de realtime-verbinding (de test stuurt zelf berichten met
-  // sendRealtime) en confirm(). CommentEditor is een invoerveld met de
+  // sendRealtime) en confirm(). IssueCommentEditor is een invoerveld met de
   // knoppen submit en cancel.
   const ISSUE_ID = 10;
   const alice = { id: 1, name: "Alice", role: "user" };
@@ -1281,7 +1281,7 @@ describe("IssueComments", () => {
   let realtimeSubscriber: ((message: unknown) => void) | null;
 
   const CommentEditorStub = defineComponent({
-    name: "CommentEditor",
+    name: "IssueCommentEditor",
     props: ["modelValue", "submitText", "loading"],
     emits: ["submit", "cancel", "update:modelValue"],
     template:
@@ -1323,7 +1323,7 @@ describe("IssueComments", () => {
         stubs: {
           ...stubs,
           ImageViewer: Slot,
-          CommentEditor: CommentEditorStub,
+          IssueCommentEditor: CommentEditorStub,
         },
       },
     });
@@ -1359,6 +1359,14 @@ describe("IssueComments", () => {
       await mountComments([]);
 
       expect(commentsApi.list).toHaveBeenCalledWith(ISSUE_ID);
+    });
+
+    it("meldt pas na het laden dat er geen opmerkingen zijn", async () => {
+      const mounted = mountComments([]);
+      expect(wrapper.text()).not.toContain("nog geen opmerkingen");
+
+      await mounted;
+      expect(wrapper.text()).toContain("nog geen opmerkingen");
     });
 
     it("toont de auteur", async () => {
@@ -1629,7 +1637,7 @@ describe("IssueComments", () => {
   });
 });
 
-describe("CommentEditor", () => {
+describe("IssueCommentEditor", () => {
   // QuillEditor is nep: getQuill geeft een Quill met een lege inhoud en de
   // cursor vooraan; insertEmbed registreert wat er ingevoegd wordt.
   const quill = {
@@ -1650,7 +1658,7 @@ describe("CommentEditor", () => {
   });
 
   function mountEditor(props: Record<string, unknown> = {}) {
-    wrapper = mount(CommentEditor, {
+    wrapper = mount(IssueCommentEditor, {
       props: { modelValue: "", ...props },
       global: {
         stubs: {

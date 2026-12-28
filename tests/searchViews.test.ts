@@ -36,18 +36,18 @@ import {
 } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
-import Search from "../app/components/map/Search.vue";
+import Search from "../app/components/map/MapSearch.vue";
 import List from "../app/pages/lijst/index.vue";
-import IssueSearchTable from "../app/components/IssueSearchTable.vue";
+import IssueSearchTable from "../app/components/issue/IssueSearchTable.vue";
 import TablePagination from "../app/components/TablePagination.vue";
-import IssueEditDialog from "../app/components/IssueEditDialog.vue";
-import IssueDeleteDialog from "../app/components/IssueDeleteDialog.vue";
-import IssueInfoDialog from "../app/components/IssueInfoDialog.vue";
-import IssueCommentsDialog from "../app/components/IssueCommentsDialog.vue";
-import IssueSelectionBar from "../app/components/IssueSelectionBar.vue";
-import PrintToolbar from "../app/components/print/Toolbar.vue";
-import PrintTable from "../app/components/print/Table.vue";
-import PrintIssueRow from "../app/components/print/IssueRow.vue";
+import IssueEditDialog from "../app/components/issue/IssueEditDialog.vue";
+import IssueDeleteDialog from "../app/components/issue/IssueDeleteDialog.vue";
+import IssueInfoDialog from "../app/components/issue/IssueInfoDialog.vue";
+import IssueCommentsDialog from "../app/components/issue/IssueCommentsDialog.vue";
+import IssueSelectionBar from "../app/components/issue/IssueSelectionBar.vue";
+import PrintToolbar from "../app/components/print/PrintToolbar.vue";
+import PrintTable from "../app/components/print/PrintTable.vue";
+import PrintIssueRow from "../app/components/print/PrintIssueRow.vue";
 import { usePrintIssues } from "../app/composables/usePrintIssues";
 import { usePrintMapImages } from "../app/composables/usePrintMapImages";
 import { useIssueSelection } from "../app/composables/useIssueSelection";
@@ -241,7 +241,7 @@ describe("zoekveld op de kaart", () => {
         provide: { map: { getView: () => view } },
         stubs: {
           ...stubs,
-          GazetteerSearch: Gazetteer,
+          MapGazetteerSearch: Gazetteer,
           VExpandXTransition: Slot,
         },
       },
@@ -474,7 +474,7 @@ async function mountList() {
           VDataTableServer: Table,
           CategoryChip: true,
           Tag: true,
-          EditForm: defineComponent({
+          IssueEditForm: defineComponent({
             name: "EditFormBoundary",
             emits: ["update:dialog"],
             template:

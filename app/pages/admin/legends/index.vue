@@ -11,7 +11,7 @@
 
     <v-row>
       <v-col cols="12">
-        <AdminLegendTable
+        <CategoryTable
           :legends="categories || []"
           :usage="legendUsage"
           @edit="editItem"
@@ -20,9 +20,9 @@
       </v-col>
     </v-row>
 
-    <AdminLegendDialog v-model="dialog" :legend="editedLegend" @save="save" />
+    <CategoryDialog v-model="dialog" :legend="editedLegend" @save="save" />
 
-    <AdminLegendDeleteConfirmDialog
+    <CategoryDeleteDialog
       v-model="dialogDelete"
       :legend="itemToDelete"
       :error="deleteError"

@@ -41,7 +41,7 @@ let registerPromise: Promise<void> | null = null;
  *
  * Belangrijk: aanroepers moeten dit AWAITEN vóórdat ze content invoegen of
  * laten parsen die deze embed bevat - dus zowel bij het invoegen via de
- * "Invoegen"-knop, als (impliciet, via de vroege aanroep in EditForm) vóórdat
+ * "Invoegen"-knop, als (impliciet, via de vroege aanroep in IssueEditForm) vóórdat
  * de editor een al opgeslagen omschrijving met een bestaande embed inleest.
  */
 export function ensureStreetViewEmbedBlotRegistered(): Promise<void> {

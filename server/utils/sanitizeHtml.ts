@@ -2,7 +2,7 @@ import sanitizeHtmlLib, { type Tag } from "sanitize-html";
 
 /**
  * Sanitizes HTML content based on the allowed elements from the Quill editor configuration.
- * This matches the toolbar configuration in EditForm.vue which allows:
+ * This matches the toolbar configuration in IssueEditForm.vue which allows:
  * - Headers (h1, h2, h3, h4)
  * - Bold and italic formatting
  * - Links and images

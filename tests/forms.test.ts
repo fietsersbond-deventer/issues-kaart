@@ -13,7 +13,7 @@ import { ref } from "vue";
 import LoginForm from "../app/components/LoginForm.vue";
 import PasswordInput from "../app/components/PasswordInput.vue";
 import NewPassword from "../app/components/NewPassword.vue";
-import UserForm from "../app/components/UserForm.vue";
+import UserForm from "../app/components/user/UserForm.vue";
 import { Field, Form, uiStubs } from "./helpers/ui";
 import { vueGlobals } from "./helpers/vue";
 

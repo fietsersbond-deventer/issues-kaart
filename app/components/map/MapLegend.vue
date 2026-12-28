@@ -17,7 +17,7 @@
             @keydown.space.prevent="toggleCategoryVisibility(item.id)"
           >
             <td>
-              <LegendIndicator :legend="item" :size="24" />
+              <CategoryIndicator :legend="item" :size="24" />
             </td>
             <td class="text-body-2 text-truncate pa-2">
               {{ item.name }}

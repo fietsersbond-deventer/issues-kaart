@@ -3,14 +3,14 @@
 // CategorySelect: de keuzelijst voor de categorie van een onderwerp.
 //
 // Echt: CategorySelect en zijn slot-templates. Nep: VSelect, VListItem en
-// LegendIndicator. De nep-VSelect vult beide slots met de eerste categorie en
+// CategoryIndicator. De nep-VSelect vult beide slots met de eerste categorie en
 // zet de gekozen categorie in `.selection` en de lijstregel in `.item`, zodat
 // de test elk slot apart kan lezen. Een slotitem heeft de vorm van Vuetify 4:
 // `item` is de categorie zelf, `internalItem.raw` ook.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import CategorySelect from "../app/components/CategorySelect.vue";
+import CategorySelect from "../app/components/category/CategorySelect.vue";
 
 vi.mock("vuetify/components/VSelect", () => ({ VSelect: { name: "VSelect" } }));
 
@@ -56,7 +56,7 @@ function mountSelect() {
           template:
             '<div><span>{{ subtitle }}</span><slot name="prepend" /></div>',
         }),
-        LegendIndicator: defineComponent({
+        CategoryIndicator: defineComponent({
           props: ["legend"],
           template: '<span class="indicator">{{ legend.name }}</span>',
         }),

@@ -86,7 +86,7 @@ import type { Tag } from "~~/shared/types/Tag";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { normalizeTagSlug } from "~~/shared/utils/slug";
-import type RichTextEditor from "./RichTextEditor.vue";
+import type RichTextEditor from "~/components/RichTextEditor.vue";
 
 type TagForm = {
   tag: string;

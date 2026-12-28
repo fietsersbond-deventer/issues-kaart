@@ -29,9 +29,9 @@ import VectorSource from "ol/source/Vector";
 import Select from "ol/interaction/Select";
 import { click } from "ol/events/condition";
 import { Point, LineString, Polygon } from "ol/geom";
-import IssueLayer from "../app/components/map/IssueLayer.vue";
+import IssueLayer from "../app/components/map/MapIssueLayer.vue";
 import { useMapIssueInteractions } from "../app/composables/useMapIssueInteractions";
-import MapComponent from "../app/components/Map.client.vue";
+import MapComponent from "../app/components/map/Map.client.vue";
 import { useEditableMapFeatures } from "../app/composables/useEditableMapFeatures";
 
 // ---------------------------------------------------------------------------

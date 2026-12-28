@@ -31,8 +31,8 @@ import { Slot, uiStubs } from "./helpers/ui";
 import NavBar from "../app/components/NavBar.vue";
 import { useFilterQuery } from "../app/composables/useFilterQuery";
 import { useListQuery } from "../app/composables/useListQuery";
-import Desktop from "../app/components/layout/Desktop.vue";
-import Mobile from "../app/components/layout/Mobile.vue";
+import Desktop from "../app/components/layout/LayoutDesktop.vue";
+import Mobile from "../app/components/layout/LayoutMobile.vue";
 import MapPage from "../app/pages/kaart.vue";
 import IssuePage from "../app/pages/kaart/[id].vue";
 import NewIssuePage from "../app/pages/kaart/new.vue";
@@ -73,7 +73,7 @@ const stubs = {
   VToolbar: Slot,
   VTooltip: Slot,
   VIcon: true,
-  Toolbar: Slot,
+  MapToolbar: Slot,
   OnlineUsers: true,
   LoginForm: true,
   NuxtPage: Slot,
@@ -93,7 +93,7 @@ const stubs = {
   LayoutMobile: true,
   LayoutDesktop: true,
   Intro: true,
-  EditForm: true,
+  IssueEditForm: true,
   IssueDetails: true,
 };
 
@@ -874,7 +874,7 @@ describe("pagina voor een nieuw onderwerp", () => {
   beforeEach(() => {
     wrapper = mount(NewIssuePage, {
       global: {
-        stubs: { ...stubs, EditForm: true, IssueEditDialog: true },
+        stubs: { ...stubs, IssueEditForm: true, IssueEditDialog: true },
         mocks: { $vuetify: { display: { mobile: false } } },
       },
     });
@@ -892,7 +892,9 @@ describe("pagina voor een nieuw onderwerp", () => {
   });
 
   it("toont direct het formulier voor een nieuw onderwerp", () => {
-    expect(wrapper.get("edit-form-stub").attributes("is-new")).toBe("true");
+    expect(wrapper.get("issue-edit-form-stub").attributes("is-new")).toBe(
+      "true",
+    );
   });
 
   it("gaat bij annuleren terug naar de kaart", async () => {
@@ -901,7 +903,7 @@ describe("pagina voor een nieuw onderwerp", () => {
     expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
   });
 
-  it.each(["EditForm", "IssueEditDialog"])(
+  it.each(["IssueEditForm", "IssueEditDialog"])(
     "gaat terug naar de kaart als %s wordt geannuleerd",
     async (name) => {
       wrapper.getComponent({ name }).vm.$emit("cancel");

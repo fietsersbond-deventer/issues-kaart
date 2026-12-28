@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Tests voor het zoekveld op de kaart (GazetteerSearch.vue). De component is
+// Tests voor het zoekveld op de kaart (MapGazetteerSearch.vue). De component is
 // echt; de Vuetify-onderdelen zijn vervangen door eenvoudige stubs die alleen
 // hun slots tonen. Het menu met resultaten staat daardoor altijd open.
 //
@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
-import Gazetteer from "../app/components/GazetteerSearch.vue";
+import Gazetteer from "../app/components/map/MapGazetteerSearch.vue";
 import { vueGlobals } from "./helpers/vue";
 import { Button, Field } from "./helpers/ui";
 
@@ -81,8 +81,8 @@ function mountGazetteer() {
         VProgressCircular: true,
         VIcon: true,
         VTooltip: true,
-        SearchResultIcon: true,
-        SearchResultPreviewMap: true,
+        MapSearchResultIcon: true,
+        MapSearchResultPreview: true,
       },
     },
   });
@@ -234,7 +234,7 @@ describe("Zoekveld: resultaten tonen", () => {
     locationSearch.mockResolvedValueOnce([park]);
     await searchFor("park");
     await wrapper.getComponent(ListItem).trigger("mouseenter");
-    expect(wrapper.html()).toContain("search-result-preview-map-stub");
+    expect(wrapper.html()).toContain("map-search-result-preview-stub");
   });
 
   it("wist de resultaten als het zoekveld leeg wordt", async () => {

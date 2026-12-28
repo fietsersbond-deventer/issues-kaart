@@ -5,7 +5,7 @@
     </v-btn>
     <v-expand-x-transition>
       <v-card v-show="active" flat class="search-card bg-surface-bright">
-        <GazetteerSearch ref="gazetteer" v-model="location" />
+        <MapGazetteerSearch ref="gazetteer" v-model="location" />
       </v-card>
     </v-expand-x-transition>
   </div>
@@ -18,7 +18,7 @@ import { fromLonLat } from "ol/proj";
 const active = ref(false);
 const location = ref<SearchResult | undefined>();
 const map = inject<OlMap>("map");
-// Gekoppeld aan ref="gazetteer"; geeft alleen toegang tot wat GazetteerSearch
+// Gekoppeld aan ref="gazetteer"; geeft alleen toegang tot wat MapGazetteerSearch
 // via defineExpose aanbiedt. Het type is niet gecontroleerd tegen die component.
 const gazetteer = useTemplateRef<{ focus: () => void }>("gazetteer");
 

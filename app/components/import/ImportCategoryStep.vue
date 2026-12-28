@@ -64,7 +64,7 @@
                     size="small"
                   />
                 </template>
-                <ColorPicker v-model="row.newColor" />
+                <CategoryColorPicker v-model="row.newColor" />
               </v-menu>
             </div>
           </td>
@@ -98,9 +98,9 @@
 import type { Legend } from "~~/server/database/schema";
 import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
 import type { ImportTagRow } from "~/types/ImportTagRow";
-import ColorPicker from "~/components/admin/legend/ColorPicker.vue";
-import ImportTagTable from "~/components/admin/import/ImportTagTable.vue";
-import ImportValueLabel from "~/components/admin/import/ImportValueLabel.vue";
+import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
+import ImportTagTable from "~/components/import/ImportTagTable.vue";
+import ImportValueLabel from "~/components/import/ImportValueLabel.vue";
 
 const {
   categoryField,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Tests voor het bewerkformulier van een onderwerp (EditForm.client.vue) met
+// Tests voor het bewerkformulier van een onderwerp (IssueEditForm.client.vue) met
 // de echte SlugInput, StreetViewDialog en IssueDeleteDialog.
 //
 // Nep zijn:
@@ -19,7 +19,7 @@ import { computed, defineComponent, reactive, ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Form, uiStubs } from "./helpers/ui";
 import type { Issue, NewIssue } from "../shared/types/Issue";
-import EditForm from "../app/components/EditForm.client.vue";
+import IssueEditForm from "../app/components/issue/IssueEditForm.client.vue";
 import SlugInput from "../app/components/SlugInput.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
@@ -129,8 +129,8 @@ function mountEditor(
   issue: Issue | NewIssue = draft(),
   errorHandler?: () => void,
 ) {
-  wrapper = mount(EditForm, {
-    // EditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
+  wrapper = mount(IssueEditForm, {
+    // IssueEditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
     props: { modelValue: reactive(issue), dialog: true },
     global: {
       stubs: {

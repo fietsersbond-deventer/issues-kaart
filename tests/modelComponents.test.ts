@@ -15,7 +15,7 @@ import { defineComponent, ref } from "vue";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { vueGlobals } from "./helpers/vue";
 import SizeCalculator from "../app/components/SizeCalculator.vue";
-import TagSelect from "../app/components/TagSelect.vue";
+import TagSelect from "../app/components/tag/TagSelect.vue";
 
 // ---------------------------------------------------------------------------
 // Mounten en hulpfuncties

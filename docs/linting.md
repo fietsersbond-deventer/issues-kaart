@@ -132,7 +132,7 @@ onderdrukte regel verschuiven. Gebruik in dat geval een `eslint-disable`/
 1. Bekijk de effectieve regels voor het concrete bestand:
 
    ```bash
-   pnpm exec eslint --print-config app/components/Map.client.vue
+   pnpm exec eslint --print-config app/components/map/Map.client.vue
    pnpm exec eslint --print-config shared/types/WebSocketMessages.ts
    ```
 

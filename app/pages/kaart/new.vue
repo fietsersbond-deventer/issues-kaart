@@ -1,7 +1,7 @@
 <template>
   <div class="wrapper">
     <v-toolbar>
-      <Toolbar>
+      <MapToolbar>
         <v-btn
           icon="mdi-pencil-remove"
           variant="text"
@@ -14,11 +14,11 @@
           aria-label="Volledig scherm bewerken"
           @click="showEditDialog = !showEditDialog"
         />
-      </Toolbar>
+      </MapToolbar>
     </v-toolbar>
 
     <div v-if="issue" class="pa-4">
-      <EditForm v-model="issue" :is-new="true" @cancel="cancel" />
+      <IssueEditForm v-model="issue" :is-new="true" @cancel="cancel" />
 
       <IssueEditDialog
         v-model:issue="issue"
