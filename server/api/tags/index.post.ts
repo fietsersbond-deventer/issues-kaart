@@ -21,6 +21,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = getDb();
+  if (db.prepare("SELECT 1 FROM tags WHERE tag = ?").get(normalizedTag)) {
+    throw createError({ statusCode: 409, message: "Tag slug already exists" });
+  }
+
   const tag = setTagMetadata(db, normalizedTag, {
     label:
       body.label === undefined ? normalizedTag : body.label?.trim() || null,

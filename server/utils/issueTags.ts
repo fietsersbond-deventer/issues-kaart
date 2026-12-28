@@ -1,19 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Tag } from "~~/shared/types/Tag";
-import { normalizeSlug } from "~~/shared/utils/slug";
+import { normalizeTagSlug } from "~~/shared/utils/slug";
 import { toTagType } from "./typeConversions";
 
-const MAX_TAG_LENGTH = 30;
 export const MAX_TAGS_PER_ISSUE = 10;
 
 export function normalizeTag(tag: unknown): string | null {
   if (typeof tag !== "string") return null;
 
-  const normalized = normalizeSlug(tag)
-    .slice(0, MAX_TAG_LENGTH)
-    .replace(/-+$/g, "");
-
-  return normalized || null;
+  return normalizeTagSlug(tag) || null;
 }
 
 export function normalizeTags(tags: unknown): string[] {

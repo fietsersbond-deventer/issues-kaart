@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mount } from "@vue/test-utils";
-import { ref, watch, computed } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import { computed, defineComponent, onBeforeUnmount, ref, watch } from "vue";
 import type { ComponentPublicInstance } from "vue";
 import TagEditor from "./TagEditor.vue";
+import SlugInput from "./SlugInput.vue";
+import { uiStubs } from "../../tests/helpers/ui";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { SanitizedHTML as SanitizedHTMLFactory } from "~~/shared/types/SanitizedHTML";
 import type { Tag } from "~~/shared/types/Tag";
@@ -36,6 +38,15 @@ vi.mock("#app", () => ({
   definePageMeta: vi.fn(),
 }));
 
+/** De enige tag die al bestaat. */
+const existingTag: Tag = {
+  id: 1,
+  tag: "import-2026",
+  label: "Import van november",
+  description: null,
+  icon: null,
+};
+
 describe("TagEditor.vue", () => {
   let wrapper: ReturnType<typeof mount>;
 
@@ -49,25 +60,18 @@ describe("TagEditor.vue", () => {
     vi.stubGlobal("ref", ref);
     vi.stubGlobal("watch", watch);
     vi.stubGlobal("computed", computed);
+    vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
 
     // Mock composables used by TagEditor
     vi.stubGlobal("useTagsApi", () => ({
       create: mockCreate,
       update: mockUpdate,
+      tags: [existingTag],
     }));
 
     vi.stubGlobal("useSnackbar", () => ({
       showError: mockShowError,
     }));
-
-    vi.stubGlobal("normalizeSlug", (text: string) => {
-      if (!text) return "";
-      return text
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, "-")
-        .replace(/[^\w-]/g, "");
-    });
 
     vi.stubGlobal("sanitizeDescriptionOptions", () => ({}));
 
@@ -191,29 +195,6 @@ describe("TagEditor.vue", () => {
     vm.openEditDialog(testTag);
 
     expect(vm.form.icon).toBeUndefined();
-  });
-
-  it("auto-generates slug from label", async () => {
-    const vm = wrapper.vm as TagEditorVM;
-    vm.openCreateDialog();
-
-    vm.form.label = "My Test Tag";
-    await wrapper.vm.$nextTick();
-
-    expect(vm.form.tag).toBe("my-test-tag");
-  });
-
-  it("updates slug when label changes", async () => {
-    const vm = wrapper.vm as TagEditorVM;
-    vm.openCreateDialog();
-
-    vm.form.label = "First Name";
-    await wrapper.vm.$nextTick();
-    expect(vm.form.tag).toBe("first-name");
-
-    vm.form.label = "Another Name";
-    await wrapper.vm.$nextTick();
-    expect(vm.form.tag).toBe("another-name");
   });
 
   it("cancels edit and resets form", () => {
@@ -414,5 +395,132 @@ describe("TagEditor.vue", () => {
         description: null,
       }),
     );
+  });
+
+  // Hier met het echte slugveld en eenvoudige Vuetify-velden. De klok is nep:
+  // het slugveld controleert pas als het label even niet verandert.
+  describe("slug field", () => {
+    const VALIDATE_DELAY_MS = 400;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      wrapper.unmount();
+      wrapper = mount(TagEditor, {
+        props: { open: false },
+        global: {
+          mocks: { requiredRule: () => true },
+          stubs: {
+            ...uiStubs,
+            SlugInput,
+            AppIcon: true,
+            IconSelector: true,
+            RichTextEditor: defineComponent({
+              methods: { sanitize() {} },
+              template: "<div />",
+            }),
+          },
+        },
+      });
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    const labelInput = () => wrapper.findAll("input")[0]!;
+    const slugInput = () =>
+      wrapper.get<HTMLInputElement>('input[aria-label="Slug"]');
+    const regenerate = () =>
+      wrapper
+        .get(
+          'button[aria-label="Slug opnieuw genereren op basis van het label"]',
+        )
+        .trigger("click");
+
+    async function openNew() {
+      (wrapper.vm as TagEditorVM).openCreateDialog();
+      await flushPromises();
+    }
+    async function openExisting() {
+      (wrapper.vm as TagEditorVM).openEditDialog(existingTag);
+      await flushPromises();
+    }
+
+    const saveButton = () =>
+      wrapper.findAll("button").find((b) => b.text() === "Opslaan")!;
+
+    it("follows the label of a new tag", async () => {
+      await openNew();
+      await labelInput().setValue("Druk");
+      await vi.advanceTimersByTimeAsync(VALIDATE_DELAY_MS);
+      await labelInput().setValue("Druk kruispunt");
+      expect(slugInput().element.value).toBe("druk-kruispunt");
+    });
+
+    it("keeps the slug of an existing tag when its label changes", async () => {
+      await openExisting();
+      await labelInput().setValue("Import van december");
+      expect(slugInput().element.value).toBe("import-2026");
+    });
+
+    it("follows the label again for the next new tag", async () => {
+      await openNew();
+      await slugInput().setValue("eigen-slug");
+      await openNew();
+      await labelInput().setValue("Druk kruispunt");
+      expect(slugInput().element.value).toBe("druk-kruispunt");
+    });
+
+    it("stops following the label of a new tag once the slug is typed", async () => {
+      await openNew();
+      await labelInput().setValue("Druk kruispunt");
+      await slugInput().setValue("kruispunt");
+      await labelInput().setValue("Heel druk kruispunt");
+      expect(slugInput().element.value).toBe("kruispunt");
+    });
+
+    it("normalizes a typed slug when leaving the field", async () => {
+      await openNew();
+      await slugInput().setValue("Druk Kruispunt");
+      await slugInput().trigger("change");
+      expect(slugInput().element.value).toBe("druk-kruispunt");
+    });
+
+    it("shows the slug as it is saved: at most 30 characters", async () => {
+      await openNew();
+      await labelInput().setValue("Gevaarlijke oversteek bij de Brink");
+      expect(slugInput().element.value).toBe("gevaarlijke-oversteek-bij-de-b");
+    });
+
+    it("regenerates the slug of an existing tag on request", async () => {
+      await openExisting();
+      await regenerate();
+      await vi.runAllTimersAsync();
+      expect(slugInput().element.value).toBe("import-van-november");
+    });
+
+    it("reports a slug that is already taken before saving", async () => {
+      await openNew();
+      await labelInput().setValue("Import 2026");
+      await vi.advanceTimersByTimeAsync(VALIDATE_DELAY_MS);
+      expect(wrapper.get('[role="alert"]').text()).toBe(
+        "Er bestaat al een tag met deze slug.",
+      );
+      expect(saveButton().attributes("disabled")).toBeDefined();
+    });
+
+    it("does not report the tag's own slug as taken", async () => {
+      await openExisting();
+      await slugInput().setValue("import-2026");
+      await slugInput().trigger("change");
+      await vi.runAllTimersAsync();
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    });
+
+    it("requires a slug", async () => {
+      await openExisting();
+      await slugInput().setValue("!!!");
+      await slugInput().trigger("change");
+      expect(wrapper.get('[role="alert"]').text()).toBe("Slug is verplicht.");
+      expect(saveButton().attributes("disabled")).toBeDefined();
+    });
   });
 });

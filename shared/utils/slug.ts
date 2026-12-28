@@ -15,6 +15,13 @@ export function normalizeSlug(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const MAX_TAG_LENGTH = 30;
+
+/** De slug van een tag: genormaliseerd en hooguit 30 tekens lang. */
+export function normalizeTagSlug(value: string): string {
+  return normalizeSlug(value).slice(0, MAX_TAG_LENGTH).replace(/-+$/, "");
+}
+
 export function slugify(value: string): string {
   const slug = normalizeSlug(value);
   if (!slug) return "onderwerp";

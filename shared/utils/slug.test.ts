@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeSlug, slugify } from "./slug";
+import { normalizeSlug, normalizeTagSlug, slugify } from "./slug";
 
 describe("normalizeSlug", () => {
   it("converts to lowercase", () => {
@@ -39,6 +39,23 @@ describe("normalizeSlug", () => {
     expect(normalizeSlug("!!!")).toBe("");
     expect(normalizeSlug("   ")).toBe("");
     expect(normalizeSlug("---")).toBe("");
+  });
+});
+
+describe("normalizeTagSlug", () => {
+  it("normalizes like any other slug", () => {
+    expect(normalizeTagSlug(" Druk Café ")).toBe("druk-cafe");
+  });
+
+  it("cuts off after 30 characters", () => {
+    expect(normalizeTagSlug("a".repeat(31))).toBe("a".repeat(30));
+  });
+
+  it("does not end with a hyphen after cutting off", () => {
+    // Het 30e teken is het streepje tussen de twee woorden.
+    expect(normalizeTagSlug(`${"a".repeat(29)} kruispunt`)).toBe(
+      "a".repeat(29),
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Tests voor het bewerkformulier van een onderwerp (EditForm.client.vue) met
-// de echte SlugEditor, useIssueSlug, StreetViewDialog en IssueDeleteDialog.
+// de echte SlugInput, StreetViewDialog en IssueDeleteDialog.
 //
 // Nep zijn:
 // - de Vuetify-componenten: eenvoudige HTML-stubs uit helpers/ui; dialogen
@@ -20,7 +20,7 @@ import { vueGlobals } from "./helpers/vue";
 import { Field, Form, uiStubs } from "./helpers/ui";
 import type { Issue, NewIssue } from "../shared/types/Issue";
 import EditForm from "../app/components/EditForm.client.vue";
-import { useIssueSlug } from "../app/composables/useIssueSlug";
+import SlugInput from "../app/components/SlugInput.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
   QuillEditor: { name: "QuillEditor", template: "<div />" },
@@ -35,7 +35,7 @@ vi.mock("quill-image-compress", () => ({ imageCompressor: {} }));
 const ORIGIN = "https://issues.example.test";
 const EXISTING_ID = 3;
 /** Zo lang wacht de editor na de laatste toetsaanslag in de titel. */
-const TITLE_SETTLE_MS = 2000;
+const TITLE_SETTLE_MS = 400;
 
 /** Een nieuw onderwerp met titel, slug, omschrijving, categorie en locatie. */
 const draft = (): NewIssue => ({
@@ -99,7 +99,6 @@ beforeEach(() => {
     isLockedByOther: computed(() => false),
     canEdit: computed(() => connected.value),
   }));
-  vi.stubGlobal("useIssueSlug", useIssueSlug);
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useCategories", () => ({ categories: ref([]) }));
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
@@ -136,6 +135,7 @@ function mountEditor(
     global: {
       stubs: {
         ...uiStubs,
+        SlugInput,
         CategorySelect: true,
         TagSelect: true,
         QuillEditor: defineComponent({
@@ -317,25 +317,28 @@ describe("verwijderen", () => {
 describe("URL-deel (slug)", () => {
   it("toont het adres van de site vóór het URL-deel", () => {
     mountEditor();
-    expect(wrapper!.find(".issue-url-prefix").text()).toBe(`${ORIGIN}/kaart/`);
+    expect(wrapper!.find(".slug-input-prefix").text()).toBe(`${ORIGIN}/kaart/`);
   });
 
   it("controleert tijdens het typen nog niet of het URL-deel vrij is", async () => {
+    vi.useFakeTimers();
     mountEditor();
-    await slugInput().setValue("occupied-2");
+    // Alleen input: setValue zou ook change geven, dus het veld verlaten.
+    slugInput().element.value = "occupied-2";
+    await slugInput().trigger("input");
+    await vi.runAllTimersAsync();
     expect(getUniqueSlug).not.toHaveBeenCalled();
   });
 
-  it("vervangt bij verlaten van het veld een bezet URL-deel door een vrij", async () => {
+  it("vervangt een getypt bezet URL-deel bij verlaten van het veld door een vrij", async () => {
+    vi.useFakeTimers();
     // "occupied-2" is bezet; de server stelt "occupied-3" voor.
-    getUniqueSlug.mockImplementation(async (slug: string) => ({
-      slug: slug === "occupied-2" ? "occupied-3" : slug,
-    }));
+    getUniqueSlug.mockResolvedValue({ slug: "occupied-3" });
     mountEditor();
 
     await slugInput().setValue("occupied-2");
-    await slugInput().trigger("blur");
-    await flushPromises();
+    await slugInput().trigger("change");
+    await vi.runAllTimersAsync();
 
     expect(getUniqueSlug).toHaveBeenCalledWith("occupied-2", undefined);
     expect(slugInput().element.value).toBe("occupied-3");
@@ -344,38 +347,64 @@ describe("URL-deel (slug)", () => {
   describe("bij een nieuwe titel", () => {
     beforeEach(() => vi.useFakeTimers());
 
-    it("wacht met het URL-deel tot de titel even niet verandert", async () => {
+    it("volgt direct de titel en controleert pas als die even niet verandert", async () => {
       mountEditor(emptyDraft());
 
       await titleInput().setValue("De Brink op slot");
       await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS - 1);
-
-      expect(slugInput().element.value).toBe("");
+      expect(slugInput().element.value).toBe("de-brink-op-slot");
       expect(getUniqueSlug).not.toHaveBeenCalled();
-      expect(wrapper!.text()).toContain("Wachten tot de titel compleet is");
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(getUniqueSlug).toHaveBeenCalledWith("de-brink-op-slot", undefined);
     });
 
-    it("maakt het URL-deel van de titel als die even niet verandert", async () => {
+    it("toont vóór het opslaan een vrij URL-deel als dat van de titel bezet is", async () => {
+      getUniqueSlug.mockResolvedValue({ slug: "de-brink-2" });
       mountEditor(emptyDraft());
 
-      await titleInput().setValue("De Brink op slot");
+      await titleInput().setValue("De Brink");
       await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS);
+
+      expect(slugInput().element.value).toBe("de-brink-2");
+    });
+
+    it("blijft de titel volgen na een pauze tijdens het typen", async () => {
+      mountEditor(emptyDraft());
+
+      await titleInput().setValue("Gevaarlijke");
+      await vi.advanceTimersByTimeAsync(10_000);
+      await titleInput().setValue("Gevaarlijke oversteek");
+
+      expect(slugInput().element.value).toBe("gevaarlijke-oversteek");
+    });
+
+    it("negeert een laat antwoord voor een eerdere titel", async () => {
+      let answer!: (result: { slug: string }) => void;
+      getUniqueSlug.mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      mountEditor(emptyDraft());
+
+      await titleInput().setValue("Brink");
+      await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS);
+      await titleInput().setValue("Brink noord");
+      answer({ slug: "brink-2" });
       await flushPromises();
 
-      expect(getUniqueSlug).toHaveBeenCalledWith("de-brink-op-slot", undefined);
-      expect(slugInput().element.value).toBe("de-brink-op-slot");
+      expect(slugInput().element.value).toBe("brink-noord");
     });
-  });
 
-  it("maakt het URL-deel direct als het titelveld de focus verliest", async () => {
-    mountEditor(emptyDraft());
+    it("meldt dat de controle mislukt", async () => {
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      getUniqueSlug.mockRejectedValue(new Error("offline"));
+      mountEditor(emptyDraft());
 
-    await titleInput().setValue("De Brink op slot");
-    wrapper!.findAllComponents(Field)[0]!.vm.$emit("blur");
-    await flushPromises();
+      await titleInput().setValue("De Brink");
+      await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS);
 
-    expect(getUniqueSlug).toHaveBeenCalledWith("de-brink-op-slot", undefined);
-    expect(slugInput().element.value).toBe("de-brink-op-slot");
+      expect(wrapper!.text()).toContain("Slug kon niet gecontroleerd worden.");
+    });
   });
 
   it("past een bestaand URL-deel niet aan als de titel verandert", async () => {
@@ -384,20 +413,17 @@ describe("URL-deel (slug)", () => {
     expect(slugInput().element.value).toBe("draft");
   });
 
-  it("maakt op verzoek een nieuw URL-deel van de huidige titel", async () => {
-    // "nieuwe-titel" is bezet; de server stelt "nieuwe-titel-2" voor.
-    getUniqueSlug.mockImplementation(async (slug: string) => ({
-      slug: `${slug}-2`,
-    }));
+  it("maakt op verzoek een nieuw, vrij URL-deel van de titel", async () => {
+    vi.useFakeTimers();
+    getUniqueSlug.mockResolvedValue({ slug: "nieuwe-titel-2" });
     mountEditor();
     await titleInput().setValue("Nieuwe titel");
 
     await wrapper!
       .get('button[aria-label="URL opnieuw genereren op basis van de titel"]')
       .trigger("click");
-    await flushPromises();
+    await vi.runAllTimersAsync();
 
-    expect(getUniqueSlug).toHaveBeenCalledWith("nieuwe-titel", undefined);
     expect(slugInput().element.value).toBe("nieuwe-titel-2");
   });
 });
