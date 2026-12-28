@@ -103,4 +103,14 @@ test("3 — mobile editor remains usable", async ({ app, page }) => {
   await app.issueMap.editor.title.fill("Mobiel concept");
   await app.issueMap.editor.cancel();
   await expect(app.issueMap.details.heading("E2E Point")).toBeVisible();
+
+  // Het onderpaneel is van 50% naar 75% te slepen, ook buiten de greep om.
+  const handle = page.getByRole("button", { name: "Onderpaneel uitklappen" });
+  await handle.hover();
+  await page.mouse.down();
+  await page.mouse.move(195, 200, { steps: 5 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("button", { name: "Onderpaneel inklappen" }),
+  ).toBeVisible();
 });

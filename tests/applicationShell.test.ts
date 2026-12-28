@@ -532,7 +532,6 @@ describe("kaartindeling op mobiel", () => {
       startDrag: vi.fn(),
       onDrag: vi.fn(),
       endDrag: vi.fn(),
-      startDragMouse: vi.fn(),
     }));
     wrapper = mount(Mobile, { global: { stubs } });
   });
