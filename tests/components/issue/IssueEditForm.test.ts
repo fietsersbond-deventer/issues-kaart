@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Tests voor het bewerkformulier van een onderwerp (IssueEditForm.client.vue) met
-// de echte SlugInput, StreetViewDialog en IssueDeleteDialog.
+// de echte SlugInput, EditorStreetViewDialog en IssueDeleteDialog.
 //
 // Nep zijn:
 // - de Vuetify-componenten: eenvoudige HTML-stubs uit helpers/ui; dialogen
@@ -15,11 +15,12 @@
 // - ingelogd als "Tester".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { computed, defineComponent, reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import { vueGlobals } from "../../helpers/vue";
 import { Field, Form, uiStubs } from "../../helpers/ui";
 import type { Issue, NewIssue } from "../../../shared/types/Issue";
 import IssueEditForm from "../../../app/components/issue/IssueEditForm.client.vue";
+import EditorStreetViewDialog from "../../../app/components/editor/EditorStreetViewDialog.vue";
 import SlugInput from "../../../app/components/SlugInput.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
@@ -138,10 +139,6 @@ function mountEditor(
         SlugInput,
         CategorySelect: true,
         TagSelect: true,
-        QuillEditor: defineComponent({
-          methods: { getQuill: () => null },
-          template: "<div />",
-        }),
       },
       config: errorHandler ? { errorHandler } : {},
     },
@@ -180,8 +177,8 @@ function lastEmitted(event: string) {
 async function fetchStreetView() {
   await button("Street View toevoegen").trigger("click");
   await wrapper!
-    .findAll("input")
-    .at(-1)!
+    .getComponent(EditorStreetViewDialog)
+    .get("input")
     .setValue("https://maps.app.goo.gl/test");
   await button("Ophalen").trigger("click");
   await flushPromises();
@@ -436,7 +433,10 @@ describe("validatie", () => {
 
   it("de locatieregel keurt een onderwerp zonder locatie af", () => {
     mountEditor(emptyDraft());
-    const geometryField = wrapper!.findAllComponents(Field)[1]!;
+    // Na de titel het enige veld met regels.
+    const geometryField = wrapper!
+      .findAllComponents(Field)
+      .filter((field) => field.props("rules"))[1]!;
     expect(geometryField.props("rules")[0]("")).toContain("Voeg een locatie");
   });
 

@@ -21,10 +21,11 @@
               </v-col>
               <v-col cols="6">
                 <div class="text-subtitle-2 mb-2">Omschrijving</div>
-                <RichTextEditor
-                  ref="richTextEditorRef"
+                <Editor
                   v-model="editedItem.description"
-                  :sanitize-options="sanitizeOptions"
+                  :toolbar="descriptionToolbar"
+                  :sanitize-options="sanitizeDescriptionOptions"
+                  class="description"
                   aria-label="Omschrijving"
                 />
               </v-col>
@@ -80,17 +81,20 @@
 <script setup lang="ts">
 import type { Legend } from "~~/shared/types/Legend";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
-import RichTextEditor from "~/components/RichTextEditor.vue";
+import {
+  sanitizeDescriptionHtml,
+  sanitizeDescriptionOptions,
+} from "~~/shared/utils/sanitizeDescriptionOptions";
+import Editor from "~/components/editor/Editor.vue";
+import { descriptionToolbar } from "~/utils/descriptionToolbar";
 import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
 import { DEFAULT_CATEGORY_COLOR } from "~~/shared/utils/categoryColors";
-import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
 import {
   createIconCanvasDataUrl,
   createFallbackIconDataUrl,
 } from "~/utils/iconCanvas";
 
 const modelValue = defineModel<boolean>("modelValue");
-const sanitizeOptions = sanitizeDescriptionOptions();
 
 const { legend = undefined } = defineProps<{
   legend?: Pick<
@@ -100,12 +104,12 @@ const { legend = undefined } = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: "save", item: LegendFormData): void;
+  (e: "save", item: LegendFormData & { description: SanitizedHTML }): void;
 }>();
 
 type LegendFormData = {
   name: string;
-  description: SanitizedHTML;
+  description: string;
   color: string;
   icon?: string;
   icon_data_url?: string;
@@ -122,13 +126,12 @@ const editedItem = ref<LegendFormData>(
       }
     : {
         name: "",
-        description: "" as SanitizedHTML,
+        description: "",
         color: DEFAULT_CATEGORY_COLOR,
         icon: undefined as string | undefined,
         icon_data_url: undefined as string | undefined,
       },
 );
-const richTextEditorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
 const isEdit = computed(() => !!legend);
 
 async function setIcon() {
@@ -163,7 +166,7 @@ watch(
     } else {
       editedItem.value = {
         name: "",
-        description: "" as SanitizedHTML,
+        description: "",
         color: DEFAULT_CATEGORY_COLOR,
         icon: undefined as string | undefined,
         icon_data_url: undefined as string | undefined,
@@ -174,15 +177,24 @@ watch(
 );
 
 async function save() {
-  // Sanitize the description before saving
-  if (richTextEditorRef.value) {
-    richTextEditorRef.value.sanitize();
-  }
   await setIcon();
-  emit("save", editedItem.value);
+  emit("save", {
+    ...editedItem.value,
+    description: sanitizeDescriptionHtml(editedItem.value.description),
+  });
 }
 
 function close() {
   modelValue.value = false;
 }
 </script>
+
+<style scoped>
+.description :deep(.ql-container.ql-snow) {
+  font-size: 1rem;
+}
+
+.description :deep(.ql-editor) {
+  min-height: 120px;
+}
+</style>

@@ -10,17 +10,13 @@
           rows="4"
           auto-grow
         />
-        <div v-else class="text-editor-container">
-          <QuillEditor
-            v-if="isOpen"
-            :key="entry.key"
-            v-model:content="editorText"
-            content-type="html"
-            :toolbar
-            class="text-editor"
-            @ready="quill = $event"
-          />
-        </div>
+        <Editor
+          v-else-if="isOpen"
+          :key="entry.key"
+          v-model="editorText"
+          :toolbar
+          class="text-editor"
+        />
         <v-alert v-if="error" type="error" variant="tonal" class="mt-4">
           {{ error }}
         </v-alert>
@@ -36,14 +32,10 @@
       </v-card-actions>
     </v-card>
   </v-dialog>
-
-  <LinkDialog :quill="quill" />
 </template>
 
 <script setup lang="ts">
-import { QuillEditor } from "@vueup/vue-quill";
-import "@vueup/vue-quill/dist/vue-quill.snow.css";
-import LinkDialog from "./LinkDialog.vue";
+import Editor from "~/components/editor/Editor.vue";
 import type { TextEntry } from "~~/shared/types/Text";
 
 const { entry } = defineProps<{
@@ -56,8 +48,6 @@ const emit = defineEmits<{
 
 const isOpen = defineModel<boolean>({ required: true });
 const editorText = ref("");
-const quill =
-  shallowRef<ReturnType<InstanceType<typeof QuillEditor>["getQuill"]>>();
 const error = ref("");
 const isSaving = ref(false);
 const { updateText } = useTexts();
@@ -101,18 +91,7 @@ async function save() {
 </script>
 
 <style scoped>
-.text-editor {
-  height: 278px;
-}
-
-.text-editor-container {
-  height: 320px;
-  overflow-y: auto;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
-}
-
-:deep(.ql-container) {
-  height: calc(100% - 42px) !important;
+.text-editor :deep(.ql-container) {
+  height: 276px;
 }
 </style>

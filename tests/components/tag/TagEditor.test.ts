@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { ComponentPublicInstance } from "vue";
 import TagEditor from "../../../app/components/tag/TagEditor.vue";
 import SlugInput from "~/components/SlugInput.vue";
@@ -26,7 +26,6 @@ interface TagEditorVM extends ComponentPublicInstance {
   openEditDialog: (tag: Tag) => void;
   handleSave: () => Promise<void>;
   handleCancel: () => void;
-  richTextEditorRef: { sanitize: () => void } | null;
 }
 
 // Mock composables before importing TagEditor
@@ -73,8 +72,6 @@ describe("TagEditor.vue", () => {
       showError: mockShowError,
     }));
 
-    vi.stubGlobal("sanitizeDescriptionOptions", () => ({}));
-
     wrapper = mount(TagEditor, {
       props: {
         open: false,
@@ -93,7 +90,7 @@ describe("TagEditor.vue", () => {
           "v-btn": true,
           "v-spacer": true,
           AppIcon: true,
-          RichTextEditor: true,
+          Editor: true,
           IconSelector: true,
         },
         mocks: {
@@ -223,10 +220,6 @@ describe("TagEditor.vue", () => {
     vm.form.description = SanitizedHTMLFactory.from("<p>Description</p>");
     vm.form.icon = "mdi-tag";
 
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
-
     await vm.handleSave();
     await wrapper.vm.$nextTick();
 
@@ -243,10 +236,6 @@ describe("TagEditor.vue", () => {
     vm.form.tag = "spaces-label"; // Set explicitly since watcher might not trigger
     vm.form.description = SanitizedHTMLFactory.from("  <b>Desc</b>  ");
     vm.form.icon = "  mdi-tag  ";
-
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
 
     await vm.handleSave();
     await wrapper.vm.$nextTick();
@@ -272,10 +261,6 @@ describe("TagEditor.vue", () => {
     vm.form.label = "Test";
     vm.form.tag = "test"; // Make sure tag is set so handleSave doesn't early return
 
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
-
     await vm.handleSave();
     await wrapper.vm.$nextTick();
 
@@ -285,23 +270,6 @@ describe("TagEditor.vue", () => {
     expect(vm.saving).toBe(false);
 
     consoleErrorSpy.mockRestore();
-  });
-
-  it("calls RichTextEditor sanitize method on save", async () => {
-    mockCreate.mockResolvedValue({});
-
-    const vm = wrapper.vm as TagEditorVM;
-    vm.openCreateDialog();
-    vm.form.label = "Test";
-
-    const sanitizeSpy = vi.fn();
-    vm.richTextEditorRef = {
-      sanitize: sanitizeSpy,
-    };
-
-    await vm.handleSave();
-
-    expect(sanitizeSpy).toHaveBeenCalled();
   });
 
   it("uses update instead of create when editing", async () => {
@@ -319,10 +287,6 @@ describe("TagEditor.vue", () => {
     vm.openEditDialog(testTag);
     vm.form.label = "Updated Label";
 
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
-
     await vm.handleSave();
     await wrapper.vm.$nextTick();
 
@@ -338,10 +302,6 @@ describe("TagEditor.vue", () => {
     vm.openCreateDialog();
     vm.form.label = "Test";
     vm.form.tag = "test"; // Make sure tag is set so handleSave doesn't early return
-
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
 
     const savePromise = vm.handleSave();
     await wrapper.vm.$nextTick(); // Allow saving flag to be set
@@ -359,10 +319,6 @@ describe("TagEditor.vue", () => {
     vm.openCreateDialog();
     vm.form.label = "";
     vm.form.tag = "fallback-tag";
-
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
 
     await vm.handleSave();
     await wrapper.vm.$nextTick();
@@ -382,10 +338,6 @@ describe("TagEditor.vue", () => {
     vm.form.label = "Test";
     vm.form.tag = "test"; // Make sure tag is set so handleSave doesn't early return
     vm.form.description = "" as SanitizedHTML;
-
-    vm.richTextEditorRef = {
-      sanitize: vi.fn(),
-    };
 
     await vm.handleSave();
     await wrapper.vm.$nextTick();
@@ -414,10 +366,7 @@ describe("TagEditor.vue", () => {
             SlugInput,
             AppIcon: true,
             IconSelector: true,
-            RichTextEditor: defineComponent({
-              methods: { sanitize() {} },
-              template: "<div />",
-            }),
+            Editor: true,
           },
         },
       });

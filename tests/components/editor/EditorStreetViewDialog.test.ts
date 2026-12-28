@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// StreetViewDialog: een Street View-link ophalen en invoegen. Nep: Vuetify en
+// EditorStreetViewDialog: een Street View-link ophalen en invoegen. Nep: Vuetify en
 // $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,9 +9,9 @@ import {
   flushPromises,
   type VueWrapper,
 } from "@vue/test-utils";
-import { vueGlobals } from "../helpers/vue";
-import { uiStubs } from "../helpers/ui";
-import StreetViewDialog from "../../app/components/StreetViewDialog.vue";
+import { vueGlobals } from "../../helpers/vue";
+import { uiStubs } from "../../helpers/ui";
+import EditorStreetViewDialog from "../../../app/components/editor/EditorStreetViewDialog.vue";
 
 const stubs = uiStubs;
 let wrapper: VueWrapper;
@@ -31,14 +31,14 @@ function button(text: string) {
   return wrapper.findAll("button").find((b) => b.text().trim() === text)!;
 }
 
-describe("StreetViewDialog", () => {
+describe("EditorStreetViewDialog", () => {
   const fetchMock = vi.fn();
   const STREET_VIEW_URL = "https://maps.app.goo.gl/success";
 
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("$fetch", fetchMock);
-    wrapper = mount(StreetViewDialog, {
+    wrapper = mount(EditorStreetViewDialog, {
       props: { modelValue: true },
       global: { stubs },
     });

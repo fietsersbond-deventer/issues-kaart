@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// LinkDialog: een onderwerp zoeken of een adres plakken en er een link van maken.
+// EditorLinkDialog: een onderwerp zoeken of een adres plakken en er een link van maken.
 // Nep: Vuetify, Quill en $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,9 +10,9 @@ import {
   type VueWrapper,
 } from "@vue/test-utils";
 import { defineComponent } from "vue";
-import { vueGlobals } from "../helpers/vue";
-import { Slot, uiStubs } from "../helpers/ui";
-import LinkDialog from "../../app/components/LinkDialog.vue";
+import { vueGlobals } from "../../helpers/vue";
+import { Slot, uiStubs } from "../../helpers/ui";
+import EditorLinkDialog from "../../../app/components/editor/EditorLinkDialog.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
   QuillEditor: { name: "QuillEditor", template: "<div />" },
@@ -37,7 +37,7 @@ function button(text: string) {
   return wrapper.findAll("button").find((b) => b.text().trim() === text)!;
 }
 
-describe("LinkDialog", () => {
+describe("EditorLinkDialog", () => {
   // Quill is nep: `clickLink` is de handler die de dialoog voor de linkknop
   // registreert; de overige methodes onthouden alleen de aanroep.
   const fetchMock = vi.fn();
@@ -70,7 +70,7 @@ describe("LinkDialog", () => {
       { id: 13, title: "Kruising bij de brug" },
     ]);
     vi.stubGlobal("$fetch", fetchMock);
-    wrapper = mount(LinkDialog, {
+    wrapper = mount(EditorLinkDialog, {
       props: { quill: quill as never },
       global: { stubs: { ...stubs, VList: Slot, VListItem: ListItem } },
     });
