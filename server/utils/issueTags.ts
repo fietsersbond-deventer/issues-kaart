@@ -1,7 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Tag } from "~~/shared/types/Tag";
 import { normalizeTagSlug } from "~~/shared/utils/slug";
-import { toTagType } from "./typeConversions";
 
 export const MAX_TAGS_PER_ISSUE = 10;
 
@@ -104,69 +102,6 @@ export function createImportTag(
     id: number;
   };
   return { id, tag };
-}
-
-export function setTagDescription(
-  db: DatabaseSync,
-  tag: unknown,
-  description: string | null,
-): string | null {
-  const normalizedTag = normalizeTag(tag);
-  if (!normalizedTag) return null;
-
-  const existing = db
-    .prepare("SELECT label, icon FROM tags WHERE tag = ?")
-    .get(normalizedTag) as
-    { label: string | null; icon: string | null } | undefined;
-
-  return setTagMetadata(db, normalizedTag, {
-    label: existing ? existing.label : normalizedTag,
-    description,
-    icon: existing?.icon ?? null,
-  });
-}
-
-export function getTagMetadata(
-  db: DatabaseSync,
-  tags: unknown,
-): Map<string, Tag> {
-  const normalizedTags = normalizeTags(tags);
-  if (normalizedTags.length === 0) return new Map();
-
-  const placeholders = normalizedTags.map(() => "?").join(", ");
-  const rows = db
-    .prepare(
-      `SELECT id, tag, label, description, icon
-       FROM tags
-       WHERE tag IN (${placeholders})`,
-    )
-    .all(...normalizedTags) as Array<{
-    id: number;
-    tag: string;
-    label: string | null;
-    description: string | null;
-    icon: string | null;
-  }>;
-
-  const metadata = new Map<string, Tag>();
-  for (const row of rows) {
-    metadata.set(row.tag, toTagType(row));
-  }
-
-  for (const tag of normalizedTags) {
-    if (!metadata.has(tag)) {
-      // Provide fallback for tags not in database (should be created first with ensureTagMetadata)
-      metadata.set(tag, {
-        id: -1,
-        tag,
-        label: tag,
-        description: null,
-        icon: null,
-      });
-    }
-  }
-
-  return metadata;
 }
 
 export function getTagsForIssueIds(
