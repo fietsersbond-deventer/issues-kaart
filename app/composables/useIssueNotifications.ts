@@ -4,107 +4,60 @@
  * - Others get alert with full info including who made the change
  */
 export function useIssueNotifications() {
-  const snackbar = useSharedSnackbar();
-  const { user: authData, loggedIn } = useUserSession();
-  const ws = useRealtime();
+  const { showMessage, showPersistent } = useSnackbar();
+  const { user, loggedIn } = useUserSession();
   const { singular, plural, capitalSingular } = useIssueTerms();
 
-  // Subscribe to WebSocket messages and show appropriate notifications
-  const unsubscribe = ws.subscribe((parsed) => {
+  /** Zonder `ownText` krijgt degene die de wijziging deed geen melding. */
+  function notify(userId: number, otherText: string, ownText?: string) {
+    if (Number(user.value?.id) !== userId) showPersistent(otherText, "info");
+    else if (ownText) showMessage(ownText);
+  }
+
+  const unsubscribe = useRealtime().subscribe(({ type, payload }) => {
     if (!loggedIn.value) return;
 
-    switch (parsed.type) {
-      case "issue-created": {
-        const payload = parsed.payload;
-        const isOwnAction =
-          Number(authData.value?.id) === payload.createdByUserId;
-
-        if (isOwnAction) {
-          // Short confirmation for editor
-          snackbar.showMessage(`${capitalSingular.value} aangemaakt`);
-        } else {
-          // Full info for others
-          snackbar.showPersistent(
-            `${capitalSingular.value} "${payload.title}" aangemaakt door ${payload.createdBy}`,
-            "info",
-          );
-        }
+    switch (type) {
+      case "issue-created":
+        notify(
+          payload.createdByUserId,
+          `${capitalSingular.value} "${payload.title}" aangemaakt door ${payload.createdBy}`,
+          `${capitalSingular.value} aangemaakt`,
+        );
         break;
-      }
-      case "issue-modified": {
-        const payload = parsed.payload;
-        const isOwnAction =
-          Number(authData.value?.id) === payload.modifiedByUserId;
-
-        if (isOwnAction) {
-          // Short confirmation for editor
-          snackbar.showMessage("Opgeslagen");
-        } else {
-          // Full info for others
-          snackbar.showPersistent(
-            `${capitalSingular.value} "${payload.title}" gewijzigd door ${payload.modifiedBy}`,
-            "info",
-          );
-        }
+      case "issue-modified":
+        notify(
+          payload.modifiedByUserId,
+          `${capitalSingular.value} "${payload.title}" gewijzigd door ${payload.modifiedBy}`,
+          "Opgeslagen",
+        );
         break;
-      }
-      case "issues-imported": {
-        const payload = parsed.payload;
-        const isOwnAction =
-          Number(authData.value?.id) === payload.createdByUserId;
-        if (!isOwnAction) {
-          snackbar.showPersistent(
-            `${payload.count} ${plural.value} geïmporteerd door ${payload.createdBy}`,
-            "info",
-          );
-        }
+      case "issue-deleted":
+        notify(
+          payload.deletedByUserId,
+          `${capitalSingular.value} "${payload.title}" verwijderd door ${payload.deletedBy}`,
+          "Verwijderd",
+        );
         break;
-      }
+      case "issues-imported":
+        // De importeur ziet de resultaatpagina.
+        notify(
+          payload.createdByUserId,
+          `${payload.count} ${plural.value} geïmporteerd door ${payload.createdBy}`,
+        );
+        break;
       case "issues-deleted": {
-        const payload = parsed.payload;
         const count = payload.ids.length;
-        const isOwnAction =
-          Number(authData.value?.id) === payload.deletedByUserId;
-        if (isOwnAction) {
-          snackbar.showMessage(
-            `${count} ${count === 1 ? singular.value : plural.value} verwijderd`,
-          );
-        } else {
-          snackbar.showPersistent(
-            `${count} ${count === 1 ? singular.value : plural.value} verwijderd door ${payload.deletedBy}`,
-            "info",
-          );
-        }
-        break;
-      }
-      case "issue-deleted": {
-        const payload = parsed.payload as {
-          id: number;
-          title: string;
-          deletedBy: string;
-          deletedByUserId: number;
-        };
-        const isOwnAction =
-          Number(authData.value?.id) === payload.deletedByUserId;
-
-        if (isOwnAction) {
-          // Short confirmation for editor
-          snackbar.showMessage("Verwijderd");
-        } else {
-          // Full info for others
-          snackbar.showPersistent(
-            `${capitalSingular.value} "${payload.title}" verwijderd door ${payload.deletedBy}`,
-            "info",
-          );
-        }
+        const text = `${count} ${count === 1 ? singular.value : plural.value} verwijderd`;
+        notify(
+          payload.deletedByUserId,
+          `${text} door ${payload.deletedBy}`,
+          text,
+        );
         break;
       }
     }
   });
 
   onUnmounted(unsubscribe);
-
-  return {
-    // Exposed for cleanup if needed
-  };
 }

@@ -11,7 +11,7 @@
 // - useCategories, useTagsApi: vaste refs en refresh-functies;
 // - useSelectedIssue, useIsEditing: het geselecteerde onderwerp en de
 //   bewerkmodus als refs;
-// - useSharedSnackbar, useUserSession: alleen bij de meldingen; ingelogd als gebruiker 1.
+// - useSnackbar, useUserSession: alleen bij de meldingen; ingelogd als gebruiker 1.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import type { AnyWebSocketMessage } from "../shared/types/WebSocketMessages";
@@ -388,7 +388,7 @@ describe("meldingen bij wijzigingen", () => {
 
   beforeEach(() => {
     loggedIn.value = true;
-    vi.stubGlobal("useSharedSnackbar", () => ({ showMessage, showPersistent }));
+    vi.stubGlobal("useSnackbar", () => ({ showMessage, showPersistent }));
     vi.stubGlobal("useUserSession", () => ({
       loggedIn,
       user: ref({ id: ME }),
