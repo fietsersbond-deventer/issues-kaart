@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import type { SessionUser } from "../database/schema";
+import { disconnectUser } from "../realtime/gateway";
 import { getDb } from "./db";
 
 // Sessies staan in de tabel refresh_tokens: die heeft precies de kolommen die
@@ -75,4 +76,5 @@ export function revokeSession(token: string) {
 
 export function revokeAllUserSessions(userId: number) {
   getDb().prepare("DELETE FROM refresh_tokens WHERE user_id = ?").run(userId);
+  disconnectUser(userId);
 }

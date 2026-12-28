@@ -51,7 +51,7 @@ export function defineGateway(gateway: Gateway): Gateway {
 
 const gateways = new Map<string, Gateway>();
 // The verified user of each logged-in peer, from the handshake.
-const users = new WeakMap<WebSocketPeer, SessionUser>();
+const users = new Map<WebSocketPeer, SessionUser>();
 
 /** Registers gateways once; registering a name again is ignored. */
 export function registerGateways(list: Gateway[]): void {
@@ -91,6 +91,16 @@ export function dispatchMessage(peer: WebSocketPeer, data: unknown): boolean {
     if (gateway.message?.(peer, data, user)) handled = true;
   });
   return handled;
+}
+
+/**
+ * Closes the connections of a user whose sessions were revoked. The browser
+ * reconnects by itself and is then a visitor, until the user logs in again.
+ */
+export function disconnectUser(userId: number): void {
+  users.forEach((user, peer) => {
+    if (user.id === userId) peer.close();
+  });
 }
 
 export function closePeer(peer: WebSocketPeer): void {
