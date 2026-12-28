@@ -2,7 +2,7 @@ import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 import { getCommentsForIssueIds } from "~~/server/utils/comments";
-import { escapeLikePattern } from "~~/server/utils/escapeLikePattern";
+import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";
 import { getMatches } from "~~/app/utils/getMatch";
 import { parseSearchTerms } from "~~/app/utils/parseSearchTerms";
 import { getPlainText } from "~~/shared/utils/getPlainText";
@@ -95,38 +95,20 @@ export default defineEventHandler(async (event) => {
   const searchTerms = parseSearchTerms(search);
   const isAuthenticated = Boolean(event.context.user);
 
-  // A term matches title, plain_text, legend name, the label/slug/description of one of the issue's tags,
-  // or (when logged in) the body of one of its comments; terms are OR-ed.
-  const searchConditions = searchTerms.map(
-    () =>
-      `(i.title LIKE ? ESCAPE '\\' COLLATE NOCASE OR i.plain_text LIKE ? ESCAPE '\\' COLLATE NOCASE OR l.name LIKE ? ESCAPE '\\' COLLATE NOCASE OR EXISTS (
-        SELECT 1 FROM issue_tags it JOIN tags t ON t.id = it.tag_id
-        WHERE it.issue_id = i.id AND (
-          t.description LIKE ? ESCAPE '\\' COLLATE NOCASE
-          OR t.label LIKE ? ESCAPE '\\' COLLATE NOCASE
-          OR t.tag LIKE ? ESCAPE '\\' COLLATE NOCASE
-        )
-      ))${
-        isAuthenticated
-          ? ` OR EXISTS (
-        SELECT 1 FROM comments c
-        WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND c.body LIKE ? ESCAPE '\\' COLLATE NOCASE
-      )`
-          : ""
-      }`,
-  );
-  const likeParams = searchTerms.flatMap((term) => {
-    const pattern = `%${escapeLikePattern(term)}%`;
-    const params = [pattern, pattern, pattern, pattern, pattern, pattern];
-    if (isAuthenticated) params.push(pattern);
-    return params;
-  });
-
   const conditions: string[] = [];
   const whereParams: (string | number)[] = [];
-  if (searchConditions.length) {
-    conditions.push(`(${searchConditions.join(" OR ")})`);
-    whereParams.push(...likeParams);
+  if (searchTerms.length) {
+    // The list also searches the category name and, when logged in, comments.
+    const extraConditions = [contains("l.name")];
+    if (isAuthenticated) {
+      extraConditions.push(`EXISTS (
+        SELECT 1 FROM comments c
+        WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND ${contains("c.body")}
+      )`);
+    }
+    const matches = matchIssueTerms(searchTerms, extraConditions);
+    conditions.push(matches.sql);
+    whereParams.push(...matches.params);
   }
   if (categoryIds.length) {
     conditions.push(

@@ -1,7 +1,7 @@
 import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
-import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
+import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
@@ -14,10 +14,7 @@ import {
 } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
-import {
-  getImageVersion,
-  getIssueImageUrl,
-} from "~~/server/utils/extractImageUrl";
+import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -56,11 +53,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Sanitize HTML content if description is being updated
-  if (updates.description !== undefined) {
-    updates.description = sanitizeHtml(updates.description);
-  }
-
   // Validate GeoJSON if it's being updated
   if (updates.geometry) {
     try {
@@ -91,12 +83,13 @@ export default defineEventHandler(async (event) => {
     values.push("");
   }
   if (updates.description !== undefined) {
-    updateFields.push(`description = ?`);
-    values.push(updates.description);
-    updateFields.push(`plain_text = ?`);
-    values.push(getPlainText(updates.description));
-    updateFields.push(`image_version = ?`);
-    values.push(getImageVersion(updates.description));
+    const prepared = prepareIssueDescription(updates.description);
+    updateFields.push("description = ?", "plain_text = ?", "image_version = ?");
+    values.push(
+      prepared.description,
+      prepared.plain_text,
+      prepared.image_version,
+    );
   }
   if (updates.legend_id !== undefined) {
     updateFields.push(`legend_id = ?`);
@@ -133,20 +126,9 @@ export default defineEventHandler(async (event) => {
       );
     }
 
-    let result;
-    if (updateFields.length > 0) {
-      const updateStmt = db.prepare(
-        `UPDATE issues SET ${updateFields.join(", ")} WHERE id = ?`,
-      );
-      result = updateStmt.run(...values);
-    } else {
-      const issueExists = db
-        .prepare("SELECT id FROM issues WHERE id = ?")
-        .get(issueId);
-      result = { changes: issueExists ? 1 : 0 };
-    }
-
-    const { changes } = result;
+    const { changes } = db
+      .prepare(`UPDATE issues SET ${updateFields.join(", ")} WHERE id = ?`)
+      .run(...values);
     if (updates.tags === undefined || changes === 0) {
       return { changes, normalizedTags: null, createsTags: false };
     }
@@ -155,10 +137,7 @@ export default defineEventHandler(async (event) => {
     return { changes, normalizedTags, createsTags };
   });
 
-  if (
-    changes === 0 &&
-    !db.prepare("SELECT id FROM issues WHERE id = ?").get(issueId)
-  ) {
+  if (changes === 0) {
     throw createError({
       statusCode: 404,
       message: `Issue with ID ${issueId} not found or not updated`,
