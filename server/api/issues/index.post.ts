@@ -1,8 +1,7 @@
 import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
-import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
-import { getPlainText } from "~~/shared/utils/getPlainText";
+import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
@@ -10,10 +9,7 @@ import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { hasUnknownTags, replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
-import {
-  getImageVersion,
-  getIssueImageUrl,
-} from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -55,8 +51,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // Sanitize HTML content
-  const sanitizedDescription = sanitizeHtml(description);
+  const prepared = prepareIssueDescription(description);
 
   // Validate GeoJSON
   try {
@@ -84,9 +79,9 @@ export default defineEventHandler(async (event) => {
     const { lastInsertRowid } = insertStmt.run(
       title,
       uniqueSlug,
-      sanitizedDescription,
-      getPlainText(sanitizedDescription),
-      getImageVersion(sanitizedDescription),
+      prepared.description,
+      prepared.plain_text,
+      prepared.image_version,
       legend_id,
       JSON.stringify(geometry),
       updatedByUserId,
@@ -109,7 +104,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const imageUrl = getIssueImageUrl(issueId, sanitizedDescription);
+  const imageUrl = issueImageUrl(issueId, prepared.image_version);
 
   // Get user info for notification
   const user = event.context.user;

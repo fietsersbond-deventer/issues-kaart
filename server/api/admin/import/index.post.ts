@@ -11,8 +11,7 @@ import {
   listImportFields,
   parseFeatureCollection,
 } from "~~/shared/utils/geojsonImport";
-import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
-import { getPlainText } from "~~/shared/utils/getPlainText";
+import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
 import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
@@ -31,7 +30,6 @@ import {
   resolveImportImages,
 } from "~~/server/utils/importImages";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
-import { getImageVersion } from "~~/server/utils/extractImageUrl";
 
 const countImages = (html: string) => html.match(/<img\b/gi)?.length ?? 0;
 
@@ -280,18 +278,18 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     for (const issue of issues) {
       // Images are added one issue at a time to keep memory use low.
       const resolved = resolveImportImages(issue.description);
-      const description = sanitizeHtml(resolved);
+      const prepared = prepareIssueDescription(resolved);
       // Counted for the report shown after the import.
-      const imagesAfter = countImages(description);
+      const imagesAfter = countImages(prepared.description);
       report.images += imagesAfter;
       if (imagesAfter > 0) report.issuesWithImage++;
       report.removedImages += countImages(resolved) - imagesAfter;
       const { lastInsertRowid } = insertIssue.run(
         issue.title,
         createUniqueIssueSlug(db, issue.title),
-        description,
-        getPlainText(description),
-        getImageVersion(description),
+        prepared.description,
+        prepared.plain_text,
+        prepared.image_version,
         legendIds.get(issue.categoryValue)!,
         JSON.stringify(issue.geometry),
         user?.id ?? null,
