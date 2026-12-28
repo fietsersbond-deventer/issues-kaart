@@ -225,7 +225,7 @@ describe("tagfilter", () => {
     query: Query = { tag: "bike,bike+safe", cat: "1" },
   ) {
     const route = stubRoute(query);
-    const { useTagFilters } = await import("../app/composables/useTagFilter");
+    const { useTagFilters } = await import("../app/composables/useTagFilters");
     const tags = useTagFilters();
     cleanups.push(() => tags.$dispose());
     return { route, tags };
@@ -261,15 +261,9 @@ describe("tagfilter", () => {
     expect(route.query.tag).toBe("bike+new+safe");
   });
 
-  it("setTag kiest alleen die ene tag en laat andere parameters staan", async () => {
-    const { route, tags } = await tagFilters({ tag: "bike+safe", cat: "1" });
-    await tags.setTag("only");
-    expect(route.query).toEqual({ tag: "only", cat: "1" });
-  });
-
-  it("clearTags haalt alleen het tagfilter uit de URL", async () => {
-    const { route, tags } = await tagFilters({ tag: "bike+safe", cat: "1" });
-    await tags.clearTags();
+  it("de laatste tag wegklikken haalt alleen het tagfilter uit de URL", async () => {
+    const { route, tags } = await tagFilters({ tag: "bike", cat: "1" });
+    await tags.toggleTag("bike");
     expect(route.query).toEqual({ cat: "1" });
   });
 });
