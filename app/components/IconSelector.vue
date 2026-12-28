@@ -24,7 +24,7 @@
     <v-row v-if="loading">
       <v-col cols="12" class="text-center">
         <v-progress-circular indeterminate />
-        <p class="mt-2">{{ loadingMessage }}</p>
+        <p class="mt-2">Iconen laden...</p>
       </v-col>
     </v-row>
 
@@ -69,6 +69,7 @@
 
 <script setup lang="ts">
 import {
+  getAllMdiIcons,
   searchIcons,
   getTagOptions,
   getIconsByTag,
@@ -87,8 +88,7 @@ const searchQuery = ref("");
 const selectedCategory = ref<string | undefined>();
 const currentPage = ref(1);
 const iconsPerPage = 32;
-const loading = ref(false);
-const loadingMessage = ref("Loading all MDI icons...");
+const loading = ref(true);
 const allIcons = ref<MdiIcon[]>([]);
 
 const remoteIcons = ref<string[]>([]);
@@ -188,36 +188,9 @@ const paginatedIcons = computed(() => {
   return displayedIcons.value.slice(start, end);
 });
 
-// Load all icons on mount
 onMounted(async () => {
-  loading.value = true;
-  loadingMessage.value = "Loading all MDI icons...";
-
-  try {
-    const response = await fetch(
-      "https://raw.githubusercontent.com/Templarian/MaterialDesign/master/meta.json",
-    );
-    const icons = await response.json();
-
-    allIcons.value = icons.map(
-      (icon: {
-        name: string;
-        tags?: string[];
-        category?: string;
-        aliases?: string[];
-      }) => ({
-        name: `mdi-${icon.name}`,
-        tags: icon.tags || [],
-        category: icon.category || "uncategorized",
-        aliases: icon.aliases || [],
-      }),
-    );
-  } catch (error) {
-    console.error("Failed to load full icon set:", error);
-    loadingMessage.value = "Failed to load icons";
-  } finally {
-    loading.value = false;
-  }
+  allIcons.value = await getAllMdiIcons();
+  loading.value = false;
 });
 
 // Reset pagination when filters change
