@@ -249,7 +249,10 @@ pm2 save
 `pm2 restart` (zoals `deploy.sh` doet) leest het bestand niet opnieuw in.
 
 De apps luisteren met `HOST: "127.0.0.1"` alleen lokaal; nginx zet ze op
-HTTPS. Laat in de firewall alleen SSH, HTTP en HTTPS toe, bijvoorbeeld met
+HTTPS. Zet in elke nginx-site `proxy_set_header X-Forwarded-For $remote_addr;`
+en gebruik niet `$proxy_add_x_forwarded_for`: de limiet op inlogpogingen gaat
+uit van het eerste adres in die header, en dat kan een bezoeker anders zelf
+invullen. Laat in de firewall alleen SSH, HTTP en HTTPS toe, bijvoorbeeld met
 `ufw allow OpenSSH`, `ufw allow 80,443/tcp` en `ufw enable`. Docker-containers
 gaan langs ufw heen: publiceer hun poorten op `127.0.0.1` (`"127.0.0.1:8080:80"`).
 
