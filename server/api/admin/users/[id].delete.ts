@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
 import { countSuperadmins } from "~~/server/utils/countSuperadmins";
 import { requireCanManageRole } from "~~/server/utils/requireCanManageRole";
 import { revokeAllUserSessions } from "~~/server/utils/sessions";
@@ -28,17 +29,11 @@ export default defineEventHandler((event) => {
       message: "De laatste superadmin kan niet worden verwijderd",
     });
   }
-  db.exec("BEGIN IMMEDIATE");
-  let result;
-  try {
+  const result = withTransaction(db, () => {
     revokeAllUserSessions(Number(id));
     db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(id);
-    result = db.prepare("DELETE FROM users WHERE id = ?").run(id);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+    return db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  });
   if (result.changes === 0) {
     throw createError({
       statusCode: 500,

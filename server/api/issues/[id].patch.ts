@@ -4,15 +4,15 @@ import { booleanValid } from "@turf/boolean-valid";
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
+import { requireIssueId } from "~~/server/utils/requireIssueId";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import {
   getTagsForIssueId,
   hasUnknownTags,
   replaceTagsForIssue,
 } from "~~/server/utils/issueTags";
-import {
-  createUniqueIssueSlug,
-  getIssueIdFromIdentifier,
-} from "~~/server/utils/issueSlugs";
+import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
 import {
   getImageVersion,
@@ -21,21 +21,8 @@ import {
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
-  const id = getRouterParam(event, "id");
-  if (!id) {
-    throw createError({
-      statusCode: 400,
-      message: "Issue ID is required",
-    });
-  }
   const db = getDb();
-  const issueId = getIssueIdFromIdentifier(db, id);
-  if (issueId === null) {
-    throw createError({
-      statusCode: 404,
-      message: `Issue with ID or slug ${id} not found`,
-    });
-  }
+  const issueId = requireIssueId(event, db);
 
   const updates: Partial<{
     title: string;
@@ -61,7 +48,8 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  if (updates.slug !== undefined && typeof updates.slug !== "string") {
+  const requestedSlug = updates.slug;
+  if (requestedSlug !== undefined && typeof requestedSlug !== "string") {
     throw createError({
       statusCode: 400,
       message: "Slug must be a string",
@@ -98,7 +86,7 @@ export default defineEventHandler(async (event) => {
     updateFields.push(`title = ?`);
     values.push(updates.title);
   }
-  if (updates.slug !== undefined) {
+  if (requestedSlug !== undefined) {
     updateFields.push(`slug = ?`);
     values.push("");
   }
@@ -127,14 +115,9 @@ export default defineEventHandler(async (event) => {
   // Add the ID as the last parameter
   values.push(issueId);
 
-  let normalizedTags: string[] | null = null;
-  let createsTags = false;
-  let result;
-
   requireTagCreation(event, db, updates.tags);
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    if (updates.slug !== undefined) {
+  const { changes, normalizedTags, createsTags } = withTransaction(db, () => {
+    if (requestedSlug !== undefined) {
       const slugIndex = updateFields.indexOf("slug = ?");
       const currentTitle =
         updates.title ??
@@ -145,11 +128,12 @@ export default defineEventHandler(async (event) => {
         "";
       values[slugIndex] = createUniqueIssueSlug(
         db,
-        updates.slug.trim() || currentTitle,
+        requestedSlug.trim() || currentTitle,
         issueId,
       );
     }
 
+    let result;
     if (updateFields.length > 0) {
       const updateStmt = db.prepare(
         `UPDATE issues SET ${updateFields.join(", ")} WHERE id = ?`,
@@ -162,19 +146,17 @@ export default defineEventHandler(async (event) => {
       result = { changes: issueExists ? 1 : 0 };
     }
 
-    if (updates.tags !== undefined && result.changes > 0) {
-      createsTags = hasUnknownTags(db, updates.tags);
-      normalizedTags = replaceTagsForIssue(db, String(issueId), updates.tags);
+    const { changes } = result;
+    if (updates.tags === undefined || changes === 0) {
+      return { changes, normalizedTags: null, createsTags: false };
     }
-
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+    const createsTags = hasUnknownTags(db, updates.tags);
+    const normalizedTags = replaceTagsForIssue(db, issueId, updates.tags);
+    return { changes, normalizedTags, createsTags };
+  });
 
   if (
-    result.changes === 0 &&
+    changes === 0 &&
     !db.prepare("SELECT id FROM issues WHERE id = ?").get(issueId)
   ) {
     throw createError({
@@ -201,7 +183,7 @@ export default defineEventHandler(async (event) => {
 
   // Get user info for notification
   const user = event.context.user;
-  const modifiedBy = user?.name || user?.username || "Onbekend";
+  const modifiedBy = getUserDisplayName(user);
   const modifiedByUserId = user?.id || 0;
 
   // Emit with user info

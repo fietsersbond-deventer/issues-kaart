@@ -1,4 +1,5 @@
 import { getDb } from "~~/server/utils/db";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { hasAdminRights } from "~~/shared/utils/roles";
 import { getCommentById, updateComment } from "~~/server/utils/comments";
 import { emitEvent } from "~~/server/utils/serverEvents";
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{ body: string }>(event);
   const updated = updateComment(db, id, { body: body?.body });
 
-  const modifiedBy = user?.name || user?.username || "Onbekend";
+  const modifiedBy = getUserDisplayName(user);
   const modifiedByUserId = user?.id ?? 0;
 
   emitEvent("comment:modified", {

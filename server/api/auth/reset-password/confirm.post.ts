@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { testPassword } from "~~/server/utils/testPassword";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
 import {
   deletePasswordResetTokens,
   findPasswordResetUserId,
@@ -43,19 +44,14 @@ export default defineEventHandler(async (event) => {
 
   // Een nieuw wachtwoord beëindigt alle bestaande sessies van de gebruiker.
   const db = getDb();
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  withTransaction(db, () => {
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
       passwordHash,
       userId,
     );
     deletePasswordResetTokens(userId);
     revokeAllUserSessions(userId);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
 
   return { success: true };
 });

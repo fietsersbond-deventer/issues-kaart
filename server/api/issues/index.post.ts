@@ -5,6 +5,8 @@ import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { hasUnknownTags, replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
@@ -77,13 +79,9 @@ export default defineEventHandler(async (event) => {
   const insertStmt = db.prepare(
     "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
-  let result;
-  let normalizedTags: string[];
-  let createsTags: boolean;
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  const { issueId, normalizedTags, createsTags } = withTransaction(db, () => {
     const uniqueSlug = createUniqueIssueSlug(db, slug?.trim() || title);
-    result = insertStmt.run(
+    const { lastInsertRowid } = insertStmt.run(
       title,
       uniqueSlug,
       sanitizedDescription,
@@ -93,22 +91,16 @@ export default defineEventHandler(async (event) => {
       JSON.stringify(geometry),
       updatedByUserId,
     );
-    createsTags = hasUnknownTags(db, tags);
-    normalizedTags = replaceTagsForIssue(
-      db,
-      result.lastInsertRowid.toString(),
-      tags ?? [],
-    );
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+    const issueId = Number(lastInsertRowid);
+    const createsTags = hasUnknownTags(db, tags);
+    const normalizedTags = replaceTagsForIssue(db, issueId, tags ?? []);
+    return { issueId, normalizedTags, createsTags };
+  });
 
   const selectStmt = db.prepare(
     "SELECT id, slug, title, description, legend_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
   );
-  const row = selectStmt.get(result.lastInsertRowid) as
+  const row = selectStmt.get(issueId) as
     Omit<IssueRecord, "imageUrl" | "tags"> | undefined;
   if (!row) {
     throw createError({
@@ -117,14 +109,11 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const imageUrl = getIssueImageUrl(
-    Number(result.lastInsertRowid),
-    sanitizedDescription,
-  );
+  const imageUrl = getIssueImageUrl(issueId, sanitizedDescription);
 
   // Get user info for notification
   const user = event.context.user;
-  const createdBy = user?.name || user?.username || "Onbekend";
+  const createdBy = getUserDisplayName(user);
   const createdByUserId = user?.id || 0;
 
   // Emit with user info

@@ -1,4 +1,5 @@
 import { getDb } from "~~/server/utils/db";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { hasAdminRights } from "~~/shared/utils/roles";
 import { getCommentById, deleteComment } from "~~/server/utils/comments";
 import { emitEvent } from "~~/server/utils/serverEvents";
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
 
   deleteComment(db, id, { soft: !isHard });
 
-  const deletedBy = user?.name || user?.username || "Onbekend";
+  const deletedBy = getUserDisplayName(user);
   const deletedByUserId = user?.id ?? 0;
 
   emitEvent("comment:deleted", {

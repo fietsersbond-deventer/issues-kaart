@@ -1,5 +1,6 @@
 import { requireAdminSession } from "~~/server/utils/requireAdminSession";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
 import { sectionsOpenToUsers } from "~~/server/utils/sectionsOpenToUsers";
 import { ADMIN_SECTIONS, isAdminSection } from "~~/shared/utils/adminSections";
 
@@ -27,15 +28,10 @@ export default defineEventHandler(async (event) => {
     `INSERT INTO admin_sections (section, open_to_users) VALUES (?, ?)
      ON CONFLICT(section) DO UPDATE SET open_to_users = excluded.open_to_users`,
   );
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  withTransaction(db, () => {
     for (const section of ADMIN_SECTIONS) {
       save.run(section, openToUsers.includes(section) ? 1 : 0);
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
   return sectionsOpenToUsers();
 });

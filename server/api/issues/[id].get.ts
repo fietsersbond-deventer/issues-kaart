@@ -1,8 +1,8 @@
 // import type { Issue } from "../../database/schema";
 import { getDb } from "~~/server/utils/db";
+import { requireIssueId } from "~~/server/utils/requireIssueId";
 import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueId } from "~~/server/utils/issueTags";
-import { getIssueIdFromIdentifier } from "~~/server/utils/issueSlugs";
 
 type IssueRow = {
   id: number;
@@ -16,23 +16,8 @@ type IssueRow = {
 };
 
 export default defineEventHandler(async (event) => {
-  const id = getRouterParam(event, "id");
-
-  if (!id) {
-    throw createError({
-      statusCode: 400,
-      message: "Issue ID is required",
-    });
-  }
-
   const db = getDb();
-  const issueId = getIssueIdFromIdentifier(db, id);
-  if (issueId === null) {
-    throw createError({
-      statusCode: 404,
-      message: `Issue with ID or slug ${id} not found`,
-    });
-  }
+  const issueId = requireIssueId(event, db);
   const row = db
     .prepare(
       `SELECT i.id, i.slug, i.title, i.description, i.legend_id,
@@ -45,7 +30,7 @@ export default defineEventHandler(async (event) => {
   if (!row) {
     throw createError({
       statusCode: 404,
-      message: `Issue with ID ${id} not found`,
+      message: `Issue with ID ${issueId} not found`,
     });
   }
 

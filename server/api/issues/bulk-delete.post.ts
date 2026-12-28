@@ -1,4 +1,6 @@
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { emitEvent } from "~~/server/utils/serverEvents";
 
 /**
@@ -24,22 +26,17 @@ export default defineEventHandler(async (event) => {
   const db = getDb();
   const deleteIssue = db.prepare("DELETE FROM issues WHERE id = ?");
   const deletedIds: number[] = [];
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  withTransaction(db, () => {
     for (const id of new Set(ids as number[])) {
       if (deleteIssue.run(id).changes > 0) deletedIds.push(id);
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
 
   if (deletedIds.length > 0) {
     const user = event.context.user;
     emitEvent("issues:deleted", {
       ids: deletedIds,
-      deletedBy: user?.name || user?.username || "Onbekend",
+      deletedBy: getUserDisplayName(user),
       deletedByUserId: user?.id || 0,
     });
   }
