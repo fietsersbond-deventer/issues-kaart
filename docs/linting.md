@@ -163,8 +163,7 @@ De Quill-blot in `app/utils/streetViewEmbedBlot.ts` heeft één lokale, uitgeleg
 uitbreiding. Verwijder de uitzondering zodra de wrapper een bruikbaar type
 exporteert of een geteste adapter dit vervangt. Er is één registratiemodule en
 geen herhaald verkeerd gebruik; daarom is er geen extra Quill-importregel.
-`IBounds` gebruikt structurele guards op `unknown`; map-resize en de profiel-IP-helper
-hebben concrete types. Hun eerdere `any`-uitzonderingen zijn verwijderd.
+Map-resize en de profiel-IP-helper hebben concrete types. Hun eerdere `any`-uitzonderingen zijn verwijderd.
 
 Er is geen eigen ESLint-plugin. De voorgestelde regel tegen WebSocket-messagecasts
 wacht op een validerende decoder: één spelling van een cast verbieden valideert

@@ -85,38 +85,3 @@ export function searchIcons(icons: MdiIcon[], query: string): MdiIcon[] {
       icon.aliases.some((alias) => alias.toLowerCase().includes(searchTerm)),
   );
 }
-
-/**
- * Transport and bicycle related categories in MDI
- */
-export const TRANSPORT_CATEGORIES = [
-  "transportation",
-  "automotive",
-  "bicycle",
-  "sign",
-  "places",
-  "navigation",
-];
-
-/**
- * Get all transport-related icons
- */
-export function getTransportIcons(icons: MdiIcon[]): MdiIcon[] {
-  return icons.filter(
-    (icon) =>
-      TRANSPORT_CATEGORIES.includes(icon.category.toLowerCase()) ||
-      icon.tags.some((tag) =>
-        [
-          "transport",
-          "bicycle",
-          "bike",
-          "car",
-          "bus",
-          "train",
-          "road",
-          "traffic",
-          "sign",
-        ].includes(tag.toLowerCase()),
-      ),
-  );
-}

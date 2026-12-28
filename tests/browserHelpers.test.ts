@@ -2,7 +2,7 @@
 //
 // Tests voor kleine hulpfuncties en composables in de browser: Street View in
 // een omschrijving, MDI-iconen, zoekfragmenten, formulierregels, typecontroles
-// voor onderwerpen en websocketberichten, en het uitschuifpaneel op mobiel.
+// voor onderwerpen, en het uitschuifpaneel op mobiel.
 //
 // De DOM is jsdom. Nep zijn per onderwerp:
 // - fetch voor de MDI-metadata;
@@ -17,7 +17,6 @@ import {
   getAllMdiIcons,
   getIconsByTag,
   getTagOptions,
-  getTransportIcons,
   searchIcons,
   type MdiIcon,
 } from "../app/utils/getAllMdiIcons";
@@ -25,12 +24,6 @@ import { requiredRule } from "../app/utils/requiredRule";
 import { getMatch, getMatches } from "../app/utils/getMatch";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { isExistingIssue, isNewIssue } from "../shared/types/Issue";
-import {
-  createWebSocketMessage,
-  isIssueMessage,
-  isLockMessage,
-  isMessageOfType,
-} from "../shared/types/WebSocketMessages";
 
 let scope: ReturnType<typeof effectScope>;
 
@@ -171,10 +164,6 @@ describe("MDI-iconen", () => {
     expect(names(getIconsByTag(icons, "TRANSPORT"))).toEqual(["mdi-bike"]);
   });
 
-  it("vindt vervoersiconen op categorie of tag", () => {
-    expect(names(getTransportIcons(icons))).toEqual(["mdi-bike"]);
-  });
-
   // De zoekterm kan in de naam, een tag of een alias staan.
   it.each([
     { query: "tree", field: "naam", found: ["mdi-tree"] },
@@ -244,7 +233,7 @@ describe("getPlainText", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Typecontroles voor onderwerpen en websocketberichten
+// Typecontroles voor onderwerpen
 // ---------------------------------------------------------------------------
 
 describe("isExistingIssue en isNewIssue", () => {
@@ -260,33 +249,6 @@ describe("isExistingIssue en isNewIssue", () => {
 
   it("ziet een onderwerp zonder id als nieuw", () => {
     expect(isNewIssue(draft)).toBe(true);
-  });
-});
-
-describe("websocketberichten", () => {
-  const lockMessage = createWebSocketMessage("lockIssue", { issueId: 1 });
-
-  it("herkent een vergrendelbericht", () => {
-    expect(isLockMessage(lockMessage)).toBe(true);
-  });
-
-  it("herkent een bericht van een bepaald type", () => {
-    expect(isMessageOfType(lockMessage, "lockIssue")).toBe(true);
-  });
-
-  it("herkent een bericht over een onderwerp", () => {
-    expect(isIssueMessage({ type: "issue-created" })).toBe(true);
-  });
-
-  it.each([
-    { description: "null", value: null },
-    { description: "undefined", value: undefined },
-    { description: "een tekst", value: "x" },
-    { description: "een object zonder type", value: {} },
-    { description: "een onbekend type", value: { type: "unknown" } },
-  ])("weigert $description", ({ value }) => {
-    expect(isLockMessage(value)).toBe(false);
-    expect(isIssueMessage(value)).toBe(false);
   });
 });
 

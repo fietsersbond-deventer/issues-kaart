@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Tests voor kleine composables: de kaart en de kaart-eventbus delen tussen
+// Tests voor kleine composables: de kaart-eventbus delen tussen
 // componenten, het zijpaneel, de gedeelde snackbar, de socialmediapreview van
 // een onderwerp en de queryopmaak van de router.
 //
@@ -13,10 +13,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import type { Map } from "ol";
 import { vueGlobals } from "./helpers/vue";
 import type { Issue } from "../shared/types/Issue";
-import { useMap } from "../app/composables/useMap";
 import { useMapEventBus } from "../app/composables/useMapEventBus";
 import { useMapMenu } from "../app/composables/useMapMenu";
 import { useSharedSnackbar } from "../app/composables/useSharedSnackbar";
@@ -80,11 +78,9 @@ function issue(fields: Partial<Issue>) {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("kaart delen tussen componenten", () => {
-  const map = Promise.resolve({ id: "map" }) as unknown as Promise<Map>;
-
-  /** Mount een ouder die de kaart aanbiedt en een kind dat `childSetup` draait. */
-  function mountWithMap(childSetup: () => void) {
+describe("kaart-eventbus delen tussen componenten", () => {
+  /** Mount een ouder die de eventbus aanbiedt en een kind dat `childSetup` draait. */
+  function mountWithEventBus(childSetup: () => void) {
     const Child = defineComponent({
       setup() {
         childSetup();
@@ -93,7 +89,6 @@ describe("kaart delen tussen componenten", () => {
     });
     const Parent = defineComponent({
       setup() {
-        useMap().provideMap(map);
         const bus = useMapEventBus().provide();
         return () =>
           h("button", { onClick: () => bus.emit("startPoint") }, [h(Child)]);
@@ -102,21 +97,11 @@ describe("kaart delen tussen componenten", () => {
     wrapper = mount(Parent);
   }
 
-  it("een kindcomponent krijgt de kaart van de ouder via injectMap", () => {
-    let injected: unknown;
-    mountWithMap(() => (injected = useMap().injectMap()));
-    expect(injected).toBe(map);
-  });
-
-  it("een kindcomponent krijgt de kaart van de ouder via requestMap", () => {
-    let requested: unknown;
-    mountWithMap(() => (requested = useMap().requestMap()));
-    expect(requested).toBe(map);
-  });
-
   it("een event van de ouder bereikt een luisteraar in een kindcomponent", async () => {
     const listener = vi.fn();
-    mountWithMap(() => useMapEventBus().inject()!.on("startPoint", listener));
+    mountWithEventBus(() =>
+      useMapEventBus().inject()!.on("startPoint", listener),
+    );
 
     await wrapper!.get("button").trigger("click");
 

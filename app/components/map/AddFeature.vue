@@ -8,28 +8,18 @@ import type { DrawEvent } from "ol/interaction/Draw";
 import type { Feature } from "ol";
 import type { Point, LineString, Polygon } from "ol/geom";
 import { GeoJSON } from "ol/format";
-import { POLYGON, POINT, LINE } from "~/utils/ReactiveFeature";
 
 const eventBus = useMapEventBus().inject();
 if (!eventBus) throw new Error("No eventBus provided yet");
 
 const isDrawing = ref(false);
-const drawType = ref<"Point" | "LineString" | "Polygon">("Point");
+type DrawType = "Point" | "LineString" | "Polygon";
+const drawType = ref<DrawType>("Point");
 
 const { issue } = storeToRefs(useSelectedIssue());
 
-function startDrawing(type: string) {
-  switch (type) {
-    case POINT:
-      drawType.value = "Point";
-      break;
-    case LINE:
-      drawType.value = "LineString";
-      break;
-    case POLYGON:
-      drawType.value = "Polygon";
-      break;
-  }
+function startDrawing(type: DrawType) {
+  drawType.value = type;
   isDrawing.value = true;
 }
 
@@ -48,9 +38,9 @@ function onDrawEnd(event: DrawEvent) {
   issue.value.geometry = geoJSON.geometry as Issue["geometry"];
 }
 
-eventBus.on("startPoint", () => startDrawing(POINT));
-eventBus.on("startLine", () => startDrawing(LINE));
-eventBus.on("startPolygon", () => startDrawing(POLYGON));
+eventBus.on("startPoint", () => startDrawing("Point"));
+eventBus.on("startLine", () => startDrawing("LineString"));
+eventBus.on("startPolygon", () => startDrawing("Polygon"));
 eventBus.on("clearFeature", () => {
   isDrawing.value = false;
   drawType.value = "Point"; // Reset to default

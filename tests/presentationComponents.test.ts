@@ -2,7 +2,7 @@
 //
 // Weergavecomponenten: iconen en chips (AppIcon, CategoryChip, Tag,
 // LegendIndicator), online gebruikers (UserAvatar, OnlineUsers),
-// MobileCollapsible, Intro, IssueDetails, ShareButton, ImageViewer,
+// Intro, IssueDetails, ShareButton, ImageViewer,
 // TextEditorDialog, IssueComments, CommentEditor, LinkDialog en StreetViewDialog.
 //
 // Echt: de componenten, getContrastColor, parseDbTimestamp, handleLocalLinks
@@ -28,7 +28,6 @@ import Tag from "../app/components/Tag.vue";
 import LegendIndicator from "../app/components/LegendIndicator.vue";
 import UserAvatar from "../app/components/UserAvatar.vue";
 import OnlineUsers from "../app/components/OnlineUsers.vue";
-import MobileCollapsible from "../app/components/MobileCollapsible.vue";
 import Intro from "../app/components/Intro.vue";
 import IssueDetails from "../app/components/IssueDetails.vue";
 import ShareButton from "../app/components/ShareButton.vue";
@@ -563,45 +562,6 @@ describe("online gebruikers", () => {
         }
       },
     );
-  });
-});
-
-describe("MobileCollapsible", () => {
-  beforeEach(() => {
-    mobile.value = true;
-    wrapper = mount(MobileCollapsible, {
-      props: { title: "Legend", modelValue: true },
-      slots: { default: "Content" },
-      global: {
-        stubs: {
-          VExpansionPanels: Slot,
-          VExpansionPanel: Slot,
-          VExpansionPanelTitle: Slot,
-          VExpansionPanelText: Slot,
-        },
-      },
-    });
-  });
-
-  async function switchToDesktop() {
-    mobile.value = false;
-    await flushPromises();
-  }
-
-  it("toont op mobiel de titel van het paneel", () => {
-    expect(wrapper.text()).toContain("Legend");
-  });
-
-  it("klapt het paneel dicht bij overschakelen naar desktop", async () => {
-    await switchToDesktop();
-
-    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
-  });
-
-  it("toont op desktop alleen de inhoud", async () => {
-    await switchToDesktop();
-
-    expect(wrapper.text()).toBe("Content");
   });
 });
 

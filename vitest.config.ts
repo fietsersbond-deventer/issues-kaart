@@ -42,7 +42,6 @@ export default defineConfig({
         "**/*.d.ts",
         "server/database/schema.ts",
         "shared/types/{Legend,Tag,Text,User}.ts",
-        "app/types/LayerConfig.ts",
       ],
       reporter: ["text", "html", "json", "json-summary"],
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },

@@ -13,14 +13,12 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
 
   // Store online users
   const onlineUsers = ref<OnlineUser[]>([]);
-  const previousOnlineUsers = ref<OnlineUser[]>([]);
   // Set while the server knows us; it then sends the online users itself.
   const myPeerId = realtime.peerId;
 
   // Clear online users when disconnected or logged out (they'll be repopulated on reconnect)
   watch(myPeerId, (peerId) => {
     if (peerId === null) {
-      previousOnlineUsers.value = [...onlineUsers.value];
       onlineUsers.value = [];
     }
   });
@@ -43,10 +41,7 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
       if (!loggedIn.value || !currentUser.value) return;
 
       // Skip notifications on initial load or when reconnecting
-      if (oldUsers.length === 0) {
-        previousOnlineUsers.value = [...newUsers];
-        return;
-      }
+      if (oldUsers.length === 0) return;
 
       const currentUserId = Number(currentUser.value.id);
 
@@ -75,8 +70,6 @@ export const useOnlineUsers = defineStore("onlineUsers", () => {
         const displayName = getUserDisplayName(user);
         showMessage(`${displayName} is uitgelogd`, "info");
       });
-
-      previousOnlineUsers.value = [...newUsers];
     },
     { deep: true },
   );

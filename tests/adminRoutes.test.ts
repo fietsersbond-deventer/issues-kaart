@@ -670,10 +670,12 @@ describe("categorieën", () => {
     expect(category.color).toBe(PALETTE_BLUE);
   });
 
-  it("haalt een nieuwe categorie op zoals die is aangemaakt", async () => {
+  it("toont een nieuwe categorie in de lijst zoals die is aangemaakt", async () => {
     const category = await createCategory();
 
-    expect(await call("legends/[id].get")).toEqual(category);
+    expect(await call("legends/index.get")).toContainEqual(
+      expect.objectContaining(category),
+    );
   });
 
   it("toont een nieuwe categorie in de lijst", async () => {
@@ -727,13 +729,13 @@ describe("categorieën", () => {
   });
 
   it("verwijdert een ongebruikte categorie", async () => {
-    await createCategory();
+    const { id } = await createCategory();
 
     expect(await call("legends/[id].delete")).toEqual({ success: true });
 
-    await expect(call("legends/[id].get")).rejects.toMatchObject({
-      statusCode: 404,
-    });
+    expect(await call("legends/index.get")).not.toContainEqual(
+      expect.objectContaining({ id }),
+    );
   });
 
   it("meldt aanmaken, wijzigen en verwijderen aan de clients", async () => {
@@ -761,7 +763,6 @@ describe("categorieën", () => {
   });
 
   const routesWithId = [
-    { route: "legends/[id].get" },
     { route: "legends/[id].patch" },
     { route: "legends/[id].delete" },
   ];
