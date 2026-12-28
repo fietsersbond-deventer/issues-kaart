@@ -9,3 +9,11 @@ export type Legend = {
   icon?: string; // Material Design Icon name (e.g., 'mdi-bicycle')
   icon_data_url?: string; // Pre-generated canvas data URL for map rendering
 };
+
+/** Een wijziging van een categorie: `null` wist het icoon, weglaten behoudt het. */
+export type LegendUpdate = Partial<
+  Pick<Legend, "name" | "description" | "color">
+> & {
+  icon?: string | null;
+  icon_data_url?: string | null;
+};

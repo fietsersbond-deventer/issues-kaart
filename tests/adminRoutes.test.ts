@@ -698,12 +698,32 @@ describe("categorieën", () => {
     );
   });
 
-  it("wist het icoon als een wijziging geen icoon meestuurt", async () => {
+  it("behoudt het icoon als een wijziging geen icoon meestuurt", async () => {
     await createCategory();
 
     expect(
       await callWith("legends/[id].patch", { name: "Minimal" }),
-    ).toMatchObject({ name: "Minimal", icon: null, icon_data_url: null });
+    ).toMatchObject({
+      name: "Minimal",
+      icon: "mdi-bike",
+      icon_data_url: "data:image/png;base64,YQ==",
+    });
+  });
+
+  it("wist het icoon als een wijziging null meestuurt", async () => {
+    await createCategory();
+
+    expect(
+      await callWith("legends/[id].patch", { icon: null, icon_data_url: null }),
+    ).toMatchObject({ name: "Lighting", icon: null, icon_data_url: null });
+  });
+
+  it("weigert een wijziging met alleen onbekende velden met 400", async () => {
+    await createCategory();
+
+    await expect(
+      callWith("legends/[id].patch", { usage_count: 1 }),
+    ).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it("verwijdert een ongebruikte categorie", async () => {

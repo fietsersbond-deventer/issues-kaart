@@ -1,7 +1,7 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import type { LegendRow } from "~~/shared/types/LegendRow";
-import type { Legend } from "~~/server/database/schema";
+import type { LegendUpdate } from "~~/shared/types/Legend";
 import { getDb } from "~~/server/utils/db";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { toLegendType } from "~~/server/utils/typeConversions";
@@ -18,15 +18,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const updates = await readBody<Partial<Legend>>(event);
-
-  // Check if any valid fields are being updated
-  if (Object.keys(updates).length === 0) {
-    throw createError({
-      statusCode: 400,
-      message: "No valid fields to update",
-    });
-  }
+  const updates = await readBody<LegendUpdate>(event);
 
   // Build the SQL update statement dynamically based on provided fields
   const updateFields: string[] = [];
@@ -60,17 +52,20 @@ export default defineEventHandler(async (event) => {
     updateFields.push(`color = ?`);
     values.push(allowedColor ?? updates.color);
   }
-  updateFields.push(`icon = ?`);
   if (updates.icon !== undefined) {
+    updateFields.push(`icon = ?`);
     values.push(updates.icon);
-  } else {
-    values.push(null);
   }
-  updateFields.push(`icon_data_url = ?`);
   if (updates.icon_data_url !== undefined) {
+    updateFields.push(`icon_data_url = ?`);
     values.push(updates.icon_data_url);
-  } else {
-    values.push(null);
+  }
+
+  if (updateFields.length === 0) {
+    throw createError({
+      statusCode: 400,
+      message: "No valid fields to update",
+    });
   }
 
   // Add the ID as the last parameter

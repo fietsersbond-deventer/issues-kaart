@@ -240,11 +240,32 @@ describe("categoriebeheer", () => {
   });
 
   it("slaat een bewerkte categorie op onder haar id", async () => {
+    const changes = {
+      name: "Changed",
+      icon: "mdi-bike",
+      icon_data_url: "data:x",
+    };
     await emitFrom(LegendTableStub, "edit", routes);
 
-    await emitFrom(LegendDialogStub, "save", { name: "Changed" });
+    await emitFrom(LegendDialogStub, "save", changes);
 
-    expect(update).toHaveBeenCalledWith(routes.id, { name: "Changed" });
+    expect(update).toHaveBeenCalledWith(routes.id, changes);
+  });
+
+  it("wist het icoon met null als het in het venster is weggehaald", async () => {
+    await emitFrom(LegendTableStub, "edit", routes);
+
+    await emitFrom(LegendDialogStub, "save", {
+      name: "Routes",
+      icon: undefined,
+      icon_data_url: undefined,
+    });
+
+    expect(update).toHaveBeenCalledWith(routes.id, {
+      name: "Routes",
+      icon: null,
+      icon_data_url: null,
+    });
   });
 
   describe("verwijderen", () => {

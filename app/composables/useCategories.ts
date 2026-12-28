@@ -1,4 +1,5 @@
 import type { Legend } from "~~/server/database/schema";
+import type { LegendUpdate } from "~~/shared/types/Legend";
 
 export type LegendUsage = Record<
   number,
@@ -43,7 +44,7 @@ export const useCategories = defineStore("categories", () => {
     return result;
   }
 
-  async function update(id: number, updates: Partial<Legend>) {
+  async function update(id: number, updates: LegendUpdate) {
     const result = await $fetch<Legend>(`/api/legends/${id}`, {
       method: "PATCH",
       body: updates,
