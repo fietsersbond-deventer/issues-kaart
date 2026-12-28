@@ -3,7 +3,7 @@ import {
   createPasswordResetToken,
   passwordResetLink,
   RESET_LINK_VALID_DAYS,
-  sendPasswordResetMail,
+  trySendPasswordResetMail,
 } from "~~/server/utils/passwordResetTokens";
 
 export default defineEventHandler(async (event) => {
@@ -27,7 +27,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const { token } = createPasswordResetToken(user.id, RESET_LINK_VALID_DAYS);
-  await sendPasswordResetMail(user, passwordResetLink(token), {
+  // Niet op de mail wachten: een trager antwoord of een fout zou verraden dat
+  // dit account bestaat.
+  void trySendPasswordResetMail(user, passwordResetLink(token), {
     validDays: RESET_LINK_VALID_DAYS,
     invitation: false,
   });

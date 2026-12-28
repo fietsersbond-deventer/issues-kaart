@@ -458,6 +458,21 @@ describe("wachtwoordherstel aanvragen", () => {
     expect(findPasswordResetUserId(mailedResetToken())).toBe(admin.id);
   });
 
+  it("antwoordt een bekende gebruiker hetzelfde als de mail blijft hangen of mislukt", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    sendMail.mockReturnValueOnce(new Promise(() => {}));
+    expect(await post(REQUEST, { email: admin.username })).toEqual({
+      success: true,
+    });
+
+    sendMail.mockRejectedValueOnce(new Error("mailserver onbereikbaar"));
+    expect(await post(REQUEST, { email: admin.username })).toEqual({
+      success: true,
+    });
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+    logged.mockRestore();
+  });
+
   it("slaat het hersteltoken alleen gehasht op", async () => {
     await post(REQUEST, { email: admin.username });
 
