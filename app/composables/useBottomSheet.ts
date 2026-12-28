@@ -8,6 +8,9 @@ interface BottomSheetOptions {
 /** Binnen deze afstand (in procentpunten) springt het paneel naar een vaste hoogte. */
 const SNAP_DISTANCE = 10;
 
+/** Pas vanaf zoveel pixels is een beweging slepen en geen tik. */
+const DRAG_START_PX = 5;
+
 /** Het onderpaneel op mobiel; alle hoogtes zijn percentages van het scherm. */
 export function useBottomSheet({
   defaultHeight,
@@ -18,6 +21,7 @@ export function useBottomSheet({
   const sheetHeight = ref(defaultHeight);
   let startY = 0;
   let startHeight = 0;
+  const isDragging = ref(false);
   const sheetContentRef = ref<HTMLElement | null>(null);
 
   const { selectedId } = storeToRefs(useSelectedIssue());
@@ -44,11 +48,15 @@ export function useBottomSheet({
     // Een tweede vinger wordt door de browser ook vastgehouden.
     if (!event.isPrimary || !handle.hasPointerCapture(event.pointerId)) return;
     const deltaY = startY - event.clientY;
+    if (Math.abs(deltaY) >= DRAG_START_PX) isDragging.value = true;
+    if (!isDragging.value) return;
     setHeight(startHeight + (deltaY / window.innerHeight) * 100);
   }
 
   function endDrag(event: PointerEvent) {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary || !isDragging.value) return;
+    // Na het slepen met de muis volgt nog een klik; die telt niet als tik.
+    setTimeout(() => (isDragging.value = false));
     const distanceTo = (height: number) => Math.abs(sheetHeight.value - height);
     const closest = snapPoints.reduce((a, b) =>
       distanceTo(b) < distanceTo(a) ? b : a,
@@ -63,6 +71,7 @@ export function useBottomSheet({
   return {
     sheetHeight,
     sheetContentRef,
+    isDragging,
     startDrag,
     onDrag,
     endDrag,

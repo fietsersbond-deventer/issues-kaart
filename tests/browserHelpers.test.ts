@@ -332,6 +332,16 @@ describe("useBottomSheet", () => {
     },
   );
 
+  it("blijft na een tik met een kleine beweging op dezelfde hoogte", () => {
+    const sheet = useSheet();
+    const handle = createHandle();
+    sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));
+    sheet.onDrag(pointer(handle, DEFAULT_HEIGHT + 0.5));
+    sheet.endDrag(pointer(handle, DEFAULT_HEIGHT + 0.5));
+    expect(sheet.isDragging.value).toBe(false);
+    expect(sheet.sheetHeight.value).toBe(DEFAULT_HEIGHT);
+  });
+
   it("negeert bewegingen na het loslaten", () => {
     const sheet = useSheet();
     const handle = createHandle();
