@@ -20,21 +20,21 @@ import type { Geometry } from "ol/geom";
 import { fromLonLat } from "ol/proj";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
-import AddFeature from "../app/components/map/AddFeature.vue";
-import Toolbar from "../app/components/Toolbar.vue";
-import Legend from "../app/components/map/Legend.vue";
-import LegendDescription from "../app/components/map/LegendDescription.vue";
+import AddFeature from "../app/components/map/MapAddFeature.vue";
+import Toolbar from "../app/components/map/MapToolbar.vue";
+import Legend from "../app/components/map/MapLegend.vue";
+import LegendDescription from "../app/components/map/MapLegendDescription.vue";
 import Summary from "../app/components/map/MapFilterSummary.vue";
-import IssueFilter from "../app/components/IssueFilter.vue";
-import Reset from "../app/components/map/ResetExtentControl.vue";
-import SidePanel from "../app/components/map/SidePanel.vue";
-import LayerPreview from "../app/components/map/LayerPreview.client.vue";
+import IssueFilter from "../app/components/issue/IssueFilter.vue";
+import Reset from "../app/components/map/MapResetExtentControl.vue";
+import SidePanel from "../app/components/map/MapSidePanel.vue";
+import LayerPreview from "../app/components/map/MapLayerPreview.client.vue";
 import Marker from "../app/components/map/MapMarker.vue";
 import Polyline from "../app/components/map/MapPolyline.vue";
 import Polygon from "../app/components/map/MapPolygon.vue";
-import AreaTooltip from "../app/components/map/AreaTooltip.vue";
-import Areas from "../app/components/map/Areas.vue";
-import ControlContainer from "../app/components/map/ControlContainer.vue";
+import AreaTooltip from "../app/components/map/MapAreaTooltip.vue";
+import Areas from "../app/components/map/MapAreas.vue";
+import ControlContainer from "../app/components/map/MapControlContainer.vue";
 import type { NewIssue } from "../shared/types/Issue";
 import type { MapEvents } from "../app/composables/useMapEventBus";
 
@@ -66,7 +66,7 @@ const stubs = {
   VIcon: true,
   VTooltip: Slot,
   VFadeTransition: Slot,
-  LegendIndicator: true,
+  CategoryIndicator: true,
   Tag: true,
   MapLegend: true,
   MapLayerSwitcher: true,

@@ -11,7 +11,7 @@
   >
     <template #selection="{ item: legend }">
       <div class="d-flex align-center" style="gap: 8px">
-        <LegendIndicator :legend="legend" :size="20" />
+        <CategoryIndicator :legend="legend" :size="20" />
         <span>{{ legend.name }}</span>
       </div>
     </template>
@@ -23,7 +23,7 @@
       >
         <template #prepend>
           <div class="me-2">
-            <LegendIndicator :legend="legend" :size="20" />
+            <CategoryIndicator :legend="legend" :size="20" />
           </div>
         </template>
       </v-list-item>

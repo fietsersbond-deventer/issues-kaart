@@ -3,14 +3,14 @@
 // CategorySelect met de echte Vuetify-VSelect, om te controleren dat de
 // slot-templates passen bij wat Vuetify werkelijk aan de slots meegeeft.
 //
-// Nep: LegendIndicator (toont alleen de naam, met klasse `.indicator`) en
+// Nep: CategoryIndicator (toont alleen de naam, met klasse `.indicator`) en
 // ResizeObserver, die jsdom niet kent en VSelect wel nodig heeft.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { createVuetify } from "vuetify";
 import { VListItem } from "vuetify/components/VList";
-import CategorySelect from "../app/components/CategorySelect.vue";
+import CategorySelect from "../app/components/category/CategorySelect.vue";
 
 // ---------------------------------------------------------------------------
 // Testdata
@@ -37,7 +37,7 @@ async function mountSelect() {
     global: {
       plugins: [createVuetify({ components: { VListItem } })],
       stubs: {
-        LegendIndicator: defineComponent({
+        CategoryIndicator: defineComponent({
           props: ["legend"],
           template: '<span class="indicator">{{ legend.name }}</span>',
         }),

@@ -22,10 +22,10 @@ import UsersPage from "../app/pages/admin/users/index.vue";
 import TextsPage from "../app/pages/admin/texts/index.vue";
 import ImportPage from "../app/pages/admin/import/index.vue";
 import AccessPage from "../app/pages/admin/access/index.vue";
-import ImportSourceStep from "../app/components/admin/import/ImportSourceStep.vue";
-import ImportSettingsStep from "../app/components/admin/import/ImportSettingsStep.vue";
-import ImportCategoryStep from "../app/components/admin/import/ImportCategoryStep.vue";
-import ImportConfirmStep from "../app/components/admin/import/ImportConfirmStep.vue";
+import ImportSourceStep from "../app/components/import/ImportSourceStep.vue";
+import ImportSettingsStep from "../app/components/import/ImportSettingsStep.vue";
+import ImportCategoryStep from "../app/components/import/ImportCategoryStep.vue";
+import ImportConfirmStep from "../app/components/import/ImportConfirmStep.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
 import { useRoles } from "../app/composables/useRoles";
@@ -72,9 +72,9 @@ function childStub(name: string) {
   });
 }
 const UserFormStub = childStub("UserForm");
-const LegendTableStub = childStub("AdminLegendTable");
-const LegendDialogStub = childStub("AdminLegendDialog");
-const LegendDeleteDialogStub = childStub("AdminLegendDeleteConfirmDialog");
+const LegendTableStub = childStub("CategoryTable");
+const LegendDialogStub = childStub("CategoryDialog");
+const LegendDeleteDialogStub = childStub("CategoryDeleteDialog");
 const TextEditorStub = childStub("TextEditorDialog");
 
 const TagEditorStub = defineComponent({
@@ -97,9 +97,9 @@ const stubs = {
   IconSelector: Field,
   AppIcon: true,
   UserForm: UserFormStub,
-  AdminLegendTable: LegendTableStub,
-  AdminLegendDialog: LegendDialogStub,
-  AdminLegendDeleteConfirmDialog: LegendDeleteDialogStub,
+  CategoryTable: LegendTableStub,
+  CategoryDialog: LegendDialogStub,
+  CategoryDeleteDialog: LegendDeleteDialogStub,
   TextEditorDialog: TextEditorStub,
   TagEditor: TagEditorStub,
 };
@@ -843,10 +843,10 @@ describe("importwizard", () => {
     }),
   };
   const components = {
-    AdminImportSourceStep: ImportSourceStep,
-    AdminImportSettingsStep: ImportSettingsStep,
-    AdminImportCategoryStep: ImportCategoryStep,
-    AdminImportConfirmStep: ImportConfirmStep,
+    ImportSourceStep,
+    ImportSettingsStep,
+    ImportCategoryStep,
+    ImportConfirmStep,
   };
   const navigate = vi.fn();
   const downloadImage = vi.fn();

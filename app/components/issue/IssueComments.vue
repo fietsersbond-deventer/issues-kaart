@@ -73,7 +73,7 @@
 
         <!-- Edit Form or Rendered Body -->
         <div v-if="editingCommentId === comment.id" class="mt-2">
-          <CommentEditor
+          <IssueCommentEditor
             v-model="editingBody"
             submit-text="Opslaan"
             show-cancel
@@ -107,7 +107,7 @@
       <h3 class="text-subtitle-1 font-weight-bold mb-2">
         Plaats een opmerking
       </h3>
-      <CommentEditor
+      <IssueCommentEditor
         v-model="newCommentBody"
         placeholder="Schrijf een opmerking..."
         submit-text="Plaatsen"
@@ -133,7 +133,8 @@ const { showSuccess, showError } = useSnackbar();
 const realtime = useRealtime();
 
 const comments = ref<Comment[]>([]);
-const isLoading = ref(false);
+// Starts loading: the server renders this before the comments are fetched.
+const isLoading = ref(true);
 const isSubmitting = ref(false);
 const isUpdating = ref(false);
 const fetchError = ref<string | null>(null);
@@ -187,6 +188,7 @@ function canManageComment(comment: Comment): boolean {
 async function loadComments() {
   if (!loggedIn.value || !issueId) {
     comments.value = [];
+    isLoading.value = false;
     return;
   }
 

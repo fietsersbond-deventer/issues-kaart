@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 //
-// Beheer van categorieën (legenda): het bewerkvenster (LegendDialog), de
-// tabel (LegendTable) en het verwijdervenster (DeleteConfirmDialog).
+// Beheer van categorieën (legenda): het bewerkvenster (CategoryDialog), de
+// tabel (CategoryTable) en het verwijdervenster (CategoryDeleteDialog).
 //
-// Echt: de drie componenten en ColorPicker. Nep: Vuetify (eenvoudige stubs;
+// Echt: de drie componenten en CategoryColorPicker. Nep: Vuetify (eenvoudige stubs;
 // VColorPicker en IconSelector zijn gewone tekstvelden, RichTextEditor een
 // <input>) en het tekenen van kaarticonen (iconCanvas): dat geeft
 // "data:icon", en bij een fout "data:fallback".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
-import LegendDialog from "../app/components/admin/legend/LegendDialog.vue";
-import DeleteConfirmDialog from "../app/components/admin/legend/DeleteConfirmDialog.vue";
-import LegendTable from "../app/components/admin/legend/LegendTable.vue";
+import CategoryDialog from "../app/components/category/CategoryDialog.vue";
+import CategoryDeleteDialog from "../app/components/category/CategoryDeleteDialog.vue";
+import CategoryTable from "../app/components/category/CategoryTable.vue";
 import { DEFAULT_CATEGORY_COLOR } from "../shared/utils/categoryColors";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
@@ -67,7 +67,7 @@ const stubs = {
   VChip: Slot,
   VColorPicker: Field,
   IconSelector: Field,
-  LegendIndicator: true,
+  CategoryIndicator: true,
   RichTextEditor: {
     template:
       '<input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
@@ -102,7 +102,7 @@ afterEach(() => {
 
 describe("categorievenster", () => {
   async function mountDialog(legend?: Legend) {
-    wrapper = mount(LegendDialog, {
+    wrapper = mount(CategoryDialog, {
       props: { modelValue: true, legend },
       global: { stubs },
     });
@@ -169,7 +169,7 @@ describe("categorievenster", () => {
 
 describe("categorietabel", () => {
   beforeEach(() => {
-    wrapper = mount(LegendTable, {
+    wrapper = mount(CategoryTable, {
       props: { legends: [usedCategory, unusedCategory], usage },
       global: { stubs },
     });
@@ -212,7 +212,7 @@ describe("categorietabel", () => {
 
 describe("verwijdervenster", () => {
   function mountDialog(error = "") {
-    wrapper = mount(DeleteConfirmDialog, {
+    wrapper = mount(CategoryDeleteDialog, {
       props: { modelValue: true, legend: usedCategory, usage, error },
       global: { stubs },
     });

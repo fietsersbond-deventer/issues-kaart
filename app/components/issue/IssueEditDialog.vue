@@ -6,7 +6,7 @@
     :fullscreen="fullscreen"
   >
     <v-card v-if="issue" :loading="loading">
-      <EditForm
+      <IssueEditForm
         :key="'id' in issue ? issue.id : 'new'"
         v-model="issue"
         v-model:dialog="dialog"

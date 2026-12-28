@@ -30,7 +30,7 @@
               </v-col>
               <v-col cols="4">
                 <h4 class="mb-3">Kleur</h4>
-                <ColorPicker v-model="editedItem.color" />
+                <CategoryColorPicker v-model="editedItem.color" />
               </v-col>
               <v-col cols="8">
                 <h4 class="mb-3">Icoon</h4>
@@ -81,7 +81,7 @@
 import type { Legend } from "~~/shared/types/Legend";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import RichTextEditor from "~/components/RichTextEditor.vue";
-import ColorPicker from "~/components/admin/legend/ColorPicker.vue";
+import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
 import { DEFAULT_CATEGORY_COLOR } from "~~/shared/utils/categoryColors";
 import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
 import {

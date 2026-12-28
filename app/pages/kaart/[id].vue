@@ -1,7 +1,7 @@
 <template>
   <div class="wrapper">
     <v-toolbar v-if="loggedIn">
-      <Toolbar>
+      <MapToolbar>
         <template v-if="!isEditing">
           <v-btn v-if="!isConnected" variant="text" color="error" disabled>
             <v-icon>mdi-wifi-off</v-icon>
@@ -45,14 +45,14 @@
             @click="showEditDialog = !showEditDialog"
           />
         </template>
-      </Toolbar>
+      </MapToolbar>
     </v-toolbar>
 
     <v-alert v-if="loadError" type="error" class="ma-4">{{
       loadError
     }}</v-alert>
     <div v-if="issue && isExistingIssue(issue)" class="pa-4">
-      <EditForm
+      <IssueEditForm
         v-if="isEditing"
         v-model="issue"
         :is-new="false"

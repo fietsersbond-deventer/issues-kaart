@@ -76,7 +76,7 @@ import {
   toPointCoords,
   toLineCoords,
   toPolygonCoords,
-} from "../../utils/issueMapGeometry";
+} from "~/utils/issueMapGeometry";
 
 const { clusterEnabled, editing, featureStyle, issues, zoom } = defineProps<{
   issues: (MapIssue | NewIssue)[];

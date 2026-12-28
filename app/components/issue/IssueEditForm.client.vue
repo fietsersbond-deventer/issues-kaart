@@ -157,9 +157,9 @@
 <script setup lang="ts">
 import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
-import LinkDialog from "./LinkDialog.vue";
-import StreetViewDialog from "./StreetViewDialog.vue";
-import IssueDeleteDialog from "~/components/IssueDeleteDialog.vue";
+import LinkDialog from "~/components/LinkDialog.vue";
+import StreetViewDialog from "~/components/StreetViewDialog.vue";
+import IssueDeleteDialog from "~/components/issue/IssueDeleteDialog.vue";
 import {
   isExistingIssue,
   type Issue,

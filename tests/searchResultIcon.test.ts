@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 //
-// Tests voor het icoon bij een zoekresultaat (SearchResultIcon.vue) en de
+// Tests voor het icoon bij een zoekresultaat (MapSearchResultIcon.vue) en de
 // collectienaam waarop het icoon gekozen wordt (getCollectionId). VIcon is
 // vervangen door een <i> die het gekozen icoon in `data-icon` zet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import SearchResultIcon from "../app/components/SearchResultIcon.vue";
+import MapSearchResultIcon from "../app/components/map/MapSearchResultIcon.vue";
 import { getCollectionId } from "../app/utils/getCollectionId";
 import { vueGlobals } from "./helpers/vue";
 
@@ -20,9 +20,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Het icoon dat SearchResultIcon toont voor een resultaat met deze velden. */
+/** Het icoon dat MapSearchResultIcon toont voor een resultaat met deze velden. */
 function iconFor(item: object) {
-  const wrapper = mount(SearchResultIcon, {
+  const wrapper = mount(MapSearchResultIcon, {
     props: { item: { ...baseResult, ...item } },
     global: {
       stubs: {
@@ -51,7 +51,7 @@ describe("getCollectionId", () => {
   });
 });
 
-describe("SearchResultIcon", () => {
+describe("MapSearchResultIcon", () => {
   // Elke bekende collectie heeft een eigen icoon; anders volgt een marker.
   it.each([
     { case: "een plaats", item: { type: "plaats" }, icon: "mdi-city" },

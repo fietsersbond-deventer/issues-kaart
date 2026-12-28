@@ -11,7 +11,7 @@
     <tbody>
       <tr v-for="item in legends" :key="item.id">
         <td>
-          <LegendIndicator :key="item.id" :legend="item" :size="24" />
+          <CategoryIndicator :key="item.id" :legend="item" :size="24" />
         </td>
         <td>{{ item.name }}</td>
         <td>

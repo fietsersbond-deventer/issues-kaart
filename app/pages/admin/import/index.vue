@@ -52,7 +52,7 @@
       flat
     >
       <template #[`item.1`]>
-        <AdminImportSourceStep
+        <ImportSourceStep
           :file-name="fileName"
           :feature-count="collection ? featureCount : null"
           @loaded="onLoaded"
@@ -60,7 +60,7 @@
         />
       </template>
       <template #[`item.2`]>
-        <AdminImportSettingsStep
+        <ImportSettingsStep
           v-model:settings="settings"
           :fields="fields"
           @previous="step = 1"
@@ -68,7 +68,7 @@
         />
       </template>
       <template #[`item.3`]>
-        <AdminImportCategoryStep
+        <ImportCategoryStep
           v-model:rows="rows"
           v-model:tag-rows="tagRows"
           :tag-field="settings.tagField ?? undefined"
@@ -79,7 +79,7 @@
         />
       </template>
       <template #[`item.4`]>
-        <AdminImportConfirmStep
+        <ImportConfirmStep
           v-model:skip-failed="skipFailed"
           :issue-count="preview.issues.length"
           :new-category-count="newCategoryCount"
