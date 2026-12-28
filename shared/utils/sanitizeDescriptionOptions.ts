@@ -1,7 +1,7 @@
 import sanitizeHtmlLib from "sanitize-html";
 import type { SanitizedHTML } from "../types/SanitizedHTML";
 
-const baseOptions = {
+export const sanitizeDescriptionOptions = {
   allowedTags: [
     // Headers
     "h2",
@@ -34,21 +34,6 @@ const baseOptions = {
   selfClosing: ["br"],
 };
 
-export type SanitizeDescriptionOptions = typeof baseOptions;
-
-/**
- * Get sanitize-html options for description HTML sanitization.
- * Can be used with custom overrides.
- */
-export function sanitizeDescriptionOptions(
-  overrides?: Partial<SanitizeDescriptionOptions>,
-): SanitizeDescriptionOptions {
-  return {
-    ...baseOptions,
-    ...overrides,
-  } as SanitizeDescriptionOptions;
-}
-
 /**
  * Sanitizes HTML content for rich text descriptions.
  * Only allows basic formatting (headers, bold, italic, lists).
@@ -61,5 +46,5 @@ export function sanitizeDescriptionHtml(html: string): SanitizedHTML {
     return "" as SanitizedHTML;
   }
 
-  return sanitizeHtmlLib(html, sanitizeDescriptionOptions()) as SanitizedHTML;
+  return sanitizeHtmlLib(html, sanitizeDescriptionOptions) as SanitizedHTML;
 }

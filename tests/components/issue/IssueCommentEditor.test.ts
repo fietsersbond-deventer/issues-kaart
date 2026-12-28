@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// IssueCommentEditor: een opmerking schrijven, met de echte StreetViewDialog.
+// IssueCommentEditor: een opmerking schrijven, met de echte EditorStreetViewDialog.
 // Nep: Vuetify, Quill en $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -42,9 +42,10 @@ function button(text: string) {
 }
 
 describe("IssueCommentEditor", () => {
-  // QuillEditor is nep: getQuill geeft een Quill met een lege inhoud en de
+  // QuillEditor is nep: `ready` geeft een Quill met een lege inhoud en de
   // cursor vooraan; insertEmbed registreert wat er ingevoegd wordt.
   const quill = {
+    getModule: () => ({ addHandler: vi.fn() }),
     getLength: () => 0,
     getSelection: () => ({ index: 0, length: 0 }),
     insertEmbed: vi.fn(),
@@ -68,7 +69,10 @@ describe("IssueCommentEditor", () => {
         stubs: {
           ...stubs,
           QuillEditor: defineComponent({
-            methods: { getQuill: () => quill },
+            emits: ["ready"],
+            mounted() {
+              this.$emit("ready", quill);
+            },
             template: "<div />",
           }),
         },
@@ -119,7 +123,11 @@ describe("IssueCommentEditor", () => {
   it("meldt annuleren", async () => {
     mountEditor({ modelValue: CONTENT, showCancel: true });
 
-    await button("Annuleren").trigger("click");
+    // De dialogen van de editor staan ervoor en hebben dezelfde knop.
+    await wrapper
+      .findAll("button")
+      .findLast((b) => b.text() === "Annuleren")!
+      .trigger("click");
 
     expect(wrapper.emitted("cancel")).toHaveLength(1);
   });

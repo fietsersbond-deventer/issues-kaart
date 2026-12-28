@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createError } from "h3";
 import type { Comment } from "~~/shared/types/Comment";
-import { sanitizeHtml } from "./sanitizeHtml";
+import { sanitizeHtml } from "~~/shared/utils/sanitizeHtml";
 
 export type CreateCommentInput = Pick<
   Comment,

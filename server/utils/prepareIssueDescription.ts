@@ -1,6 +1,6 @@
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getImageVersion } from "~~/server/utils/extractImageUrl";
-import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
+import { sanitizeHtml } from "~~/shared/utils/sanitizeHtml";
 
 /**
  * De kolommen van `issues` die uit de omschrijving volgen: de opgeschoonde

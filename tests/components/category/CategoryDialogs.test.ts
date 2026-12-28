@@ -4,7 +4,7 @@
 // tabel (CategoryTable) en het verwijdervenster (CategoryDeleteDialog).
 //
 // Echt: de drie componenten en CategoryColorPicker. Nep: Vuetify (eenvoudige stubs;
-// VColorPicker en IconSelector zijn gewone tekstvelden, RichTextEditor een
+// VColorPicker en IconSelector zijn gewone tekstvelden, Editor een
 // <input>) en het tekenen van kaarticonen (iconCanvas): dat geeft
 // "data:icon", en bij een fout "data:fallback".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,12 +68,11 @@ const stubs = {
   VColorPicker: Field,
   IconSelector: Field,
   CategoryIndicator: true,
-  RichTextEditor: {
+  Editor: {
     template:
       '<input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
     props: ["modelValue"],
     emits: ["update:modelValue"],
-    methods: { sanitize: () => {} },
   },
 };
 

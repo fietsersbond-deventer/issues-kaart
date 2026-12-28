@@ -90,4 +90,17 @@ describe("TextEditorDialog", () => {
 
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([false]);
   });
+
+  it("slaat opgemaakte tekst uit de editor op", async () => {
+    await wrapper.setProps({
+      entry: { key: "intro", text: "<p>Old</p>", text_type: "rich" },
+    });
+    wrapper
+      .getComponent({ name: "QuillEditor" })
+      .vm.$emit("update:content", "<p>New</p>");
+
+    await save();
+
+    expect(updateText).toHaveBeenCalledWith("intro", "<p>New</p>");
+  });
 });

@@ -2,7 +2,7 @@
 // Quill-editor. Toegestaan is alleen wat de editor kan maken, plus iframes
 // van Google Maps en het Street View-blok. Alles is echt; er is niets nep.
 import { describe, it, expect } from "vitest";
-import { sanitizeHtml } from "../server/utils/sanitizeHtml";
+import { sanitizeHtml } from "../shared/utils/sanitizeHtml";
 
 // ---------------------------------------------------------------------------
 // Testdata

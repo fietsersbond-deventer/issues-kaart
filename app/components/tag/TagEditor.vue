@@ -50,10 +50,11 @@
 
             <v-col cols="12">
               <div class="text-subtitle-2 mb-2">Omschrijving</div>
-              <RichTextEditor
-                ref="richTextEditorRef"
+              <Editor
                 v-model="form.description"
-                :sanitize-options="sanitizeOptions"
+                :toolbar="descriptionToolbar"
+                :sanitize-options="sanitizeDescriptionOptions"
+                class="description"
                 aria-label="Omschrijving"
               />
             </v-col>
@@ -83,22 +84,20 @@
 
 <script setup lang="ts">
 import type { Tag } from "~~/shared/types/Tag";
-import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { normalizeTagSlug } from "~~/shared/utils/slug";
-import type RichTextEditor from "~/components/RichTextEditor.vue";
+import Editor from "~/components/editor/Editor.vue";
+import { descriptionToolbar } from "~/utils/descriptionToolbar";
 
 type TagForm = {
   tag: string;
   label: string;
-  description: SanitizedHTML;
+  description: string;
   icon?: string;
 };
 
 const tagsApi = useTagsApi();
 const { create, update } = tagsApi;
-
-const sanitizeOptions = sanitizeDescriptionOptions();
 
 // Dialog state
 const isDialogOpen = defineModel("open", { type: Boolean, default: false });
@@ -107,12 +106,11 @@ const isDialogOpen = defineModel("open", { type: Boolean, default: false });
 const form = ref<TagForm>({
   tag: "",
   label: "",
-  description: "" as SanitizedHTML,
+  description: "",
   icon: undefined,
 });
 const valid = ref(false);
 const saving = ref(false);
-const richTextEditorRef = ref<InstanceType<typeof RichTextEditor> | null>(null);
 
 // Edit state
 const isEditing = ref(false);
@@ -139,7 +137,7 @@ function openCreateDialog() {
   form.value = {
     tag: "",
     label: "",
-    description: "" as SanitizedHTML,
+    description: "",
     icon: undefined,
   };
   isDialogOpen.value = true;
@@ -152,7 +150,7 @@ function openEditDialog(tag: Tag) {
   form.value = {
     tag: tag.tag,
     label: tag.label ?? tag.tag,
-    description: tag.description ?? ("" as SanitizedHTML),
+    description: tag.description ?? "",
     icon: tag.icon ?? undefined,
   };
   isDialogOpen.value = true;
@@ -160,11 +158,6 @@ function openEditDialog(tag: Tag) {
 
 // Event handlers
 async function handleSave() {
-  // Sanitize the description before saving
-  if (richTextEditorRef.value) {
-    richTextEditorRef.value.sanitize();
-  }
-
   const tagValue = normalizeTagSlug(form.value.tag || "");
   if (!tagValue) return;
 
@@ -199,7 +192,7 @@ function handleCancel() {
   form.value = {
     tag: "",
     label: "",
-    description: "" as SanitizedHTML,
+    description: "",
     icon: undefined,
   };
   editingTagId.value = null;
@@ -223,3 +216,13 @@ const emit = defineEmits<{
   saved: [];
 }>();
 </script>
+
+<style scoped>
+.description :deep(.ql-container.ql-snow) {
+  font-size: 1rem;
+}
+
+.description :deep(.ql-editor) {
+  min-height: 120px;
+}
+</style>

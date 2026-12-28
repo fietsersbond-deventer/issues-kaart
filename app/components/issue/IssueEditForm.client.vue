@@ -53,30 +53,13 @@
 
             <v-col cols="12">
               <div class="mb-4">
-                <div class="quill-editor-container">
-                  <QuillEditor
-                    ref="quillEditorRef"
-                    v-model:content="issue.description"
-                    content-type="html"
-                    :toolbar="defaultQuillToolbar"
-                    :modules="defaultQuillModules"
-                    class="quill-editor"
-                    @ready="quill = $event"
-                  />
-                </div>
-                <!-- Knop om de "Street View toevoegen"-dialoog te openen. Voegt
-                     GEEN embed-HTML rechtstreeks in - dat gebeurt pas na een
-                     geslaagde /api/streetview/parse-aanroep, zie script. -->
-                <div class="d-flex justify-end mt-1">
-                  <v-btn
-                    size="small"
-                    variant="text"
-                    prepend-icon="mdi-google-street-view"
-                    @click="openStreetViewDialog"
-                  >
-                    Street View toevoegen
-                  </v-btn>
-                </div>
+                <Editor
+                  v-model="issue.description"
+                  :toolbar="defaultQuillToolbar"
+                  :modules="defaultQuillModules"
+                  street-view
+                  class="description-editor"
+                />
                 <div
                   v-if="!issue.description"
                   class="text-error text-caption mt-1"
@@ -149,16 +132,10 @@
     :loading="deleting"
     @confirm="confirmDelete"
   />
-
-  <LinkDialog :quill="quill" />
-  <StreetViewDialog v-model="showStreetViewDialog" @insert="insertStreetView" />
 </template>
 
 <script setup lang="ts">
-import { QuillEditor } from "@vueup/vue-quill";
-import "@vueup/vue-quill/dist/vue-quill.snow.css";
-import LinkDialog from "~/components/LinkDialog.vue";
-import StreetViewDialog from "~/components/StreetViewDialog.vue";
+import Editor from "~/components/editor/Editor.vue";
 import IssueDeleteDialog from "~/components/issue/IssueDeleteDialog.vue";
 import {
   isExistingIssue,
@@ -167,17 +144,6 @@ import {
 } from "~~/shared/types/Issue";
 import { slugify } from "~~/shared/utils/slug";
 import { defaultQuillToolbar, defaultQuillModules } from "~/utils/quillConfig";
-import {
-  ensureStreetViewEmbedBlotRegistered,
-  insertStreetViewIntoQuill,
-  type StreetViewEmbedValue,
-} from "~/utils/streetViewEmbedBlot";
-
-// Start zo vroeg mogelijk met het laden van Quill en het registreren van onze
-// eigen streetview-embed, nog vóórdat de editor hieronder gemount wordt. Zo is
-// de registratie al klaar tegen de tijd dat de editor een eerder opgeslagen
-// omschrijving (die mogelijk al zo'n embed bevat) gaat inlezen.
-void ensureStreetViewEmbedBlotRegistered();
 
 const valid = ref(true);
 const { navigateOnSlugChange } = defineProps<{
@@ -225,30 +191,6 @@ const canSubmit = computed(() => {
     canEditByLock.value
   );
 });
-
-// Ref to the QuillEditor component instance, used to access the underlying Quill API
-const quillEditorRef = ref<InstanceType<typeof QuillEditor> | null>(null);
-const quill =
-  shallowRef<ReturnType<InstanceType<typeof QuillEditor>["getQuill"]>>();
-
-// Status van de "Street View toevoegen"-dialoog.
-const showStreetViewDialog = ref(false);
-
-function openStreetViewDialog() {
-  showStreetViewDialog.value = true;
-}
-
-async function insertStreetView(preview: StreetViewEmbedValue) {
-  await insertStreetViewIntoQuill(
-    quillEditorRef.value?.getQuill(),
-    preview,
-    (code) => {
-      if (issue.value) {
-        issue.value.description = `${issue.value.description ?? ""}${code}`;
-      }
-    },
-  );
-}
 
 const { update, create, remove, getUniqueSlug } = useIssuesMethods();
 
@@ -361,21 +303,7 @@ async function confirmDelete() {
   height: 100%;
 }
 
-.quill-editor-container {
-  max-height: 400px;
-  overflow-y: auto;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
-}
-
-.quill-editor-container .ql-toolbar.ql-snow {
-  position: sticky !important;
-  top: 0;
-  z-index: 1;
-  background-color: rgb(var(--v-theme-surface));
-}
-
-.quill-editor {
+.description-editor .ql-container {
   height: 250px;
 }
 </style>
