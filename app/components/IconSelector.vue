@@ -40,17 +40,14 @@
             <template #activator="{ props }">
               <v-btn
                 v-bind="props"
+                :aria-label="icon"
                 :variant="selectedIcon === icon ? 'elevated' : 'text'"
                 :color="selectedIcon === icon ? 'primary' : undefined"
                 size="large"
                 class="icon-button ma-1"
                 @click="selectIcon(icon)"
               >
-                <ValidatedIcon
-                  :icon="icon"
-                  size="24"
-                  @icon-not-found="handleIconNotFound"
-                />
+                <AppIcon :icon="icon" size="24" />
               </v-btn>
             </template>
           </v-tooltip>
@@ -77,7 +74,6 @@ import {
   getIconsByTag,
   type MdiIcon,
 } from "@/utils/getAllMdiIcons";
-import ValidatedIcon from "@/components/ValidatedIcon.vue";
 
 interface Props {
   previewColor?: string;
@@ -94,7 +90,6 @@ const iconsPerPage = 32;
 const loading = ref(false);
 const loadingMessage = ref("Loading all MDI icons...");
 const allIcons = ref<MdiIcon[]>([]);
-const missingIcons = ref(new Set<string>());
 
 const remoteIcons = ref<string[]>([]);
 
@@ -182,20 +177,15 @@ const displayedIcons = computed(() => {
   return filteredIcons.value.slice(0, maxIcons);
 });
 
-// Filter out missing icons
-const validIcons = computed(() => {
-  return displayedIcons.value.filter((icon) => !missingIcons.value.has(icon));
-});
-
 // Pagination
 const totalPages = computed(() => {
-  return Math.ceil(validIcons.value.length / iconsPerPage);
+  return Math.ceil(displayedIcons.value.length / iconsPerPage);
 });
 
 const paginatedIcons = computed(() => {
   const start = (currentPage.value - 1) * iconsPerPage;
   const end = start + iconsPerPage;
-  return validIcons.value.slice(start, end);
+  return displayedIcons.value.slice(start, end);
 });
 
 // Load all icons on mount
@@ -237,10 +227,10 @@ watch([searchQuery, selectedCategory], () => {
 
 // Ensure selected icon is visible when component loads or selection changes
 watch(
-  [validIcons, selectedIcon],
+  [displayedIcons, selectedIcon],
   () => {
-    if (selectedIcon.value && validIcons.value.length > 0) {
-      const selectedIndex = validIcons.value.indexOf(selectedIcon.value);
+    if (selectedIcon.value && displayedIcons.value.length > 0) {
+      const selectedIndex = displayedIcons.value.indexOf(selectedIcon.value);
       if (selectedIndex !== -1) {
         // Calculate which page the selected icon is on
         const pageWithSelection = Math.floor(selectedIndex / iconsPerPage) + 1;
@@ -258,11 +248,6 @@ function selectIcon(icon: string) {
   } else {
     selectedIcon.value = icon;
   }
-}
-
-function handleIconNotFound(iconName: string) {
-  missingIcons.value.add(iconName);
-  console.warn(`Icon not found: ${iconName}`);
 }
 </script>
 

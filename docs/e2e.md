@@ -88,7 +88,7 @@ Er zijn vijftien scenario's voor de tien groepen:
 | 6     | `e2e/collaboration.spec.ts`                    | Twee gebruikers, zichtbare lock-eigenaar, concurrerende editor, annuleren, reconnect en vrijgave na afsluiten                                                      |
 | 7     | `e2e/collaboration.spec.ts`                    | Echte create/update/delete in een tweede browser; lijst/kaart/details verversen; gemiste update ophalen na reconnect; geen dubbele kaartitems                      |
 | 8     | `e2e/issues.spec.ts`                           | Verwijderbevestiging annuleren/accepteren, persistent verdwijnen, unauthenticated mutaties en verboden admin-actie                                                 |
-| 9     | `e2e/admin.spec.ts`                            | Rol wijzigen; categorie/tag/tekst beheren; ongeldige categorie en verwijdering van gebruikte categorie geweigerd; rolgrenzen                                       |
+| 9     | `e2e/admin.spec.ts`                            | Rol wijzigen; categorie/tag/tekst beheren; icoon kiezen voor een categorie; ongeldige categorie en verwijdering van gebruikte categorie geweigerd; rolgrenzen      |
 | 10    | `e2e/password-reset.spec.ts`                   | Mail ontvangen, resetlink, nieuw wachtwoord, oud wachtwoord geweigerd, verlopen/hergebruikte/ongeldige links en gelijke melding voor onbekend account              |
 
 Groepen 4 en 5 draaien op desktop (1440×1000) en mobiel (390×844). De marker-test
