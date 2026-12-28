@@ -86,6 +86,12 @@ for (const viewport of [
     await expect.poll(() => new URL(page.url()).pathname).toBe("/kaart/101");
     expect(new URL(page.url()).search).toBe(query);
     await expect(app.issueMap.details.heading("E2E Point")).toBeVisible();
+    // Centred on the map, not the window, so it never covers the issue panel.
+    const summary = (await app.issueMap.filters.count(1).boundingBox())!;
+    const map = (await page.getByTestId("issue-map").boundingBox())!;
+    expect(
+      Math.abs(summary.x + summary.width / 2 - (map.x + map.width / 2)),
+    ).toBeLessThan(2);
     await app.issueMap.filters.count(1).click();
     await expect(page).not.toHaveURL(/cat=|tag=/);
     await app.issueMap.goto(undefined, "?cat=102&tag=e2e-route");

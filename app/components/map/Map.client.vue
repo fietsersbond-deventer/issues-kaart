@@ -2,6 +2,7 @@
   <ol-map
     ref="mapRef"
     data-testid="issue-map"
+    class="position-relative"
     :class="{ 'map-small': isMapSmall, 'map-very-small': isMapVerySmall }"
     :controls="[]"
   >
