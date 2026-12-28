@@ -164,6 +164,20 @@ describe("IconSelector", () => {
     expect(shownIcons()).toEqual(["tabler:bike", "mdi-bike-1"]);
   });
 
+  it("zoekt met een gekozen tag alleen binnen die tag", async () => {
+    await mountSelector();
+    // De tweede invoer is de tag; alleen de even nummers hebben "transport".
+    await wrapper.findAll("input")[1]!.setValue("transport");
+    await search("bike-1");
+    expect(shownIcons()).toEqual([
+      "mdi-bike-10",
+      "mdi-bike-12",
+      "mdi-bike-14",
+      "mdi-bike-16",
+      "mdi-bike-18",
+    ]);
+  });
+
   it("toont weer alle iconen na het wissen van de zoekterm", async () => {
     await mountSelector();
     await search("tabler:bike");

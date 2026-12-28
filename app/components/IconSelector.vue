@@ -137,38 +137,17 @@ const categoryOptions = computed(() => {
   return getTagOptions(allIcons.value);
 });
 
-// Base icon set to work with
-const baseIcons = computed(() => {
-  if (allIcons.value.length > 0) {
-    return allIcons.value.map((icon) => icon.name);
-  }
-  return [];
-});
-
 // Filter icons based on search and tag
 const filteredIcons = computed(() => {
-  let icons = baseIcons.value;
+  const tag = selectedCategory.value;
+  const icons = tag ? getIconsByTag(allIcons.value, tag) : allIcons.value;
+  if (!searchQuery.value) return icons.map((icon) => icon.name);
 
-  // Apply tag filter if we have the full icon set
-  if (selectedCategory.value && allIcons.value.length > 0) {
-    const tagIcons = getIconsByTag(allIcons.value, selectedCategory.value);
-    icons = tagIcons.map((icon) => icon.name);
-  }
-
-  // Apply search filter
-  if (searchQuery.value) {
-    if (allIcons.value.length > 0) {
-      const searchResults = searchIcons(allIcons.value, searchQuery.value);
-      icons = searchResults.map((icon) => icon.name);
-    } else {
-      const query = searchQuery.value.toLowerCase();
-      icons = icons.filter((icon) => icon.toLowerCase().includes(query));
-    }
-    const direct = typedIcon.value ? [typedIcon.value] : [];
-    icons = [...new Set([...direct, ...icons, ...remoteIcons.value])];
-  }
-
-  return icons;
+  const direct = typedIcon.value ? [typedIcon.value] : [];
+  const found = searchIcons(icons, searchQuery.value).map((icon) => icon.name);
+  // Iconify geeft geen tags mee, dus die resultaten passen niet bij een tag.
+  const remote = tag ? [] : remoteIcons.value;
+  return [...new Set([...direct, ...found, ...remote])];
 });
 
 // For display purposes (to prevent UI freeze with too many icons)
