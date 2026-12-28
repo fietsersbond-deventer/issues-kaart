@@ -166,11 +166,25 @@ function imageResponse(
 }
 
 function stubFetch(response: () => Response | Promise<Response>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => response()),
-  );
+  const fetchMock = vi.fn(async (_url: URL) => response());
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
+
+// Hostnamen krijgen een openbaar adres, behalve intern.test. Een IP-adres
+// blijft zichzelf, zoals bij de echte lookup.
+vi.mock("node:dns/promises", () => ({
+  lookup: async (host: string) => [
+    {
+      address:
+        host === "intern.test"
+          ? "10.0.0.5"
+          : host.endsWith(".test")
+            ? "93.184.215.14"
+            : host,
+    },
+  ],
+}));
 
 // ---------------------------------------------------------------------------
 // Tests: GeoJSON verwerken
@@ -758,6 +772,74 @@ describe("afbeeldingen ophalen en bewaren", () => {
       await expect(downloadImage("https://img.test/a")).rejects.toThrow(
         message,
       );
+    });
+  });
+
+  describe("downloadImage: adressen en omvang", () => {
+    it.each([
+      "http://127.0.0.1:3000/a.png",
+      "http://[::1]/a.png",
+      "http://[::ffff:127.0.0.1]/a.png",
+      "http://169.254.169.254/a.png",
+      "https://intern.test/a.png",
+    ])("weigert het interne adres %s", async (url) => {
+      const fetchMock = stubFetch(() => imageResponse());
+      await expect(downloadImage(url)).rejects.toThrow("intern adres");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("volgt een doorverwijzing naar een openbaar adres", async () => {
+      const fetchMock = stubFetch(() => imageResponse());
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "/b.png" } }),
+      );
+      expect(await downloadImage("https://img.test/a.png")).toHaveLength(3);
+      expect(String(fetchMock.mock.lastCall![0])).toBe(
+        "https://img.test/b.png",
+      );
+    });
+
+    it("weigert een doorverwijzing naar een intern adres", async () => {
+      const fetchMock = stubFetch(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "http://127.0.0.1:3000/" },
+          }),
+      );
+      await expect(downloadImage("https://img.test/a.png")).rejects.toThrow(
+        "intern adres",
+      );
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it("stopt na te veel doorverwijzingen", async () => {
+      stubFetch(
+        () =>
+          new Response(null, { status: 302, headers: { location: "/a.png" } }),
+      );
+      await expect(downloadImage("https://img.test/a.png")).rejects.toThrow(
+        "Te veel doorverwijzingen",
+      );
+    });
+
+    it("stopt met lezen zodra de grens bereikt is", async () => {
+      const chunk = new Uint8Array(10 * 1024 * 1024);
+      let chunks = 0;
+      const endless = new ReadableStream({
+        pull(controller) {
+          chunks++;
+          controller.enqueue(chunk);
+        },
+      });
+      stubFetch(
+        () =>
+          new Response(endless, { headers: { "content-type": "image/png" } }),
+      );
+      await expect(downloadImage("https://img.test/a.png")).rejects.toThrow(
+        "groter dan 50 MB",
+      );
+      expect(chunks).toBeLessThan(10);
     });
   });
 
