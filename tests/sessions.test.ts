@@ -4,7 +4,8 @@
 // alleen de tabellen users en refresh_tokens opnieuw aangemaakt, met één
 // gebruiker "jan".
 import { createHash } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { Peer } from "crossws";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 process.env.NUXT_DB_PATH = ":memory:";
 
@@ -16,6 +17,7 @@ const {
   revokeSession,
   revokeAllUserSessions,
 } = await import("../server/utils/sessions");
+const { closePeer, openPeer } = await import("../server/realtime/gateway");
 
 const db = getDb();
 
@@ -182,5 +184,22 @@ describe("sessies intrekken", () => {
 
     expect(findSessionUser(own)).toBeUndefined();
     expect(findSessionUser(other)?.id).toBe(2);
+  });
+
+  it("sluit daarbij de live verbindingen van die gebruiker", () => {
+    const connect = (userId: number) => {
+      const peer = { close: vi.fn(), send: vi.fn() } as unknown as Peer;
+      openPeer(peer, { id: userId, username: "x", name: null, role: "user" });
+      return peer;
+    };
+    const own = connect(USER_ID);
+    const other = connect(2);
+
+    revokeAllUserSessions(USER_ID);
+
+    expect(own.close).toHaveBeenCalledOnce();
+    expect(other.close).not.toHaveBeenCalled();
+    closePeer(own);
+    closePeer(other);
   });
 });
