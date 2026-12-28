@@ -208,7 +208,6 @@ export default defineNuxtConfig({
       prefixComposables: true,
       ssrClientHints: {
         viewportSize: true,
-        reloadOnFirstRequest: true,
       },
     },
     vuetifyOptions: {
