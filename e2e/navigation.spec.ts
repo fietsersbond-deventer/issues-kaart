@@ -110,7 +110,10 @@ test("3 — mobile editor remains usable", async ({ app, page }) => {
   await page.mouse.down();
   await page.mouse.move(195, 200, { steps: 5 });
   await page.mouse.up();
-  await expect(
-    page.getByRole("button", { name: "Onderpaneel inklappen" }),
-  ).toBeVisible();
+  const collapse = page.getByRole("button", { name: "Onderpaneel inklappen" });
+  await expect(collapse).toBeVisible();
+
+  // Een klik zonder slepen klapt het paneel in.
+  await collapse.click();
+  await expect(handle).toBeVisible();
 });

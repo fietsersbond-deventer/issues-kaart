@@ -35,6 +35,7 @@
         @pointerdown="startDrag"
         @pointermove="onDrag"
         @lostpointercapture="endDrag"
+        @click="!isDragging && toggleSheetHeight()"
         @keydown.enter.prevent="toggleSheetHeight"
         @keydown.space.prevent="toggleSheetHeight"
       >
@@ -52,13 +53,20 @@
 </template>
 
 <script setup lang="ts">
-const { sheetHeight, sheetContentRef, startDrag, onDrag, endDrag, setHeight } =
-  useBottomSheet({
-    defaultHeight: 50,
-    minHeight: 20,
-    maxHeight: 75,
-    snapPoints: [40, 75],
-  });
+const {
+  sheetHeight,
+  sheetContentRef,
+  isDragging,
+  startDrag,
+  onDrag,
+  endDrag,
+  setHeight,
+} = useBottomSheet({
+  defaultHeight: 50,
+  minHeight: 20,
+  maxHeight: 75,
+  snapPoints: [40, 75],
+});
 
 const { open: menuOpen } = useMapMenu();
 menuOpen.value = false;
