@@ -263,3 +263,37 @@ test("zonder open beheeronderdelen ziet een gewone gebruiker geen Beheer", async
   await page.goto("/admin");
   await expect(page).not.toHaveURL(/\/admin/);
 });
+
+test("iconenkiezer: iconen blijven staan en zijn te kiezen voor een categorie", async ({
+  app,
+  page,
+  request,
+}) => {
+  // De lijst met MDI-iconen komt van GitHub; hier vervangen door drie iconen.
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.fulfill({
+      json: [{ name: "bike" }, { name: "car" }, { name: "tree" }],
+    }),
+  );
+  await app.loginPage.login("admin@example.test");
+  await app.categories.goto();
+  await app.categories.create();
+  await app.categories.name.fill("E2E Met icoon");
+  await expect(app.categories.iconButton("mdi-tree")).toBeVisible();
+  // Iconen verdwenen eerder pas kort nadat ze getoond werden.
+  await page.waitForTimeout(1_000);
+  for (const icon of ["mdi-bike", "mdi-car", "mdi-tree"])
+    await expect(
+      app.categories.iconButton(icon).locator(".iconify"),
+    ).toBeVisible();
+
+  await app.categories.iconButton("mdi-bike").click();
+  await app.categories.submit();
+  await expect(app.categories.cell("E2E Met icoon")).toBeVisible();
+  const categories = await (await request.get("/api/legends")).json();
+  expect(
+    categories.find(
+      (category: { name: string }) => category.name === "E2E Met icoon",
+    ).icon,
+  ).toBe("mdi-bike");
+});

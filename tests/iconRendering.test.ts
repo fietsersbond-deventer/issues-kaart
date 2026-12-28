@@ -2,13 +2,11 @@
 //
 // Tests voor het tonen, kiezen en tekenen van iconen, en voor het
 // Street View-blok in de Quill-editor:
-// - ValidatedIcon.vue: toont een MDI- of Iconify-icoon en meldt ontbrekende;
 // - IconSelector.vue: raster met iconen om uit te kiezen, met zoeken;
 // - iconCanvas: tekent een icoon in een gekleurde cirkel als PNG;
 // - streetViewEmbedBlot: leert Quill het Street View-blok kennen.
 //
 // Nep zijn:
-// - window.getComputedStyle: zegt of het MDI-lettertype een teken heeft;
 // - fetch (MDI-metadata) en $fetch (zoeken bij Iconify);
 // - @iconify/vue loadIcon: geeft een icoon van 32 bij 16;
 // - canvas en Image: de canvas onthoudt de getekende cirkels, Image laadt
@@ -28,7 +26,6 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, uiStubs } from "./helpers/ui";
-import ValidatedIcon from "../app/components/ValidatedIcon.vue";
 import IconSelector from "../app/components/IconSelector.vue";
 import {
   createFallbackIconDataUrl,
@@ -64,73 +61,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Laat getComputedStyle voor de ::before van een MDI-icoon `content` geven. */
-function mdiCssContent(content: string) {
-  return vi.spyOn(window, "getComputedStyle").mockReturnValue({
-    getPropertyValue: () => content,
-  } as unknown as CSSStyleDeclaration);
-}
-
-/** Een MDI-teken uit het lettertype, zoals de CSS dat geeft. */
-const MDI_GLYPH = '"glyph"';
-
-// ---------------------------------------------------------------------------
-// ValidatedIcon
-// ---------------------------------------------------------------------------
-
-describe("ValidatedIcon", () => {
-  /** Zo lang wacht de component voordat hij de CSS van het icoon leest. */
-  const VALIDATION_DELAY_MS = 100;
-
-  async function mountIcon(icon: string) {
-    const wrapper = mount(ValidatedIcon, {
-      props: { icon },
-      global: { stubs: { VIcon: true, Icon: true } },
-    });
-    wrappers.push(wrapper);
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(VALIDATION_DELAY_MS + 1);
-    return wrapper;
-  }
-
-  it("keurt een MDI-icoon goed als het lettertype een teken heeft", async () => {
-    mdiCssContent(MDI_GLYPH);
-    const wrapper = await mountIcon("bike");
-    expect(wrapper.vm.isValid).toBe(true);
-  });
-
-  it("ruimt het tijdelijke testelement op", async () => {
-    mdiCssContent(MDI_GLYPH);
-    await mountIcon("bike");
-    expect(document.querySelector("i.mdi")).toBeNull();
-  });
-
-  it("meldt een ontbrekend MDI-icoon met mdi- voor de naam en toont de reserveweergave", async () => {
-    mdiCssContent("none");
-    const wrapper = await mountIcon("missing");
-    expect(wrapper.emitted("iconNotFound")).toEqual([["mdi-missing"]]);
-    expect(wrapper.vm.showingFallback).toBe(true);
-  });
-
-  it("controleert opnieuw als het icoon verandert", async () => {
-    const style = mdiCssContent(MDI_GLYPH);
-    const wrapper = await mountIcon("bike");
-    style.mockReturnValue({
-      getPropertyValue: () => "none",
-    } as unknown as CSSStyleDeclaration);
-    await wrapper.setProps({ icon: "mdi-missing" });
-    await vi.advanceTimersByTimeAsync(VALIDATION_DELAY_MS + 1);
-    expect(wrapper.emitted("iconNotFound")).toEqual([["mdi-missing"]]);
-  });
-
-  it("toont een Iconify-icoon zonder de CSS te controleren", async () => {
-    const style = mdiCssContent("none");
-    const wrapper = await mountIcon("tabler:bike");
-    expect(wrapper.findComponent({ name: "Icon" }).exists()).toBe(true);
-    expect(style).not.toHaveBeenCalled();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // IconSelector
 // ---------------------------------------------------------------------------
@@ -141,11 +71,10 @@ describe("IconSelector", () => {
   /** Zo lang wacht de keuzelijst na typen voordat hij Iconify doorzoekt. */
   const SEARCH_DELAY_MS = 300;
 
-  /** Toont alleen de naam van het icoon en kan icon-not-found uitsturen. */
+  /** Toont alleen de naam van het icoon. */
   const IconStub = defineComponent({
-    name: "ValidatedIconStub",
+    name: "AppIconStub",
     props: ["icon"],
-    emits: ["icon-not-found"],
     template: "<span>{{ icon }}</span>",
   });
   const Tooltip = defineComponent({
@@ -183,7 +112,7 @@ describe("IconSelector", () => {
           VTooltip: Tooltip,
           VPagination: Field,
           VProgressCircular: true,
-          ValidatedIcon: IconStub,
+          AppIcon: IconStub,
         },
       },
     });
@@ -233,15 +162,6 @@ describe("IconSelector", () => {
     );
     // Eerst de getypte naam, dan de resultaten; mdi:bike-1 wordt mdi-bike-1.
     expect(shownIcons()).toEqual(["tabler:bike", "mdi-bike-1"]);
-  });
-
-  it("verbergt een icoon dat niet getoond kan worden", async () => {
-    await mountSelector();
-    wrapper
-      .findAllComponents(IconStub)[0]!
-      .vm.$emit("icon-not-found", "mdi-bike-0");
-    await flushPromises();
-    expect(shownIcons()).not.toContain("mdi-bike-0");
   });
 
   it("toont weer alle iconen na het wissen van de zoekterm", async () => {
