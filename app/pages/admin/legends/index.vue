@@ -93,7 +93,12 @@ async function save(
   try {
     if (editedLegend.value) {
       // Updating
-      await update(editedLegend.value.id, legendItem);
+      // undefined valt weg uit de JSON; alleen null wist een weggehaald icoon.
+      await update(editedLegend.value.id, {
+        ...legendItem,
+        icon: legendItem.icon ?? null,
+        icon_data_url: legendItem.icon_data_url ?? null,
+      });
     } else {
       // Creating
       await create(legendItem);
