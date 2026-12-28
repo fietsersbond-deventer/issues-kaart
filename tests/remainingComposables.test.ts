@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 //
 // Tests voor kleine composables: de kaart-eventbus delen tussen
-// componenten, het zijpaneel, de gedeelde snackbar, de socialmediapreview van
-// een onderwerp en de queryopmaak van de router.
+// componenten, het zijpaneel, de socialmediapreview van een onderwerp en de
+// queryopmaak van de router.
 //
 // Echt zijn Vue (provide/inject) en mitt. Nep zijn de Nuxt-functies:
 // - useState: een gewone ref per sleutel (uit vueGlobals);
-// - useSnackbar: onthoudt alleen welke meldingen getoond moesten worden;
 // - useHead: onthoudt de callback, zodat de test de actuele metadata kan lezen;
 // - useRequestURL: altijd op https://example.test;
 // - useRuntimeConfig: organisatie "Test Organization".
@@ -17,7 +16,6 @@ import { vueGlobals } from "./helpers/vue";
 import type { Issue } from "../shared/types/Issue";
 import { useMapEventBus } from "../app/composables/useMapEventBus";
 import { useMapMenu } from "../app/composables/useMapMenu";
-import { useSharedSnackbar } from "../app/composables/useSharedSnackbar";
 import { useIssueOpenGraph } from "../app/composables/useIssueOpenGraph";
 import router from "../app/router.options";
 
@@ -117,32 +115,6 @@ describe("zijpaneel", () => {
     first.open.value = true;
 
     expect(second.open.value).toBe(true);
-  });
-});
-
-describe("gedeelde snackbar", () => {
-  const showMessage = vi.fn();
-  const showPersistent = vi.fn();
-
-  beforeEach(() => {
-    showMessage.mockClear();
-    showPersistent.mockClear();
-    vi.stubGlobal("useSnackbar", () => ({ showMessage, showPersistent }));
-  });
-
-  it("geeft een korte melding door", () => {
-    useSharedSnackbar().showMessage("Saved");
-    expect(showMessage).toHaveBeenCalledWith("Saved");
-  });
-
-  it("toont een blijvende melding standaard als waarschuwing", () => {
-    useSharedSnackbar().showPersistent("Offline");
-    expect(showPersistent).toHaveBeenCalledWith("Offline", "warning");
-  });
-
-  it("toont een blijvende melding in de gekozen kleur", () => {
-    useSharedSnackbar().showPersistent("Other", "info");
-    expect(showPersistent).toHaveBeenCalledWith("Other", "info");
   });
 });
 
