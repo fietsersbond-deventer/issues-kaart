@@ -14,6 +14,8 @@ import {
 import { sanitizeHtml } from "~~/server/utils/sanitizeHtml";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { getDb } from "~~/server/utils/db";
+import { withTransaction } from "~~/server/utils/withTransaction";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import {
@@ -246,20 +248,17 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
   const insertIssue = db.prepare(
     "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
-  let tag: string;
   const report = { issuesWithImage: 0, images: 0, removedImages: 0 };
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  const tag = withTransaction(db, () => {
     // Every import gets its own tag, so its issues can be found afterwards.
     const importTag = createImportTag(
       db,
       {
         label: `Import ${fileName} (${when})`,
-        description: `Onderwerpen geïmporteerd uit ${fileName} door ${user?.name || user?.username || "onbekend"} op ${when}.`,
+        description: `Onderwerpen geïmporteerd uit ${fileName} door ${getUserDisplayName(user)} op ${when}.`,
       },
       importedAt,
     );
-    tag = importTag.tag;
     const legendIds = new Map<string, number>();
     const createdLegends = new Map<string, number>();
     for (const [value, target] of entries) {
@@ -303,11 +302,8 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         ...(tagsByValue.get(issue.tagValue) ?? []),
       ]);
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+    return importTag.tag;
+  });
   console.log(
     `[import] ${issues.length} issues saved with tag ${tag}: ${report.issuesWithImage} with ${report.images} image(s), ${report.removedImages} removed by the sanitizer`,
   );
@@ -316,7 +312,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
   // One notification for the whole import instead of one per issue.
   emitEvent("issues:imported", {
     count: issues.length,
-    createdBy: user?.name || user?.username || "Onbekend",
+    createdBy: getUserDisplayName(user),
     createdByUserId: user?.id || 0,
   });
   return {

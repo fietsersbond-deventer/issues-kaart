@@ -1,25 +1,11 @@
 import { getDb } from "~~/server/utils/db";
-import { getIssueIdFromIdentifier } from "~~/server/utils/issueSlugs";
+import { requireIssueId } from "~~/server/utils/requireIssueId";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
 
-  const identifier = getRouterParam(event, "id");
-  if (!identifier) {
-    throw createError({
-      statusCode: 400,
-      message: "Issue ID is required",
-    });
-  }
-
   const db = getDb();
-  const issueId = getIssueIdFromIdentifier(db, identifier);
-  if (issueId === null) {
-    throw createError({
-      statusCode: 404,
-      message: `Issue with ID or slug ${identifier} not found`,
-    });
-  }
+  const issueId = requireIssueId(event, db);
 
   const row = db
     .prepare(
@@ -39,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!row) {
     throw createError({
       statusCode: 404,
-      message: `Issue with ID ${identifier} not found`,
+      message: `Issue with ID ${issueId} not found`,
     });
   }
 

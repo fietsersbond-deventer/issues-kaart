@@ -1,4 +1,5 @@
 import { getDb } from "~~/server/utils/db";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { createComment } from "~~/server/utils/comments";
 import { emitEvent } from "~~/server/utils/serverEvents";
 
@@ -23,7 +24,7 @@ export default defineEventHandler(async (event) => {
     body: body?.body,
   });
 
-  const createdBy = user?.name || user?.username || "Onbekend";
+  const createdBy = getUserDisplayName(user);
   const createdByUserId = user?.id ?? 0;
 
   emitEvent("comment:created", {

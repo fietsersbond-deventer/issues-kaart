@@ -1,26 +1,13 @@
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
-import { getIssueIdFromIdentifier } from "~~/server/utils/issueSlugs";
+import { requireIssueId } from "~~/server/utils/requireIssueId";
+import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
 
-  const id = getRouterParam(event, "id");
-  if (!id) {
-    throw createError({
-      statusCode: 400,
-      message: "Issue ID is required",
-    });
-  }
-
   const db = getDb();
-  const issueId = getIssueIdFromIdentifier(db, id);
-  if (issueId === null) {
-    throw createError({
-      statusCode: 404,
-      message: `Issue with ID or slug ${id} not found`,
-    });
-  }
+  const issueId = requireIssueId(event, db);
 
   // Get the issue title before deletion
   const issue = db
@@ -29,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!issue) {
     throw createError({
       statusCode: 404,
-      message: `Issue with ID ${id} not found`,
+      message: `Issue with ID ${issueId} not found`,
     });
   }
 
@@ -37,13 +24,13 @@ export default defineEventHandler(async (event) => {
   if (result.changes === 0) {
     throw createError({
       statusCode: 404,
-      message: `Issue with ID ${id} not found`,
+      message: `Issue with ID ${issueId} not found`,
     });
   }
 
   // Emit with user info
   const user = event.context.user;
-  const deletedBy = user?.name || user?.username || "Onbekend";
+  const deletedBy = getUserDisplayName(user);
   const deletedByUserId = user?.id || 0;
   emitEvent("issue:deleted", {
     id: issueId,
