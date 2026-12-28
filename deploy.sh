@@ -47,10 +47,8 @@ rsync -avz server/database/ "$DEPLOYMENT_TARGET/server/database/"
 # ssh runs a non-interactive shell, which skips ~/.bashrc (and thus nvm) by default, so source nvm explicitly
 NVM_INIT='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"'
 
-# Herstart alleen deze app; andere apps van hetzelfde account blijven draaien.
-# Zonder PM2_APP_NAME worden alle apps herstart, zoals voorheen.
-PM2_TARGET="${PM2_APP_NAME:-all}"
-echo "Restarting PM2 app '$PM2_TARGET' on remote..."
-ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; pm2 restart '$PM2_TARGET'"
+# Alle afdelingen draaien uit dezelfde map, dus elke deploy raakt alle apps.
+echo "Restarting all PM2 apps on remote..."
+ssh "${DEPLOYMENT_TARGET%%:*}" "$NVM_INIT; pm2 restart all"
 
 echo "Deployment and restart complete."
