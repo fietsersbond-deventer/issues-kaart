@@ -32,10 +32,9 @@
         :aria-label="
           isSheetExpanded ? 'Onderpaneel inklappen' : 'Onderpaneel uitklappen'
         "
-        @touchstart="startDrag"
-        @touchmove="onDrag"
-        @touchend="endDrag"
-        @mousedown="startDragMouse"
+        @pointerdown="startDrag"
+        @pointermove="onDrag"
+        @lostpointercapture="endDrag"
         @keydown.enter.prevent="toggleSheetHeight"
         @keydown.space.prevent="toggleSheetHeight"
       >
@@ -53,20 +52,13 @@
 </template>
 
 <script setup lang="ts">
-const {
-  sheetHeight,
-  sheetContentRef,
-  startDrag,
-  onDrag,
-  endDrag,
-  startDragMouse,
-  setHeight,
-} = useBottomSheet({
-  defaultHeight: 50,
-  minHeight: 20,
-  maxHeight: 75,
-  snapPoints: [40, 75],
-});
+const { sheetHeight, sheetContentRef, startDrag, onDrag, endDrag, setHeight } =
+  useBottomSheet({
+    defaultHeight: 50,
+    minHeight: 20,
+    maxHeight: 75,
+    snapPoints: [40, 75],
+  });
 
 const { open: menuOpen } = useMapMenu();
 menuOpen.value = false;
@@ -120,6 +112,7 @@ function toggleSheetHeight() {
   border-top-right-radius: 16px;
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 .drag-handle:active {

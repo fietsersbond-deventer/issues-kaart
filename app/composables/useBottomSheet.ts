@@ -1,132 +1,63 @@
-export interface BottomSheetOptions {
-  defaultHeight?: number;
-  minHeight?: number;
-  maxHeight?: number;
-  snapPoints?: number[];
-  snapThreshold?: number;
-  autoScrollToTop?: boolean;
+interface BottomSheetOptions {
+  defaultHeight: number;
+  minHeight: number;
+  maxHeight: number;
+  snapPoints: number[];
 }
 
-export function useBottomSheet(options: BottomSheetOptions = {}) {
-  const {
-    defaultHeight = 30,
-    minHeight = 10,
-    maxHeight = 75,
-    snapPoints = [30, 75],
-    snapThreshold = 10, // Only snap if within 10% of a snap point
-    autoScrollToTop = true, // Auto scroll to top when selected issue changes
-  } = options;
+/** Binnen deze afstand (in procentpunten) springt het paneel naar een vaste hoogte. */
+const SNAP_DISTANCE = 10;
 
+/** Het onderpaneel op mobiel; alle hoogtes zijn percentages van het scherm. */
+export function useBottomSheet({
+  defaultHeight,
+  minHeight,
+  maxHeight,
+  snapPoints,
+}: BottomSheetOptions) {
   const sheetHeight = ref(defaultHeight);
-  const startY = ref(0);
-  const initialHeight = ref(0);
-  const isDragging = ref(false);
+  let startY = 0;
+  let startHeight = 0;
   const sheetContentRef = ref<HTMLElement | null>(null);
 
   const { selectedId } = storeToRefs(useSelectedIssue());
   const { mobile } = useVDisplay();
 
   // Scroll to top when selected issue changes in mobile mode
-  if (autoScrollToTop) {
-    watch(selectedId, () => {
-      nextTick(() => {
-        scrollToTop();
-      });
-    });
-  }
-
-  function scrollToTop(behavior: ScrollBehavior = "smooth") {
-    if (mobile.value && sheetContentRef.value) {
-      sheetContentRef.value.scrollTo({
-        top: 0,
-        behavior,
-      });
+  watch(selectedId, async () => {
+    await nextTick();
+    if (mobile.value) {
+      sheetContentRef.value?.scrollTo({ top: 0, behavior: "smooth" });
     }
+  });
+
+  // De greep houdt de aanwijzer vast, zodat het slepen doorgaat buiten de greep.
+  function startDrag(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    startY = event.clientY;
+    startHeight = sheetHeight.value;
   }
 
-  // Touch event handlers
-  function startDrag(event: TouchEvent) {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-    if (event.touches[0]) {
-      startY.value = event.touches[0].clientY;
-      initialHeight.value = sheetHeight.value;
-    }
+  function onDrag(event: PointerEvent) {
+    const handle = event.currentTarget as Element;
+    // Een tweede vinger wordt door de browser ook vastgehouden.
+    if (!event.isPrimary || !handle.hasPointerCapture(event.pointerId)) return;
+    const deltaY = startY - event.clientY;
+    setHeight(startHeight + (deltaY / window.innerHeight) * 100);
   }
 
-  function onDrag(event: TouchEvent) {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-    if (event.touches[0]) {
-      const deltaY = startY.value - event.touches[0].clientY;
-      const deltaPercentage = (deltaY / window.innerHeight) * 100;
-      sheetHeight.value = Math.min(
-        Math.max(initialHeight.value + deltaPercentage, minHeight),
-        maxHeight,
-      );
-    }
-  }
-
-  function endDrag() {
-    snapToHeight();
-  }
-
-  // Mouse event handlers
-  function startDragMouse(event: MouseEvent) {
-    event.preventDefault();
-    isDragging.value = true;
-    startY.value = event.clientY;
-    initialHeight.value = sheetHeight.value;
-
-    document.addEventListener("mousemove", onDragMouse);
-    document.addEventListener("mouseup", endDragMouse);
-  }
-
-  function onDragMouse(event: MouseEvent) {
-    if (!isDragging.value) return;
-
-    const deltaY = startY.value - event.clientY;
-    const deltaPercentage = (deltaY / window.innerHeight) * 100;
-    sheetHeight.value = Math.min(
-      Math.max(initialHeight.value + deltaPercentage, minHeight),
-      maxHeight,
+  function endDrag(event: PointerEvent) {
+    if (!event.isPrimary) return;
+    const distanceTo = (height: number) => Math.abs(sheetHeight.value - height);
+    const closest = snapPoints.reduce((a, b) =>
+      distanceTo(b) < distanceTo(a) ? b : a,
     );
-  }
-
-  function endDragMouse() {
-    isDragging.value = false;
-    document.removeEventListener("mousemove", onDragMouse);
-    document.removeEventListener("mouseup", endDragMouse);
-    snapToHeight();
-  }
-
-  function snapToHeight() {
-    // Find the closest snap point
-    if (snapPoints.length === 0) return;
-
-    const closestSnap = snapPoints.reduce((closest, snapPoint) => {
-      const currentDistance = Math.abs(sheetHeight.value - snapPoint);
-      const closestDistance = Math.abs(sheetHeight.value - closest);
-      return currentDistance < closestDistance ? snapPoint : closest;
-    });
-
-    const distanceToClosest = Math.abs(sheetHeight.value - closestSnap);
-
-    // Only snap if within threshold
-    if (distanceToClosest <= snapThreshold) {
-      sheetHeight.value = closestSnap;
-    }
-    // Otherwise, keep the current height (no snapping)
+    if (distanceTo(closest) <= SNAP_DISTANCE) sheetHeight.value = closest;
   }
 
   function setHeight(height: number) {
     sheetHeight.value = Math.min(Math.max(height, minHeight), maxHeight);
-  }
-
-  function reset() {
-    sheetHeight.value = defaultHeight;
   }
 
   return {
@@ -135,9 +66,6 @@ export function useBottomSheet(options: BottomSheetOptions = {}) {
     startDrag,
     onDrag,
     endDrag,
-    startDragMouse,
     setHeight,
-    reset,
-    scrollToTop,
   };
 }

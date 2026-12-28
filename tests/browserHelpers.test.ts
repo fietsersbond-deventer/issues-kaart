@@ -244,9 +244,9 @@ describe("isExistingIssue en isNewIssue", () => {
 // ---------------------------------------------------------------------------
 
 describe("useBottomSheet", () => {
-  // Standaardinstellingen, in procenten van de schermhoogte.
-  const DEFAULT_HEIGHT = 30;
-  const MIN_HEIGHT = 10;
+  // Dezelfde instellingen als LayoutMobile, in procenten van de schermhoogte.
+  const DEFAULT_HEIGHT = 50;
+  const MIN_HEIGHT = 20;
   const MAX_HEIGHT = 75;
 
   const selectedId = ref(1);
@@ -257,18 +257,41 @@ describe("useBottomSheet", () => {
     vi.stubGlobal("storeToRefs", (store: unknown) => store);
     vi.stubGlobal("useSelectedIssue", () => ({ selectedId }));
     vi.stubGlobal("useVDisplay", () => ({ mobile: ref(true) }));
-    return scope.run(() => useBottomSheet())!;
+    return scope.run(() =>
+      useBottomSheet({
+        defaultHeight: DEFAULT_HEIGHT,
+        minHeight: MIN_HEIGHT,
+        maxHeight: MAX_HEIGHT,
+        snapPoints: [40, 75],
+      }),
+    )!;
   }
 
-  /** Hoeveel procent het paneel groeit als je `pixels` omhoog sleept. */
-  const percentFor = (pixels: number) => (pixels / window.innerHeight) * 100;
+  /** De greep; jsdom kent geen pointer capture, dus die is nagebootst. */
+  function createHandle() {
+    const captured = new Set<number>();
+    return {
+      setPointerCapture: (id: number) => captured.add(id),
+      hasPointerCapture: (id: number) => captured.has(id),
+      release: (id: number) => captured.delete(id),
+    };
+  }
 
-  const touch = (clientY: number) =>
-    ({
-      cancelable: true,
-      preventDefault: vi.fn(),
-      touches: [{ clientY }],
-    }) as unknown as TouchEvent;
+  /** `height`: op welke schermhoogte (in procenten) de aanwijzer staat. */
+  function pointer(
+    currentTarget: ReturnType<typeof createHandle>,
+    height: number,
+    options: Partial<PointerEvent> = {},
+  ) {
+    return {
+      currentTarget,
+      clientY: window.innerHeight * (1 - height / 100),
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      ...options,
+    } as unknown as PointerEvent;
+  }
 
   it("begint op de standaardhoogte", () => {
     expect(useSheet().sheetHeight.value).toBe(DEFAULT_HEIGHT);
@@ -283,74 +306,61 @@ describe("useBottomSheet", () => {
     expect(sheet.sheetHeight.value).toBe(height);
   });
 
-  // De vaste hoogtes zijn 30 en 75; het paneel springt naar de dichtstbijzijnde
+  it("volgt de aanwijzer tijdens het slepen", () => {
+    const sheet = useSheet();
+    const handle = createHandle();
+    sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));
+    sheet.onDrag(pointer(handle, 63));
+    expect(sheet.sheetHeight.value).toBeCloseTo(63);
+  });
+
+  // De vaste hoogtes zijn 40 en 75; het paneel springt naar de dichtstbijzijnde
   // als die binnen 10 procentpunt ligt.
   it.each([
-    { released: 34, snapped: 30 },
-    { released: 70, snapped: 75 },
+    { released: 44, result: 40 },
+    { released: 70, result: 75 },
+    { released: 57, result: 57 },
   ])(
-    "springt na loslaten op $released naar de vaste hoogte $snapped",
-    ({ released, snapped }) => {
+    "staat na loslaten op $released op hoogte $result",
+    ({ released, result }) => {
       const sheet = useSheet();
-      sheet.setHeight(released);
-      sheet.endDrag();
-      expect(sheet.sheetHeight.value).toBe(snapped);
+      const handle = createHandle();
+      sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));
+      sheet.onDrag(pointer(handle, released));
+      sheet.endDrag(pointer(handle, released));
+      expect(sheet.sheetHeight.value).toBeCloseTo(result);
     },
   );
 
-  it("blijft na slepen staan als er geen vaste hoogte dichtbij is", () => {
-    // 50 ligt van beide vaste hoogtes meer dan 10 af.
+  it("negeert bewegingen na het loslaten", () => {
     const sheet = useSheet();
-    sheet.setHeight(50);
-    sheet.endDrag();
-    expect(sheet.sheetHeight.value).toBe(50);
-  });
-
-  it("gaat terug naar de standaardhoogte na reset", () => {
-    const sheet = useSheet();
-    sheet.setHeight(50);
-    sheet.reset();
+    const handle = createHandle();
+    sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));
+    handle.release(1);
+    sheet.onDrag(pointer(handle, 70));
     expect(sheet.sheetHeight.value).toBe(DEFAULT_HEIGHT);
   });
 
-  it("groeit als je het met de muis omhoog sleept", () => {
+  it("sleept niet met de rechtermuisknop", () => {
     const sheet = useSheet();
-    sheet.startDragMouse(new MouseEvent("mousedown", { clientY: 100 }));
-    document.dispatchEvent(new MouseEvent("mousemove", { clientY: 0 }));
-    expect(sheet.sheetHeight.value).toBeCloseTo(
-      DEFAULT_HEIGHT + percentFor(100),
-    );
-    document.dispatchEvent(new MouseEvent("mouseup"));
+    const handle = createHandle();
+    sheet.startDrag(pointer(handle, DEFAULT_HEIGHT, { button: 2 }));
+    sheet.onDrag(pointer(handle, 70));
+    expect(sheet.sheetHeight.value).toBe(DEFAULT_HEIGHT);
   });
 
-  it("negeert muisbewegingen na het loslaten", () => {
+  it("negeert een tweede vinger, ook als die loslaat", () => {
     const sheet = useSheet();
-    sheet.startDragMouse(new MouseEvent("mousedown", { clientY: 100 }));
-    document.dispatchEvent(new MouseEvent("mousemove", { clientY: 0 }));
-    document.dispatchEvent(new MouseEvent("mouseup"));
-    const height = sheet.sheetHeight.value;
-    document.dispatchEvent(new MouseEvent("mousemove", { clientY: 700 }));
-    expect(sheet.sheetHeight.value).toBe(height);
-  });
-
-  it("groeit als je het met een vinger omhoog sleept", () => {
-    const sheet = useSheet();
-    sheet.startDrag(touch(100));
-    sheet.onDrag(touch(0));
-    sheet.endDrag();
-    expect(sheet.sheetHeight.value).toBeCloseTo(
-      DEFAULT_HEIGHT + percentFor(100),
-    );
-  });
-
-  it("voorkomt dat de pagina meescrolt tijdens slepen met een vinger", () => {
-    const sheet = useSheet();
-    const start = touch(100);
-    const move = touch(0);
-    sheet.startDrag(start);
-    sheet.onDrag(move);
-    expect(start.preventDefault).toHaveBeenCalled();
-    expect(move.preventDefault).toHaveBeenCalled();
+    const handle = createHandle();
+    const second = { pointerId: 2, isPrimary: false };
+    sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));
+    sheet.onDrag(pointer(handle, 70));
+    // Browsers houden een vinger vanzelf vast, ook zonder setPointerCapture.
+    handle.setPointerCapture(second.pointerId);
+    sheet.startDrag(pointer(handle, 70, second));
+    sheet.onDrag(pointer(handle, 30, second));
+    sheet.endDrag(pointer(handle, 30, second));
+    expect(sheet.sheetHeight.value).toBeCloseTo(70);
   });
 
   it("scrolt de inhoud naar boven als een ander onderwerp gekozen wordt", async () => {
