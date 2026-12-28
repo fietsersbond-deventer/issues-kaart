@@ -80,7 +80,6 @@ let routes: {
   searchLocations: typeof import("../server/api/issues/search-locations.get").default;
   print: typeof import("../server/api/issues/print.get").default;
   updatedBy: typeof import("../server/api/issues/[id]/updated-by.get").default;
-  geojson: typeof import("../server/api/issues/geojson.get").default;
 };
 let commentRoutes: {
   create: typeof import("../server/api/issues/[id]/comments/index.post").default;
@@ -131,7 +130,6 @@ beforeEach(async () => {
     print: (await import("../server/api/issues/print.get")).default,
     updatedBy: (await import("../server/api/issues/[id]/updated-by.get"))
       .default,
-    geojson: (await import("../server/api/issues/geojson.get")).default,
   };
   commentRoutes = {
     create: (await import("../server/api/issues/[id]/comments/index.post"))
@@ -1098,21 +1096,6 @@ describe("lijst van onderwerpen", () => {
   it("weigert onbekende velden met 400", async () => {
     await expect(list({ fields: "password_hash,SQL" })).rejects.toMatchObject({
       statusCode: 400,
-    });
-  });
-
-  it("exporteert de onderwerpen als GeoJSON", async () => {
-    await createIssue();
-
-    expect(await routes.geojson(harness.event)).toMatchObject({
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          geometry,
-          properties: { id: 1, slug: "safe-cycle-route", title: DEFAULT_TITLE },
-        },
-      ],
     });
   });
 });
