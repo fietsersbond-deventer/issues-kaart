@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import CategorySelect from "../app/components/category/CategorySelect.vue";
+import CategorySelect from "../../../app/components/category/CategorySelect.vue";
 
 vi.mock("vuetify/components/VSelect", () => ({ VSelect: { name: "VSelect" } }));
 

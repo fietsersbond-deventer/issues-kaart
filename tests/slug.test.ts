@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeSlug, normalizeTagSlug, slugify } from "./slug";
+import { normalizeSlug, normalizeTagSlug, slugify } from "../shared/utils/slug";
 
 describe("normalizeSlug", () => {
   it("converts to lowercase", () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { defineComponent, ref, watch, computed } from "vue";
 import type { ComponentPublicInstance } from "vue";
-import RichTextEditor from "./RichTextEditor.vue";
+import RichTextEditor from "../../app/components/RichTextEditor.vue";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { SanitizedHTML as SanitizedHTMLFactory } from "~~/shared/types/SanitizedHTML";
 

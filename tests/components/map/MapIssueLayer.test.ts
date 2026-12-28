@@ -24,8 +24,8 @@ import {
   OlGeomPolygon,
 } from "vue3-openlayers/geometries";
 import { OlInteractionModify } from "vue3-openlayers/interactions";
-import type { MapIssue, Issue } from "../shared/types/Issue";
-import IssueLayer from "../app/components/map/MapIssueLayer.vue";
+import type { MapIssue, Issue } from "../../../shared/types/Issue";
+import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
 
 // ---------------------------------------------------------------------------
 // Testdata

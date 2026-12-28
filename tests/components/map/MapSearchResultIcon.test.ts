@@ -5,9 +5,9 @@
 // vervangen door een <i> die het gekozen icoon in `data-icon` zet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
-import MapSearchResultIcon from "../app/components/map/MapSearchResultIcon.vue";
-import { getCollectionId } from "../app/utils/getCollectionId";
-import { vueGlobals } from "./helpers/vue";
+import MapSearchResultIcon from "../../../app/components/map/MapSearchResultIcon.vue";
+import { getCollectionId } from "../../../app/utils/getCollectionId";
+import { vueGlobals } from "../../helpers/vue";
 
 const baseResult = { label: "x", lat: 1, lon: 1 };
 

@@ -20,12 +20,12 @@ import { Point, LineString, Polygon } from "ol/geom";
 import type { Geometry } from "ol/geom";
 import { fromLonLat } from "ol/proj";
 import type { Circle, Style } from "ol/style";
-import IssueLayer from "../app/components/map/MapIssueLayer.vue";
-import { useEditableMapFeatures } from "../app/composables/useEditableMapFeatures";
-import { useMapIssueInteractions } from "../app/composables/useMapIssueInteractions";
-import BaseLayers from "../app/components/map/MapBaseLayers.vue";
-import IssueMap from "../app/components/map/Map.client.vue";
-import type { MapIssue, Issue } from "../shared/types/Issue";
+import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
+import { useEditableMapFeatures } from "../../../app/composables/useEditableMapFeatures";
+import { useMapIssueInteractions } from "../../../app/composables/useMapIssueInteractions";
+import BaseLayers from "../../../app/components/map/MapBaseLayers.vue";
+import IssueMap from "../../../app/components/map/Map.client.vue";
+import type { MapIssue, Issue } from "../../../shared/types/Issue";
 
 // ---------------------------------------------------------------------------
 // Testdata
