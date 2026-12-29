@@ -89,6 +89,45 @@ test("9 — admin manages users, categories, tags and texts; validation and role
   // Tags/categories/texts APIs are intentionally available to authenticated ordinary users; only user management is admin-only.
 });
 
+test("admin maakt een gebruiker aan, maakt een nieuwe link en verwijdert de gebruiker", async ({
+  app,
+  page,
+}) => {
+  const username = "nieuw@example.test";
+  const linkDialog = app.users.dialog("Link om wachtwoord in te stellen");
+  await app.loginPage.login("admin@example.test");
+  await app.users.goto();
+
+  await app.users.createButton.click();
+  const form = app.users.dialog("Nieuwe gebruiker");
+  await form.getByLabel("Gebruikersnaam", { exact: true }).fill(username);
+  await form.getByRole("button", { name: "Toevoegen", exact: true }).click();
+  await expect(linkDialog).toContainText(`gemaild naar ${username}`);
+  const firstLink = await linkDialog.getByTitle(/reset-password/).innerText();
+  await linkDialog.getByRole("button", { name: "Sluiten" }).click();
+  await expect(app.users.row(username)).toContainText("Actief tot");
+
+  await app.users.rowButton(username, "Nieuwe reset-link maken").click();
+  const confirm = app.users.dialog("Nieuwe reset-link maken");
+  await expect(confirm).toContainText("Er is al een link actief tot");
+  await confirm.getByRole("button", { name: "Link maken" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(linkDialog.getByTitle(/reset-password/)).not.toHaveText(
+    firstLink,
+  );
+  await linkDialog.getByRole("button", { name: "Sluiten" }).click();
+
+  await app.users.rowButton(username, "Gebruiker verwijderen").click();
+  await app.users
+    .dialog("Gebruiker verwijderen")
+    .getByRole("button", { name: "Verwijderen", exact: true })
+    .click();
+  await expect(app.users.row(username)).toHaveCount(0);
+  await page.reload();
+  await expect(app.users.row("reset@example.test")).toBeVisible();
+  await expect(app.users.row(username)).toHaveCount(0);
+});
+
 test("admin imports a Google My Maps KMZ with folders as new and existing categories", async ({
   app,
   page,

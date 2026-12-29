@@ -1,9 +1,9 @@
 <template>
-  <v-dialog v-model="dialog" max-width="700px" scrollable>
+  <v-dialog v-model="open" max-width="700px" scrollable>
     <v-card>
       <v-card-title class="d-flex align-center justify-space-between">
         <span>Opmerkingen{{ title ? ` bij ${title}` : "" }}</span>
-        <v-btn icon="mdi-close" variant="text" @click="dialog = false" />
+        <v-btn icon="mdi-close" variant="text" @click="open = false" />
       </v-card-title>
       <v-divider />
       <v-card-text>
@@ -18,5 +18,5 @@ defineProps<{
   issueId: number | null;
   title?: string;
 }>();
-const dialog = defineModel<boolean>({ required: true });
+const open = defineModel<boolean>("open", { required: true });
 </script>

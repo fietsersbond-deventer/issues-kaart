@@ -9,7 +9,7 @@
       @clear="clearSelected"
       @cancel="stopSelecting"
       @print="printSelection"
-      @delete="bulkDeleteDialog = true"
+      @delete="bulkDeleteOpen = true"
     />
     <IssueSearchTable
       v-model:page="page"
@@ -22,10 +22,10 @@
       :emphasize-filter="emphasizeFilter"
       :selectable="isSelectingIssues"
       @row-click="onRowClick"
-      @edit="dialogs?.openEditDialog($event)"
-      @delete="dialogs?.confirmDelete($event)"
-      @info="dialogs?.showIssueInfo($event)"
-      @comments="dialogs?.showComments($event)"
+      @edit="showEdit"
+      @delete="showDelete"
+      @info="showInfo"
+      @comments="showComments"
     >
       <template #actions>
         <IssueFilter />
@@ -46,16 +46,26 @@
       </template>
     </IssueSearchTable>
 
-    <IssueDeleteDialog
-      v-model="bulkDeleteDialog"
-      :count="deletableIds.length"
-      :skipped="selectedIds.length - deletableIds.length"
-      :loading="deletingSelection"
-      :disabled="deletableIds.length === 0"
-      @confirm="deleteSelection"
+    <IssueEditDialog
+      v-model:open="editOpen"
+      :issue-id="selectedIssue?.id ?? null"
     />
-
-    <IssueListDialogs ref="dialogs" @changed="refreshResults()" />
+    <IssueDeleteDialog
+      v-model:open="deleteOpen"
+      :issue="selectedIssue"
+      @deleted="refreshResults()"
+    />
+    <IssueInfoDialog v-model:open="infoOpen" :issue="selectedIssue" />
+    <IssueCommentsDialog
+      v-model:open="commentsOpen"
+      :issue-id="selectedIssue?.id ?? null"
+      :title="selectedIssue?.title"
+    />
+    <IssueBulkDeleteDialog
+      v-model:open="bulkDeleteOpen"
+      :issue-ids="selectedIds"
+      @deleted="onBulkDeleted"
+    />
   </div>
 </template>
 
@@ -136,7 +146,32 @@ onUnmounted(
 );
 onUnmounted(realtime.onReconnect(() => refreshResults()));
 
-const dialogs = useTemplateRef("dialogs");
+// Het onderwerp waarvoor een dialoog open is of het laatst open was.
+const selectedIssue = ref<IssueSearchItem | null>(null);
+const editOpen = ref(false);
+const deleteOpen = ref(false);
+const infoOpen = ref(false);
+const commentsOpen = ref(false);
+
+function showEdit(item: IssueSearchItem) {
+  selectedIssue.value = item;
+  editOpen.value = true;
+}
+
+function showDelete(item: IssueSearchItem) {
+  selectedIssue.value = item;
+  deleteOpen.value = true;
+}
+
+function showInfo(item: IssueSearchItem) {
+  selectedIssue.value = item;
+  infoOpen.value = true;
+}
+
+function showComments(item: IssueSearchItem) {
+  selectedIssue.value = item;
+  commentsOpen.value = true;
+}
 
 const { getCategory } = useCategories();
 const issues = computed(() =>
@@ -158,11 +193,15 @@ const {
   selectingAll,
   selectAllResults,
   printSelection,
-  bulkDeleteDialog,
-  deletableIds,
-  deletingSelection,
-  deleteSelection,
-} = useListBulkActions(searchQuery, refreshResults);
+  removeSelected,
+} = useListBulkActions(searchQuery);
+
+const bulkDeleteOpen = ref(false);
+
+function onBulkDeleted(issueIds: number[]) {
+  removeSelected(issueIds);
+  refreshResults();
+}
 
 function onRowClick(event: Event, item: IssueSearchItem) {
   if (isSelectingIssues.value) toggleSelected(item.id);

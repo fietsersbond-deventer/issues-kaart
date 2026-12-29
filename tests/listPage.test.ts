@@ -27,11 +27,12 @@ import List from "../app/pages/lijst/index.vue";
 import IssueSearchTable from "../app/components/issue/IssueSearchTable.vue";
 import TablePagination from "../app/components/TablePagination.vue";
 import IssueEditDialog from "../app/components/issue/IssueEditDialog.vue";
+import IssueBulkDeleteDialog from "../app/components/issue/IssueBulkDeleteDialog.vue";
 import IssueDeleteDialog from "../app/components/issue/IssueDeleteDialog.vue";
 import IssueInfoDialog from "../app/components/issue/IssueInfoDialog.vue";
 import IssueCommentsDialog from "../app/components/issue/IssueCommentsDialog.vue";
-import IssueListDialogs from "../app/components/issue/IssueListDialogs.vue";
 import IssueSelectionBar from "../app/components/issue/IssueSelectionBar.vue";
+import { useIssueEditAvailability } from "../app/composables/useIssueEditAvailability";
 import { useIssueSelection } from "../app/composables/useIssueSelection";
 import { useFilter } from "../app/composables/useFilter";
 import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
@@ -52,6 +53,7 @@ const crossing = {
   title: "Safe crossing",
   category_id: 1,
   tags: ["bike"],
+  created_at: "2023-05-01 10:00:00",
   snippets: [{ text: "Safe crossing", source: "description" }],
   imageUrl: "/api/issues/1/image",
   comment_count: 2,
@@ -63,6 +65,7 @@ const parking = {
   title: "Parking",
   category_id: 99,
   tags: [],
+  created_at: "2023-06-02 10:00:00",
   snippets: [],
   imageUrl: null,
   comment_count: 0,
@@ -236,7 +239,7 @@ function stubListServices() {
   vi.stubGlobal("useTagsApi", () => ({
     getTag: (tag: string) => ({ tag, label: tag }),
   }));
-  vi.stubGlobal("useUserSession", () => ({ loggedIn }));
+  vi.stubGlobal("useUserSession", () => ({ loggedIn, user: ref(null) }));
   vi.stubGlobal("parseSearchTerms", parseSearchTerms);
   vi.stubGlobal("useIssueLocks", () => ({
     getEditAvailability: (id: number) => {
@@ -248,6 +251,7 @@ function stubListServices() {
       };
     },
   }));
+  vi.stubGlobal("useIssueEditAvailability", useIssueEditAvailability);
   vi.stubGlobal("useIssueEditLock", (issueId: () => number | null) =>
     watch(
       issueId,
@@ -265,7 +269,10 @@ function stubListServices() {
       CATEGORIES.find((category) => category.id === id),
   }));
   vi.stubGlobal("useFilter", useFilter);
-  vi.stubGlobal("useMatomoTracking", () => ({ trackSiteSearch: vi.fn() }));
+  vi.stubGlobal("useMatomoTracking", () => ({
+    trackSiteSearch: vi.fn(),
+    trackEvent: vi.fn(),
+  }));
 }
 
 /** Toont per onderwerp de slots van de kolommen in `headers`. */
@@ -316,10 +323,10 @@ async function mountList() {
         components: {
           IssueSearchTable,
           IssueEditDialog,
+          IssueBulkDeleteDialog,
           IssueDeleteDialog,
           IssueInfoDialog,
           IssueCommentsDialog,
-          IssueListDialogs,
           IssueSelectionBar,
         },
         stubs: {
@@ -386,18 +393,13 @@ async function typeSearch(text: string) {
   await flushPromises();
 }
 
-/** De dialoog voor één onderwerp (zonder `count`). */
 function singleDeleteDialog() {
-  return wrapper
-    .findAllComponents(IssueDeleteDialog)
-    .find((d) => d.props("count") === null)!;
+  return wrapper.getComponent(IssueDeleteDialog);
 }
 
 /** De dialoog voor het verwijderen van een selectie. */
 function bulkDeleteDialog() {
-  return wrapper
-    .findAllComponents(IssueDeleteDialog)
-    .find((d) => d.props("count") !== null)!;
+  return wrapper.getComponent(IssueBulkDeleteDialog);
 }
 
 function confirmButton(dialog: VueWrapper) {
@@ -556,7 +558,7 @@ describe("lijst: bewerken", () => {
     await mountList();
     await clickButton("Parking bewerken");
     expect(showError).toHaveBeenCalledWith(
-      "Issue kon niet worden geladen om te bewerken",
+      "Onderwerp kon niet worden geladen om te bewerken",
     );
   });
 
@@ -571,6 +573,19 @@ describe("lijst: bewerken", () => {
       "Onderwerp wordt door iemand anders bewerkt",
     );
     expect(hasButton("Close editor")).toBe(false);
+  });
+
+  it("houdt de editor open als het laden van een eerder gekozen onderwerp mislukt", async () => {
+    const earlier = Promise.withResolvers();
+    issuesMethods.get.mockReturnValueOnce(earlier.promise);
+    await mountList();
+    await clickButton("Safe crossing bewerken");
+    await clickButton("Parking bewerken");
+    earlier.reject(new Error("Network error"));
+    await flushPromises();
+    expect(hasButton("Close editor")).toBe(true);
+    expect(heldLocks.has(parking.id)).toBe(true);
+    expect(showError).not.toHaveBeenCalled();
   });
 });
 
@@ -592,7 +607,9 @@ describe("lijst: verwijderen", () => {
     issuesMethods.remove.mockRejectedValue(new Error("Network error"));
     await mountList();
     await deleteParking();
-    expect(showError).toHaveBeenCalledWith("Issue kon niet worden verwijderd");
+    expect(showError).toHaveBeenCalledWith(
+      "Onderwerp kon niet worden verwijderd",
+    );
   });
 
   it("schakelt bevestigen uit zolang de verbinding weg is", async () => {
@@ -618,13 +635,35 @@ describe("lijst: verwijderen", () => {
   });
 });
 
-describe("lijst: informatie over de laatste wijziging", () => {
+describe("lijst: informatie over een onderwerp", () => {
+  async function openInfo() {
+    await mountList();
+    await clickButton("Informatie over Parking");
+    return wrapper.getComponent(IssueInfoDialog).text();
+  }
+
+  it("toont wanneer het is aangemaakt en wie het het laatst wijzigde", async () => {
+    const info = await openInfo();
+    expect(info).toMatch(/Aangemaakt: 2 jun 2023/);
+    expect(info).toMatch(/Laatst gewijzigd: 1 jan 2024.* door User/s);
+  });
+
+  it("laat de wijziging weg als die niet is vastgelegd", async () => {
+    issuesMethods.getUpdatedBy.mockResolvedValue({
+      updated_by_name: null,
+      updated_at: null,
+    });
+    const info = await openInfo();
+    expect(info).toContain("Aangemaakt: 2 jun 2023");
+    expect(info).not.toContain("gewijzigd");
+  });
+
   it("meldt een fout als de informatie niet geladen kan worden", async () => {
     issuesMethods.getUpdatedBy.mockRejectedValue(new Error("Network error"));
     await mountList();
     await clickButton("Informatie over Parking");
     expect(showError).toHaveBeenCalledWith(
-      "Informatie over het issue kon niet worden geladen",
+      "Informatie kon niet worden geladen",
     );
   });
 
@@ -655,6 +694,33 @@ describe("lijst: informatie over de laatste wijziging", () => {
     const info = wrapper.getComponent(IssueInfoDialog).text();
     expect(info).toContain("User 2");
     expect(info).not.toContain("User 1");
+  });
+
+  it("houdt de informatie open als een eerder gekozen onderwerp mislukt", async () => {
+    const earlier = Promise.withResolvers();
+    issuesMethods.getUpdatedBy.mockReturnValueOnce(earlier.promise);
+    await mountList();
+    await clickButton("Informatie over Safe crossing");
+    await clickButton("Informatie over Parking");
+    earlier.reject(new Error("Network error"));
+    await flushPromises();
+    expect(wrapper.getComponent(IssueInfoDialog).props("open")).toBe(true);
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("blijft laden als alleen het antwoord voor een eerder gekozen onderwerp binnen is", async () => {
+    const earlier = Promise.withResolvers();
+    issuesMethods.getUpdatedBy
+      .mockReturnValueOnce(earlier.promise)
+      .mockReturnValueOnce(new Promise(() => {}));
+    await mountList();
+    await clickButton("Informatie over Safe crossing");
+    await clickButton("Informatie over Parking");
+    earlier.resolve({ updated_by_name: "User 1", updated_at: "2024-01-01" });
+    await flushPromises();
+    expect(wrapper.getComponent(IssueInfoDialog).text()).not.toContain(
+      "Laatst gewijzigd",
+    );
   });
 });
 
@@ -1007,18 +1073,15 @@ describe("lijst: onderwerpen selecteren", () => {
       }
 
       async function confirmBulkDelete() {
-        bulkDeleteDialog().vm.$emit("confirm");
+        await confirmButton(bulkDeleteDialog()).trigger("click");
         await flushPromises();
       }
 
       it("slaat onderwerpen over die iemand anders bewerkt", async () => {
         await openBulkDelete();
-        expect(bulkDeleteDialog().props()).toMatchObject({
-          modelValue: true,
-          count: 2,
-          skipped: 1,
-          disabled: false,
-        });
+        expect(bulkDeleteDialog().props("open")).toBe(true);
+        expect(bulkDeleteDialog().text()).toContain("2 onderwerpen wilt");
+        expect(bulkDeleteDialog().text()).toContain("1 onderwerp wordt");
       });
 
       it("verwijdert de andere onderwerpen en sluit de dialoog", async () => {
@@ -1026,7 +1089,7 @@ describe("lijst: onderwerpen selecteren", () => {
         await openBulkDelete();
         await confirmBulkDelete();
         expect(issuesMethods.removeMany).toHaveBeenCalledWith([2, 1]);
-        expect(bulkDeleteDialog().props("modelValue")).toBe(false);
+        expect(bulkDeleteDialog().props("open")).toBe(false);
       });
 
       it("houdt het overgeslagen onderwerp geselecteerd", async () => {
@@ -1042,7 +1105,7 @@ describe("lijst: onderwerpen selecteren", () => {
         expect(showError).toHaveBeenCalledWith(
           "Onderwerpen konden niet worden verwijderd",
         );
-        expect(bulkDeleteDialog().props("modelValue")).toBe(true);
+        expect(bulkDeleteDialog().props("open")).toBe(true);
       });
     });
   });
