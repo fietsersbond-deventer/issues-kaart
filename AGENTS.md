@@ -43,7 +43,8 @@
 
 - De handleiding voor gebruikers staat in een eigen repo: [issues-kaart-handleiding](https://github.com/fietsersbond-deventer/issues-kaart-handleiding). Lees daar eerst de README.
 - Controleer bij elke PR die iets zichtbaars verandert welke hoofdstukken en screenshots daardoor niet meer kloppen. Noem ze in de PR, of vermeld dat de handleiding niet hoeft te veranderen.
-- Moet de handleiding mee veranderen, maak daar dan een draft-PR en verwijs naar de PR van de kaart. Merge die pas na de PR van de kaart: de handleiding beschrijft de versie op `main`.
+- Moet de handleiding mee veranderen, maak daar dan per hoofdstuk een PR en verwijs naar de PR van de kaart. Merge die pas na de PR van de kaart: de handleiding beschrijft de versie op `main`.
+- Het redactiescherm toont zo'n PR alleen met de branchnaam `cms/hoofdstukken/<bestandsnaam zonder .md>` en het label `sveltia-cms/pending_review`. Bestaat die branch al, voeg je wijziging dan toe aan de open PR, na overleg.
 
 ## Commits
 
