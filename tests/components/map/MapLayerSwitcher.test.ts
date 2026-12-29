@@ -4,13 +4,15 @@
 // voorbeeldkaartjes (LayerPreview). De OpenLayers-onderdelen zijn vervangen
 // door lege stubs.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { computed, createSSRApp, h, nextTick, ref } from "vue";
+import { renderToString } from "vue/server-renderer";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import LayerPreview from "../../../app/components/map/MapLayerPreview.client.vue";
 import LayerSwitcher from "../../../app/components/map/MapLayerSwitcher.vue";
 import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
 import MapLegendDescription from "../../../app/components/map/MapLegendDescription.vue";
 import MapLayerButton from "../../../app/components/map/MapLayerButton.vue";
+import { useMapLayerPreference } from "../../../app/composables/useMapLayerPreference";
 import type { MapLayer } from "../../../shared/types/MapLayer";
 import defaultMapLayers from "../../../shared/mapLayers.json";
 
@@ -150,5 +152,33 @@ describe("LayerSwitcher", () => {
 
     await layerButton("Fietspaden").get("button").trigger("click");
     expect(activeOverlays.value).toEqual([]);
+  });
+
+  it("markeert na herladen de onthouden achtergrond", async () => {
+    vi.stubGlobal("computed", computed);
+    const createPage = () =>
+      createSSRApp({
+        setup() {
+          const { preferredLayer } = useMapLayerPreference();
+          return () => h(LayerSwitcher, { modelValue: preferredLayer.value });
+        },
+      }).component("MapLayerButton", {
+        props: ["layer", "active"],
+        render() {
+          return h("div", { class: { active: this.active } }, this.layer.label);
+        },
+      });
+    const page = document.createElement("div");
+    page.innerHTML = await renderToString(createPage());
+    expect(page.querySelector(".active")!.textContent).toBe("Licht");
+
+    // De server kent de keuze niet; de browser neemt zijn HTML over.
+    sessionStorage.setItem("preferred-map-layer", "Foto");
+    const app = createPage();
+    app.mount(page);
+    await nextTick();
+    expect(page.querySelector(".active")?.textContent).toBe("Foto");
+    app.unmount();
+    sessionStorage.clear();
   });
 });
