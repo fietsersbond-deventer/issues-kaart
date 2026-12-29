@@ -218,6 +218,31 @@ describe("onderwerp uit de route laden", () => {
     expect(store.issue).toEqual({ title: "", description: "", tags: [] });
   });
 
+  it("behoudt het concept als de route daarna wijzigt", async () => {
+    store.startNewIssue();
+    store.issue!.title = "Getypt";
+
+    route.name = "kaart-new";
+    delete route.params.id;
+    await nextTick();
+
+    expect(store.issue!.title).toBe("Getypt");
+    expect(isEditing.value).toBe(true);
+  });
+
+  it("heeft geen onderwerp op de kaartpagina, ook niet na een concept", async () => {
+    store.startNewIssue();
+    route.name = "kaart-new";
+    delete route.params.id;
+    await nextTick();
+
+    route.name = "kaart";
+    await nextTick();
+
+    expect(store.selectedId).toBeNull();
+    expect(store.issue).toBeNull();
+  });
+
   it("geeft elk nieuw concept eigen tags", () => {
     store.startNewIssue();
     store.issue!.tags.push({ tag: "oud" } as never);

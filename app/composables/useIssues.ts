@@ -100,7 +100,11 @@ export const useIssues = defineStore("issues", () => {
   const { issue } = storeToRefs(useSelectedIssue());
   const { isEditing } = useIsEditing();
   function updateIssue(issue: Issue | NewIssue | null) {
-    if (!issue) return;
+    if (!issue) {
+      // Een verlaten of opgeslagen concept hoort niet meer op de kaart.
+      issues.value = issues.value.filter((entry) => !isNewIssue(entry));
+      return;
+    }
 
     const existingIndex = issues.value.findIndex(
       (i) =>
