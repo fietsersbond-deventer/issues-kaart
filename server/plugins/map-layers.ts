@@ -52,6 +52,8 @@ export default defineNitroPlugin((nitroApp) => {
     process.env.NUXT_MAP_LAYERS_PATH,
   );
   nitroApp.hooks.hook("request", (event) => {
-    Object.assign(useRuntimeConfig(event).public.map, { layers, overlays });
+    const { map } = useRuntimeConfig(event).public;
+    map.layers = layers;
+    map.overlays = overlays;
   });
 });
