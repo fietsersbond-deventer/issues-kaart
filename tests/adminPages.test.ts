@@ -4,7 +4,7 @@
 // importwizard.
 //
 // Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
-// readImportFile en useImportImages, bij gebruikers useRoles en bij teksten
+// readImportFile en useImportImages, bij gebruikers useRoles en de dialogen, en bij teksten
 // formatDbTimestamp. Nep: Vuetify (eenvoudige stubs), de
 // stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
 // useImportApi, useAdminSections; create/update/remove zijn gedeelde mocks) en de
@@ -20,6 +20,10 @@ import { Field, Slot, uiStubs } from "./helpers/ui";
 import TagsPage from "../app/pages/admin/tags/index.vue";
 import CategoriesPage from "../app/pages/admin/categories/index.vue";
 import UsersPage from "../app/pages/admin/users/index.vue";
+import UserEditDialog from "../app/components/user/UserEditDialog.vue";
+import UserDeleteDialog from "../app/components/user/UserDeleteDialog.vue";
+import UserNewLinkDialog from "../app/components/user/UserNewLinkDialog.vue";
+import UserResetLinkDialog from "../app/components/user/UserResetLinkDialog.vue";
 import TextsPage from "../app/pages/admin/texts/index.vue";
 import ImportPage from "../app/pages/admin/import/index.vue";
 import AccessPage from "../app/pages/admin/access/index.vue";
@@ -99,6 +103,10 @@ const stubs = {
   IconSelector: Field,
   AppIcon: true,
   UserForm: UserFormStub,
+  UserEditDialog,
+  UserDeleteDialog,
+  UserNewLinkDialog,
+  UserResetLinkDialog,
   CategoryTable: CategoryTableStub,
   CategoryDialog: CategoryDialogStub,
   CategoryDeleteDialog: CategoryDeleteDialogStub,
@@ -156,7 +164,6 @@ beforeEach(() => {
     getUsedIds: async () => [],
   }));
   vi.stubGlobal("useUsersApi", () => ({
-    users,
     create,
     createResetLink,
     update,
@@ -311,6 +318,7 @@ describe("gebruikersbeheer", () => {
   };
   const RESET_LINK = "https://example.test/reset-password/abc";
   const clipboard = { writeText: vi.fn() };
+  const refreshUsers = vi.fn();
 
   /** De ingelogde admin; standaard een ander account dan `user`. */
   const currentUser = ref<{ id: number | string; role: string }>({
@@ -323,6 +331,8 @@ describe("gebruikersbeheer", () => {
     currentUser.value = { id: 99, role: "admin" };
     vi.stubGlobal("useUserSession", () => ({ user: currentUser }));
     vi.stubGlobal("useRoles", useRoles);
+    refreshUsers.mockReset();
+    vi.stubGlobal("useFetch", () => ({ data: users, refresh: refreshUsers }));
     clipboard.writeText.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -582,6 +592,50 @@ describe("gebruikersbeheer", () => {
     expect(showError).toHaveBeenCalledWith(
       "De gebruiker kon niet worden verwijderd",
     );
+  });
+
+  it("meldt dat een nieuwe link maken mislukt en ververst de lijst niet", async () => {
+    createResetLink.mockRejectedValueOnce({ statusCode: 500 });
+    await requestNewLink();
+    await button("Link maken").trigger("click");
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith("Kon geen nieuwe link maken");
+    expect(refreshUsers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      action: "aanmaken",
+      run: async () => {
+        create.mockResolvedValue({ ...user, resetLink: RESET_LINK });
+        await submitNewUser();
+      },
+    },
+    {
+      action: "wijzigen",
+      run: () => submitEditedUser({ username: "x", name: null, role: "user" }),
+    },
+    {
+      action: "verwijderen",
+      run: async () => {
+        await wrapper.get('button[icon="mdi-delete"]').trigger("click");
+        await button("Verwijderen").trigger("click");
+      },
+    },
+    {
+      action: "een nieuwe link maken",
+      run: async () => {
+        createResetLink.mockResolvedValue({ resetLink: RESET_LINK });
+        await requestNewLink();
+        await button("Link maken").trigger("click");
+      },
+    },
+  ])("ververst de lijst na $action", async ({ run }) => {
+    await run();
+    await flushPromises();
+
+    expect(refreshUsers).toHaveBeenCalledOnce();
   });
 });
 

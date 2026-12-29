@@ -15,3 +15,6 @@ export interface ResetLink {
   /** Of de link ook naar de gebruiker is gemaild. */
   mailSent: boolean;
 }
+
+/** Een nieuwe link met de gebruiker voor wie die is. */
+export type UserResetLink = ResetLink & { username: string };
