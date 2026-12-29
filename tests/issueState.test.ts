@@ -299,11 +299,12 @@ describe("het geselecteerde onderwerp in de store", () => {
     expect(titles(store)).toEqual(["Edited"]);
   });
 
-  it("laat de store ongemoeid als niets meer geselecteerd is", async () => {
+  it("haalt alleen het concept weg als niets meer geselecteerd is", async () => {
+    data.value = [storedIssue(1, "Saved")];
     const store = issuesStore();
     await select(draft);
     await select(null);
-    expect(titles(store)).toEqual(["Draft"]);
+    expect(titles(store)).toEqual(["Saved"]);
   });
 });
 

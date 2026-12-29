@@ -98,18 +98,16 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
         isOutdated.value = true;
         if (!isEditing.value) void refreshIssue();
       }
-    } else if (parsed.type === "issue-deleted") {
-      const deletedId = (
-        parsed.payload as WebSocketMessage<"issue-deleted">["payload"]
-      ).id;
+    } else if (
+      parsed.type === "issue-deleted" ||
+      parsed.type === "issues-deleted"
+    ) {
+      const deletedIds =
+        parsed.type === "issue-deleted"
+          ? [parsed.payload.id]
+          : parsed.payload.ids;
       // If the issue we're viewing was deleted, navigate away
-      if (deletedId === selectedId.value) {
-        navigateTo({ path: "/kaart", query: route.query });
-      }
-    } else if (parsed.type === "issues-deleted") {
-      const { ids } =
-        parsed.payload as WebSocketMessage<"issues-deleted">["payload"];
-      if (selectedId.value !== null && ids.includes(selectedId.value)) {
+      if (selectedId.value !== null && deletedIds.includes(selectedId.value)) {
         navigateTo({ path: "/kaart", query: route.query });
       }
     }
@@ -149,10 +147,11 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     resetRefresh();
     if (newId === "new") {
       // The page may already have started the draft; keep what is typed.
-      if (selectedId.value !== null || !isNewDraft()) startNewIssue();
+      if (!issue.value || isExistingIssue(issue.value)) startNewIssue();
       isEditing.value = true;
       return;
     }
+    issue.value = null;
     const identifier = typeof newId === "string" ? newId : "";
     const numericId = /^\d+$/.test(identifier) ? Number(identifier) : null;
     selectedId.value =
@@ -167,7 +166,6 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
     // Fetch full issue data when selecting an issue
     if (identifier) {
-      issue.value = null;
       try {
         const loadedIssue = await $fetch<Issue>(
           `/api/issues/${encodeURIComponent(identifier)}`,
@@ -229,15 +227,6 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   // Deze hook draait alleen tijdens SSR; browsernavigatie blijft de watcher gebruiken.
   onServerPrefetch(() => pendingLoad);
 
-  function isNewDraft() {
-    return issue.value !== null && !isExistingIssue(issue.value);
-  }
-
-  /** An empty draft; every draft gets its own tags array. */
-  function createNewIssue(): NewIssue {
-    return { title: "", description: "", tags: [] };
-  }
-
   /**
    * Starts a new issue. The page for a new issue calls this during setup: the
    * global route only changes after that page has rendered, so waiting for the
@@ -246,19 +235,9 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   function startNewIssue() {
     selectedId.value = null;
     resetRefresh();
-    issue.value = createNewIssue();
+    issue.value = { title: "", description: "", tags: [] };
     isEditing.value = true;
   }
-
-  watch(
-    selectedId,
-    (id) => {
-      if (id === null && !isNewDraft()) {
-        issue.value = createNewIssue();
-      }
-    },
-    { immediate: true },
-  );
 
   return {
     selectedId,
