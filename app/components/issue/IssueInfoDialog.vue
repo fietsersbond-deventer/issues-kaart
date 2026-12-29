@@ -1,29 +1,54 @@
 <template>
-  <v-dialog v-model="dialog" max-width="420px">
+  <v-dialog v-model="open" max-width="420px">
     <v-card>
       <v-card-title>Laatst aangepast</v-card-title>
       <v-card-text>
-        <v-progress-circular v-if="loading" indeterminate size="20" />
-        <div v-else>{{ updatedByName || "Niet geregistreerd" }}</div>
-        <div v-if="!loading" class="text-medium-emphasis">
-          {{ formatUpdatedAt(updatedAt) }}
-        </div>
+        <v-progress-circular v-if="!lastUpdate" indeterminate size="20" />
+        <template v-else>
+          <div>{{ lastUpdate.updated_by_name || "Niet geregistreerd" }}</div>
+          <div class="text-medium-emphasis">
+            {{ formatUpdatedAt(lastUpdate.updated_at) }}
+          </div>
+        </template>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
-        <v-btn @click="dialog = false">Sluiten</v-btn>
+        <v-btn @click="open = false">Sluiten</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  loading: boolean;
-  updatedByName: string | null;
-  updatedAt: string | null;
-}>();
-const dialog = defineModel<boolean>({ required: true });
+/** Laadt en toont wie een onderwerp het laatst heeft gewijzigd, en wanneer. */
+const { issueId } = defineProps<{ issueId: number | null }>();
+const open = defineModel<boolean>("open", { required: true });
+
+const { getUpdatedBy } = useIssuesMethods();
+const { showError } = useSnackbar();
+
+const lastUpdate = ref<Awaited<ReturnType<typeof getUpdatedBy>> | null>(null);
+
+watch([open, () => issueId], async ([isOpen, id], _previous, onCleanup) => {
+  if (!isOpen || id === null) return;
+
+  // Een antwoord telt niet meer als de dialoog dicht is of een ander onderwerp toont.
+  let isCurrent = true;
+  onCleanup(() => {
+    isCurrent = false;
+  });
+
+  lastUpdate.value = null;
+  try {
+    const result = await getUpdatedBy(id);
+    if (isCurrent) lastUpdate.value = result;
+  } catch (error) {
+    console.error("Failed to load issue update information:", error);
+    if (!isCurrent) return;
+    open.value = false;
+    showError("Informatie kon niet worden geladen");
+  }
+});
 
 function formatUpdatedAt(value: string | null) {
   return (

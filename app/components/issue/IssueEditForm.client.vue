@@ -23,7 +23,7 @@
           v-if="'id' in issue"
           color="error"
           variant="flat"
-          @click="onDelete"
+          @click="showDeleteDialog = true"
         >
           Verwijderen
         </v-btn>
@@ -122,7 +122,7 @@
           v-if="isExistingIssue(issue)"
           color="error"
           variant="flat"
-          @click="onDelete"
+          @click="showDeleteDialog = true"
         >
           Verwijderen
         </v-btn>
@@ -131,14 +131,15 @@
   </v-form>
 
   <IssueDeleteDialog
-    v-model="showDeleteDialog"
-    :title="isExistingIssue(issue) ? issue.title : ''"
-    :loading="deleting"
-    @confirm="confirmDelete"
+    v-model:open="showDeleteDialog"
+    :issue="isExistingIssue(issue) ? issue : null"
+    @deleted="onDeleted"
   />
 </template>
 
 <script setup lang="ts">
+// .client: quill-image-compress (via quillConfig) kan niet op de server laden. Zonder
+// .client geeft /kaart/new bij rechtstreeks openen een fout 500.
 import Editor from "~/components/editor/Editor.vue";
 import IssueDeleteDialog from "~/components/issue/IssueDeleteDialog.vue";
 import {
@@ -161,7 +162,6 @@ const { currentRoute } = useRouter();
 const requestURL = useRequestURL();
 const isSlugValid = ref(true);
 const showDeleteDialog = ref(false);
-const deleting = ref(false);
 const isSaving = ref(false);
 const hasConflict = ref(false);
 useIssueEditLock(
@@ -208,7 +208,7 @@ const canSubmit = computed(() => {
   );
 });
 
-const { update, create, remove, getUniqueSlug } = useIssuesMethods();
+const { update, create, getUniqueSlug } = useIssuesMethods();
 
 function validateSlug(slug: string) {
   return getUniqueSlug(
@@ -306,33 +306,9 @@ function onCancel() {
   emit("cancel");
 }
 
-async function onDelete() {
-  if (isExistingIssue(issue.value)) showDeleteDialog.value = true;
-}
-
-async function confirmDelete() {
-  if (!isExistingIssue(issue.value)) return;
-
-  deleting.value = true;
-  try {
-    const issueId = issue.value.id;
-    const issueTitle = issue.value.title;
-    const name = user.value?.name || "anonymous";
-    await remove(issueId);
-    trackEvent(
-      "Issue",
-      "Deleted",
-      `Issue #${issueId} by ${name}: ${issueTitle}`,
-    );
-    showDeleteDialog.value = false;
-    showDialog.value = false;
-    return navigateTo("/kaart");
-  } catch (error) {
-    console.error("Error deleting issue:", error);
-    showError("Onderwerp kon niet worden verwijderd");
-  } finally {
-    deleting.value = false;
-  }
+function onDeleted() {
+  showDialog.value = false;
+  return navigateTo("/kaart");
 }
 </script>
 
