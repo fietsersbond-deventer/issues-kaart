@@ -100,6 +100,6 @@ export function seed(db: DatabaseSync) {
     "INSERT INTO users (id, username, name, role, password_hash) VALUES (?, ?, ?, ?, 'unused')",
   ).run(member.id, member.username, member.name, member.role);
   db.exec(
-    "INSERT INTO legend (id, name, color) VALUES (1, 'Routes', '#ff0000'), (2, 'Parking', '#00ff00')",
+    "INSERT INTO categories (id, name, color) VALUES (1, 'Routes', '#ff0000'), (2, 'Parking', '#00ff00')",
   );
 }

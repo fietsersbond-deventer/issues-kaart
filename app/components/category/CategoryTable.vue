@@ -9,9 +9,9 @@
       </tr>
     </thead>
     <tbody>
-      <tr v-for="item in legends" :key="item.id">
+      <tr v-for="item in categories" :key="item.id">
         <td>
-          <CategoryIndicator :key="item.id" :legend="item" :size="24" />
+          <CategoryIndicator :key="item.id" :category="item" :size="24" />
         </td>
         <td>{{ item.name }}</td>
         <td>
@@ -50,28 +50,28 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
-import type { LegendUsage } from "~/composables/useCategories";
+import type { Category } from "~~/shared/types/Category";
+import type { CategoryUsage } from "~/composables/useCategories";
 
 const { usage } = defineProps<{
-  legends: Legend[];
-  usage: LegendUsage;
+  categories: Category[];
+  usage: CategoryUsage;
 }>();
 
 const emit = defineEmits<{
-  (e: "edit" | "delete", legend: Legend): void;
+  (e: "edit" | "delete", category: Category): void;
 }>();
 
-function hasUsage(item: Legend) {
+function hasUsage(item: Category) {
   if (!item?.id) return false;
   return (usage?.[item.id]?.usage_count ?? 0) > 0;
 }
 
-function getUsageText(item: Legend) {
+function getUsageText(item: Category) {
   if (!item?.id) return "";
   const count = usage?.[item.id]?.usage_count;
   if (!count) return "";
-  return `Dit legenda item wordt gebruikt`;
+  return `Deze categorie wordt gebruikt`;
 }
 </script>
 

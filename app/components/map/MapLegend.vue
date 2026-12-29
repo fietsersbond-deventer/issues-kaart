@@ -17,7 +17,7 @@
             @keydown.space.prevent="toggleCategoryVisibility(item.id)"
           >
             <td>
-              <CategoryIndicator :legend="item" :size="24" />
+              <CategoryIndicator :category="item" :size="24" />
             </td>
             <td class="text-body-2 text-truncate pa-2">
               {{ item.name }}
@@ -113,8 +113,8 @@ function onTagClick(tag: string) {
 const countIssues = computed(() => {
   const counts: Record<number, number> = {};
   selectedIssues.value.forEach((issue) => {
-    if (issue.legend_id === undefined) return;
-    counts[issue.legend_id] = (counts[issue.legend_id] ?? 0) + 1;
+    if (issue.category_id === undefined) return;
+    counts[issue.category_id] = (counts[issue.category_id] ?? 0) + 1;
   });
 
   return counts;

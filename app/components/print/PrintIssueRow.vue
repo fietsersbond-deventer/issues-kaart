@@ -97,7 +97,7 @@ const {
 }>();
 
 const { getTag } = useTagsApi();
-const { categories } = storeToRefs(useCategories());
+const { getCategory } = useCategories();
 const { origin } = useRequestURL();
 
 function isVisible(column: PrintColumn) {
@@ -122,9 +122,7 @@ const commentMeta = computed(() => {
 
 const tags = computed(() => issue.tags.map((tag) => getTag(tag)));
 
-const category = computed(() =>
-  categories.value?.find((legend) => legend.id === issue.legend_id),
-);
+const category = computed(() => getCategory(issue.category_id));
 const categoryStyle = computed(() =>
   category.value
     ? {

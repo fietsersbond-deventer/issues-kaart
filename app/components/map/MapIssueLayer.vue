@@ -95,7 +95,7 @@ const clusterGroups = computed(() => {
   const groups = new Map<number | "none", (MapIssue | NewIssue)[]>();
   for (const issue of issuesOnMap.value) {
     if (issue.geometry!.type !== "Point") continue;
-    const categoryId = issue.legend_id ?? "none";
+    const categoryId = issue.category_id ?? "none";
     const entries = groups.get(categoryId) ?? [];
     entries.push(issue);
     groups.set(categoryId, entries);

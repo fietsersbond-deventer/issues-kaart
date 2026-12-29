@@ -174,7 +174,7 @@ async function createIssue(title = DEFAULT_TITLE) {
   setBody({
     title,
     description: DESCRIPTION,
-    legend_id: 1,
+    category_id: 1,
     geometry,
     tags: RAW_TAGS,
   });
@@ -189,7 +189,7 @@ function validIssueBody(overrides: Record<string, unknown> = {}) {
     title: "x",
     description: "x",
     geometry,
-    legend_id: 1,
+    category_id: 1,
     ...overrides,
   };
 }
@@ -512,7 +512,7 @@ describe("onderwerp wijzigen", () => {
       title: "Updated",
       description: "<p>New text</p>",
       geometry: lineGeometry,
-      legend_id: 2,
+      category_id: 2,
       tags: ["new"],
     });
   }
@@ -520,7 +520,7 @@ describe("onderwerp wijzigen", () => {
   it("slaat alle velden op", async () => {
     expect(await updateEverythingAsMember()).toMatchObject({
       title: "Updated",
-      legend_id: 2,
+      category_id: 2,
       tags: ["new"],
     });
   });
@@ -1194,7 +1194,7 @@ describe("zoeken", () => {
     beforeEach(async () => {
       await createIssue();
       const parking = await createIssue("Parking");
-      db.prepare("UPDATE issues SET legend_id = 2 WHERE id = ?").run(
+      db.prepare("UPDATE issues SET category_id = 2 WHERE id = ?").run(
         parking.id!,
       );
       db.prepare(
@@ -1359,7 +1359,7 @@ describe("afdrukken", () => {
       id: 1,
       slug: "safe-cycle-route",
       title: DEFAULT_TITLE,
-      legend_id: 1,
+      category_id: 1,
       geometry,
       tags: ["bike", "cafe"],
       imageUrl: imageUrl(1),

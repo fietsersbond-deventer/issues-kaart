@@ -272,7 +272,11 @@ describe("categoriefilter", () => {
   // Categorie 3 bestaat, maar geen onderwerp gebruikt hem. Eén onderwerp heeft
   // geen categorie.
   const categories = ref([{ id: 1 }, { id: 2 }, { id: 3 }]);
-  const issues = ref([{ legend_id: 1 }, { legend_id: 2 }, { legend_id: null }]);
+  const issues = ref([
+    { category_id: 1 },
+    { category_id: 2 },
+    { category_id: null },
+  ]);
 
   async function categoryFilters(query: Query = { tag: "bike" }) {
     const route = stubRoute(query);
@@ -386,8 +390,8 @@ describe("gefilterde onderwerpen", () => {
   // Onderwerp 1 (categorie 1) heeft de tags bike en safe, onderwerp 2
   // (categorie 2) alleen bike.
   const ISSUES = [
-    { id: 1, legend_id: 1, tags: ["bike", "safe"] },
-    { id: 2, legend_id: 2, tags: ["bike"] },
+    { id: 1, category_id: 1, tags: ["bike", "safe"] },
+    { id: 2, category_id: 2, tags: ["bike"] },
   ];
   const issues = ref(ISSUES);
   const selectedTags = ref<string[]>([]);

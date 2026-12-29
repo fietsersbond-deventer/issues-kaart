@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     title: string;
     slug: unknown;
     description: string;
-    legend_id: number | null;
+    category_id: number | null;
     geometry: Geometry;
     tags: unknown[];
     /** De versie waarop de wijziging is gebaseerd; zonder is er geen controle. */
@@ -107,9 +107,9 @@ export default defineEventHandler(async (event) => {
       prepared.image_version,
     );
   }
-  if (updates.legend_id !== undefined) {
-    updateFields.push(`legend_id = ?`);
-    values.push(updates.legend_id);
+  if (updates.category_id !== undefined) {
+    updateFields.push(`category_id = ?`);
+    values.push(updates.category_id);
   }
 
   if (updates.geometry !== undefined) {
@@ -160,7 +160,7 @@ export default defineEventHandler(async (event) => {
     });
   }
   const selectStmt = db.prepare(
-    "SELECT id, slug, title, description, legend_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
+    "SELECT id, slug, title, description, category_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
   );
   const row = selectStmt.get(issueId) as
     Omit<IssueRecord, "imageUrl" | "tags"> | undefined;

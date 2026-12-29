@@ -16,7 +16,7 @@ for (const type of ["Point", "LineString", "Polygon"] as const) {
     await app.issueMap.map.draw(type);
     const saved = await app.issueMap.editor.saveSuccessfully("POST");
     expect(JSON.parse(saved.geometry).type).toBe(type);
-    expect(saved.legend_id).toBe(101);
+    expect(saved.category_id).toBe(101);
     expect(saved.tags).toEqual(["e2e-veilig"]);
     await page.reload();
     await expect(app.issueMap.details.heading(`Nieuw ${type}`)).toBeVisible();
@@ -50,7 +50,7 @@ test("3 — cancel preserves saved content; validation and failed save preserve 
   await expect(app.issueMap.details.heading("E2E Point")).toBeVisible();
   const original = await (await request.get("/api/issues/101")).json();
   expect(original.title).toBe("E2E Point");
-  expect(original.legend_id).toBe(101);
+  expect(original.category_id).toBe(101);
   expect(original.tags).toEqual(["e2e-veilig"]);
 
   await app.issueMap.editIssue();
@@ -83,7 +83,7 @@ test("3 — cancel preserves saved content; validation and failed save preserve 
   );
   await page.unroute("**/api/issues/101");
   const saved = await app.issueMap.editor.saveSuccessfully("PATCH");
-  expect(saved.legend_id).toBe(102);
+  expect(saved.category_id).toBe(102);
   expect(saved.tags).toContain("e2e-route");
   expect(JSON.parse(saved.geometry)).not.toEqual(original.geometry);
   await page.reload();

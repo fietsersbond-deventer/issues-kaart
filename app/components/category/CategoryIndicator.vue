@@ -1,6 +1,6 @@
 <template>
   <div
-    class="legend-indicator"
+    class="category-indicator"
     :style="{
       height: size + 'px',
       display: 'flex',
@@ -9,14 +9,14 @@
       gap: '4px',
     }"
   >
-    <template v-if="legend?.icon">
+    <template v-if="category?.icon">
       <!-- Show circular icon like on the map -->
       <div
         class="icon-circle"
         :style="{
           width: size + 'px',
           height: size + 'px',
-          backgroundColor: legend.color || '#2196F3',
+          backgroundColor: category.color || '#2196F3',
           borderRadius: '50%',
           border: '1px solid rgba(0, 0, 0, 0.12)',
           display: 'flex',
@@ -26,15 +26,15 @@
         }"
       >
         <AppIcon
-          :icon="legend.icon"
-          :color="getContrastColor(legend.color || '#2196F3')"
+          :icon="category.icon"
+          :color="getContrastColor(category.color || '#2196F3')"
           :size="Math.round(size * 0.6)"
         />
       </div>
       <!-- Line/polygon indicator -->
       <v-icon
         icon="mdi-chart-line-variant"
-        :color="legend.color"
+        :color="category.color"
         :size="size"
       />
     </template>
@@ -42,7 +42,7 @@
       v-else
       class="color-rectangle"
       :style="{
-        backgroundColor: legend.color,
+        backgroundColor: category.color,
         width: size * 2 + 4 + 'px',
         height: size + 'px',
         borderRadius: '4px',
@@ -53,20 +53,20 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
+import type { Category } from "~~/shared/types/Category";
 
 interface Props {
-  legend: Pick<Legend, "name" | "color" | "icon" | "icon_data_url"> & {
+  category: Pick<Category, "name" | "color" | "icon" | "icon_data_url"> & {
     id?: number;
   };
   size: number;
 }
 
-const { legend, size } = defineProps<Props>();
+const { category, size } = defineProps<Props>();
 </script>
 
 <style scoped>
-.legend-indicator {
+.category-indicator {
   flex-shrink: 0;
 }
 </style>

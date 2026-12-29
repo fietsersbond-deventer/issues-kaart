@@ -366,7 +366,7 @@ describe("toegang tot beheer", () => {
     asAdmin();
 
     expect(useAdminSections().available.value).toEqual([
-      "legends",
+      "categories",
       "tags",
       "texts",
       "import",
@@ -467,10 +467,21 @@ describe("categorieën", () => {
     return categories;
   }
 
+  it("zoekt een categorie op id", async () => {
+    data.value = [
+      { id: 1, name: "Routes" },
+      { id: 2, name: "Parkeren" },
+    ];
+    const { getCategory } = await categoriesApi();
+    expect(getCategory(2)).toMatchObject({ name: "Parkeren" });
+    expect(getCategory(3)).toBeUndefined();
+    expect(getCategory(undefined)).toBeUndefined();
+  });
+
   it("vraagt op welke onderwerpen elke categorie gebruiken", async () => {
     await (await categoriesApi()).getUsage();
     expect(lastRequest()).toMatchObject({
-      url: "/api/admin/legends/usage",
+      url: "/api/admin/categories/usage",
     });
   });
 

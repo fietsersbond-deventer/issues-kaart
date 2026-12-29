@@ -27,7 +27,7 @@ const stubs = {
   AppIcon,
 };
 
-const legend = {
+const category = {
   id: 1,
   name: "Routes",
   description: "Safe routes",
@@ -56,7 +56,7 @@ function exists(selector: string) {
 describe("CategoryIndicator", () => {
   function mountIndicator(icon?: string) {
     wrapper = mount(CategoryIndicator, {
-      props: { legend: { ...legend, icon }, size: 20 },
+      props: { category: { ...category, icon }, size: 20 },
       global: { stubs, mocks: { getContrastColor } },
     });
   }

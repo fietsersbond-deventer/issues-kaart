@@ -76,8 +76,8 @@
             <v-col cols="12">
               <CategorySelect
                 v-if="categories"
-                v-model="issue.legend_id"
-                :legends="categories"
+                v-model="issue.category_id"
+                :categories="categories"
                 label="Categorie"
               />
             </v-col>

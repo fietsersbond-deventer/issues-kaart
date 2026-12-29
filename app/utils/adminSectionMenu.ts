@@ -5,10 +5,10 @@ export const ADMIN_SECTION_MENU: Record<
   AdminSection,
   { title: string; icon: string; path: string }
 > = {
-  legends: {
+  categories: {
     title: "Categorieën",
     icon: "mdi-palette",
-    path: "/admin/legends",
+    path: "/admin/categories",
   },
   tags: { title: "Tags", icon: "mdi-tag", path: "/admin/tags" },
   texts: { title: "Teksten", icon: "mdi-text", path: "/admin/texts" },

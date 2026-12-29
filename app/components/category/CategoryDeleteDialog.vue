@@ -2,21 +2,23 @@
   <v-dialog v-model="modelValue" max-width="500px">
     <v-card>
       <v-card-title class="text-h5"
-        >{{ legend?.name }} verwijderen?</v-card-title
+        >{{ category?.name }} verwijderen?</v-card-title
       >
       <v-card-text v-if="error">
         <v-alert density="compact" type="error" variant="outlined" class="mb-3">
           {{ error }}
         </v-alert>
         <div
-          v-if="legend && (usage[legend.id]?.used_by_issues.length ?? 0) > 0"
+          v-if="
+            category && (usage[category.id]?.used_by_issues.length ?? 0) > 0
+          "
         >
           <div class="text-subtitle-1 mb-2">
-            Dit legenda item wordt gebruikt door de volgende meldingen:
+            Deze categorie wordt gebruikt door de volgende meldingen:
           </div>
           <v-list density="compact">
             <v-list-item
-              v-for="issue in usage[legend.id]?.used_by_issues || []"
+              v-for="issue in usage[category.id]?.used_by_issues || []"
               :key="issue.id"
               :to="`/kaart/${issue.slug || issue.id}`"
               class="px-0"
@@ -46,15 +48,15 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
-import type { LegendUsage } from "~/composables/useCategories";
+import type { Category } from "~~/shared/types/Category";
+import type { CategoryUsage } from "~/composables/useCategories";
 
 const modelValue = defineModel<boolean>("modelValue");
 
 defineProps<{
-  legend: Legend | null;
+  category: Category | null;
   error: string;
-  usage: LegendUsage;
+  usage: CategoryUsage;
 }>();
 
 const emit = defineEmits<{

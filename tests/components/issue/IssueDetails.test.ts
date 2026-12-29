@@ -47,7 +47,7 @@ const stubs = {
   AppIcon,
 };
 
-const legend = {
+const category = {
   id: 1,
   name: "Routes",
   description: "Safe routes",
@@ -154,7 +154,7 @@ describe("IssueDetails", () => {
     it("toont de categorie zodra die geladen is", async () => {
       mountDetails({});
 
-      await wrapper.setProps({ issue: { ...baseIssue, legend } });
+      await wrapper.setProps({ issue: { ...baseIssue, category } });
 
       expect(wrapper.findComponent(CategoryChip).text()).toContain("Routes");
     });

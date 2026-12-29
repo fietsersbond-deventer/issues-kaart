@@ -75,9 +75,9 @@ vi.mock("../server/utils/db", () => ({ getDb: () => db }));
 // ---------------------------------------------------------------------------
 
 /** Aantal categorieën dat `seed` aanmaakt: 1 "Routes" en 2 "Parking". */
-const SEEDED_LEGEND_COUNT = 2;
-const ROUTES_LEGEND_ID = 1;
-const PARKING_LEGEND_ID = 2;
+const SEEDED_CATEGORY_COUNT = 2;
+const ROUTES_CATEGORY_ID = 1;
+const PARKING_CATEGORY_ID = 2;
 
 /** Een geldig gevormde id van een afbeelding die niet (meer) bestaat. */
 const MISSING_IMAGE_ID = "00000000-0000-0000-0000-000000000000";
@@ -346,9 +346,12 @@ describe("buildImportDescription: de beschrijving van een onderwerp", () => {
 });
 
 describe("buildImportIssues: objecten omzetten naar onderwerpen", () => {
-  const bothMapped = { Oversteek: { legend_id: 1 }, Route: { legend_id: 2 } };
+  const bothMapped = {
+    Oversteek: { category_id: 1 },
+    Route: { category_id: 2 },
+  };
 
-  function issuesFrom(mappings: Record<string, { legend_id: number }>) {
+  function issuesFrom(mappings: Record<string, { category_id: number }>) {
     return buildImportIssues(
       collection(),
       settings({ titleField: "naam", categoryField: "soort" }),
@@ -384,7 +387,7 @@ describe("buildImportIssues: objecten omzetten naar onderwerpen", () => {
   });
 
   it("slaat objecten over waarvan de categoriewaarde niet gekoppeld is", () => {
-    const issues = issuesFrom({ Route: { legend_id: 2 } });
+    const issues = issuesFrom({ Route: { category_id: 2 } });
     expect(issues.map(({ categoryValue }) => categoryValue)).toEqual([
       "Route",
       "Route",
@@ -399,7 +402,7 @@ describe("buildImportIssues: objecten omzetten naar onderwerpen", () => {
       coordinates: [155000, 463000],
     };
     expect(() =>
-      buildImportIssues(invalid, settings(), { "": { legend_id: 1 } }),
+      buildImportIssues(invalid, settings(), { "": { category_id: 1 } }),
     ).toThrow("Object 2: coördinaten zijn geen WGS84");
   });
 
@@ -417,7 +420,7 @@ describe("buildImportIssues: objecten omzetten naar onderwerpen", () => {
       ],
     };
     expect(() =>
-      buildImportIssues(invalid, settings(), { "": { legend_id: 1 } }),
+      buildImportIssues(invalid, settings(), { "": { category_id: 1 } }),
     ).toThrow("Object 2: ongeldige geometrie");
   });
 });
@@ -965,7 +968,7 @@ describe("importroutes", () => {
       fields: ["info"],
     }),
     mappings: {
-      Oversteek: { legend_id: PARKING_LEGEND_ID },
+      Oversteek: { category_id: PARKING_CATEGORY_ID },
       Route: { name: "Fietsroutes", color: "#0177a9" },
     },
     ...overrides,
@@ -986,9 +989,9 @@ describe("importroutes", () => {
     ).n;
   }
 
-  function legendCount() {
+  function categoryCount() {
     return (
-      db.prepare("SELECT COUNT(*) AS n FROM legend").get() as { n: number }
+      db.prepare("SELECT COUNT(*) AS n FROM categories").get() as { n: number }
     ).n;
   }
 
@@ -1046,7 +1049,7 @@ describe("importroutes", () => {
       // 3 onderwerpen: de brug en de twee lijnen van de MultiLineString.
       expect(await importRequest({ fileName: "kaart.geojson" })).toEqual({
         issues: 3,
-        legends: 1,
+        categories: 1,
         tag: expect.stringMatching(/^import-\d{8}-\d{4}$/),
         issuesWithImage: 0,
         images: 0,
@@ -1084,13 +1087,13 @@ describe("importroutes", () => {
       expect(
         db
           .prepare(
-            "SELECT i.title, i.slug, l.name AS legend FROM issues i JOIN legend l ON l.id = i.legend_id ORDER BY i.id",
+            "SELECT i.title, i.slug, cat.name AS category FROM issues i JOIN categories cat ON cat.id = i.category_id ORDER BY i.id",
           )
           .all(),
       ).toEqual([
-        { title: "Brug", slug: "brug", legend: "Parking" },
-        { title: "Knelpunt", slug: "knelpunt", legend: "Fietsroutes" },
-        { title: "Knelpunt", slug: "knelpunt-2", legend: "Fietsroutes" },
+        { title: "Brug", slug: "brug", category: "Parking" },
+        { title: "Knelpunt", slug: "knelpunt", category: "Fietsroutes" },
+        { title: "Knelpunt", slug: "knelpunt-2", category: "Fietsroutes" },
       ]);
     });
 
@@ -1112,7 +1115,9 @@ describe("importroutes", () => {
     it("maakt een nieuwe categorie aan met de kleur in hoofdletters", async () => {
       await importRequest();
       expect(
-        db.prepare("SELECT color FROM legend WHERE name = 'Fietsroutes'").get(),
+        db
+          .prepare("SELECT color FROM categories WHERE name = 'Fietsroutes'")
+          .get(),
       ).toEqual({ color: "#0177A9" });
     });
 
@@ -1131,11 +1136,11 @@ describe("importroutes", () => {
           Route: { name: "nieuw ", color: "#FFD503" },
         },
       });
-      expect(result).toMatchObject({ issues: 3, legends: 1 });
+      expect(result).toMatchObject({ issues: 3, categories: 1 });
       expect(
         db
-          .prepare("SELECT name, color FROM legend WHERE id > ?")
-          .all(SEEDED_LEGEND_COUNT),
+          .prepare("SELECT name, color FROM categories WHERE id > ?")
+          .all(SEEDED_CATEGORY_COUNT),
       ).toEqual([{ name: "Nieuw", color: "#E31E1E" }]);
     });
 
@@ -1240,12 +1245,12 @@ describe("importroutes", () => {
       },
       {
         case: "een koppeling voor een waarde die niet voorkomt",
-        overrides: { mappings: { Fiets: { legend_id: ROUTES_LEGEND_ID } } },
+        overrides: { mappings: { Fiets: { category_id: ROUTES_CATEGORY_ID } } },
         message: 'Waarde "Fiets" komt niet voor',
       },
       {
         case: "een onbekende categorie",
-        overrides: { mappings: { Route: { legend_id: 99 } } },
+        overrides: { mappings: { Route: { category_id: 99 } } },
         message: 'Categorie voor "Route" bestaat niet',
       },
       {
@@ -1309,7 +1314,7 @@ describe("importroutes", () => {
           message: expect.stringContaining(message),
         });
         expect(issueCount()).toBe(0);
-        expect(legendCount()).toBe(SEEDED_LEGEND_COUNT);
+        expect(categoryCount()).toBe(SEEDED_CATEGORY_COUNT);
       },
     );
 
@@ -1334,7 +1339,7 @@ describe("importroutes", () => {
         importRequest({
           geojson: empty,
           settings: settings(),
-          mappings: { "": { legend_id: ROUTES_LEGEND_ID } },
+          mappings: { "": { category_id: ROUTES_CATEGORY_ID } },
         }),
       ).rejects.toMatchObject({
         message: "Er zijn geen objecten om te importeren",

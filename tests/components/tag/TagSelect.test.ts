@@ -61,7 +61,7 @@ describe("TagSelect", () => {
 
   beforeEach(() => {
     vi.stubGlobal("useAdminSections", () => ({
-      available: ref(["legends", "tags"]),
+      available: ref(["categories", "tags"]),
     }));
     vi.stubGlobal("useTagsApi", () => ({
       tags: ref([
@@ -96,7 +96,9 @@ describe("TagSelect", () => {
   });
 
   it("laat zonder rechten op tags alleen bestaande tags kiezen", () => {
-    vi.stubGlobal("useAdminSections", () => ({ available: ref(["legends"]) }));
+    vi.stubGlobal("useAdminSections", () => ({
+      available: ref(["categories"]),
+    }));
     mountTagSelect();
 
     expect(wrapper.findComponent(ComboboxStub).exists()).toBe(false);

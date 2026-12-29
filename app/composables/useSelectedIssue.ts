@@ -29,30 +29,23 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   // Receive live updates for the selected issue
   const ws = useRealtime();
 
-  // Access categories store to enrich issues with legend info
-  const { categories } = storeToRefs(useCategories());
+  // Access categories store to enrich issues with category info
+  const categoryStore = useCategories();
+  const { categories } = storeToRefs(categoryStore);
 
   /**
-   * Enriches an issue with legend from the categories store
+   * Enriches an issue with category from the categories store
    */
-  function enrichIssueWithLegend(issueData: ExistingIssue): ExistingIssue {
-    if (issueData.legend_id && categories.value) {
-      const legend = categories.value.find((l) => l.id === issueData.legend_id);
-      if (legend) {
-        return {
-          ...issueData,
-          legend: legend,
-        };
-      }
-    }
-    return issueData;
+  function enrichIssueWithCategory(issueData: ExistingIssue): ExistingIssue {
+    const category = categoryStore.getCategory(issueData.category_id);
+    return category ? { ...issueData, category } : issueData;
   }
 
   watch(
     categories,
     () => {
       if (issue.value && isExistingIssue(issue.value)) {
-        issue.value = enrichIssueWithLegend(issue.value);
+        issue.value = enrichIssueWithCategory(issue.value);
       }
     },
     { deep: true },
@@ -75,7 +68,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
       refreshFailed.value = true;
       return;
     }
-    issue.value = enrichIssueWithLegend(refreshed);
+    issue.value = enrichIssueWithCategory(refreshed);
     isOutdated.value = false;
   }
 
@@ -172,7 +165,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
         );
         if (current) {
           selectedId.value = loadedIssue.id;
-          issue.value = enrichIssueWithLegend(loadedIssue);
+          issue.value = enrichIssueWithCategory(loadedIssue);
           if (modifiedWhileLoading.has(loadedIssue.id)) {
             isOutdated.value = true;
             void refreshIssue();

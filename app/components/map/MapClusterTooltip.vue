@@ -16,7 +16,7 @@ import type { Feature } from "ol";
 
 const { members } = defineProps<{ members: Feature[] }>();
 const category = computed<string | undefined>(
-  () => members[0]?.get("legend")?.name,
+  () => members[0]?.get("category")?.name,
 );
 </script>
 

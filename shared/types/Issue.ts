@@ -1,11 +1,11 @@
 import type { LineString, Point, Polygon } from "geojson";
-import type { Legend } from "./Legend";
+import type { Category } from "./Category";
 
 export type BaseIssue = {
   title: string;
   slug?: string;
-  legend_id: number;
-  legend: Legend;
+  category_id: number;
+  category: Category;
   tags: string[];
 };
 
@@ -26,9 +26,9 @@ export type Issue = BaseIssue & {
 
 /**
  * An issue as the server reads it from the database: geometry as GeoJSON
- * text and only the legend ID. Clients parse and enrich it.
+ * text and only the category ID. Clients parse and enrich it.
  */
-export type IssueRecord = Omit<Issue, "geometry" | "legend"> & {
+export type IssueRecord = Omit<Issue, "geometry" | "category"> & {
   geometry: string;
 };
 
@@ -43,10 +43,10 @@ export type NewIssue = Omit<
   | "updated_at"
   | "imageUrl"
   | "geometry"
-  | "legend_id"
-  | "legend"
+  | "category_id"
+  | "category"
 > &
-  Partial<Pick<Issue, "legend_id" | "legend">> & {
+  Partial<Pick<Issue, "category_id" | "category">> & {
     slug?: string;
     id?: never;
     imageUrl?: never;
@@ -59,8 +59,8 @@ export type MapIssue = Pick<
   | "slug"
   | "title"
   | "geometry"
-  | "legend"
-  | "legend_id"
+  | "category"
+  | "category_id"
   | "imageUrl"
   | "tags"
 >;
@@ -68,13 +68,13 @@ export type ExistingIssue = Issue;
 
 export type AdminListIssue = Pick<
   Issue,
-  "id" | "slug" | "title" | "legend_id" | "legend" | "created_at"
+  "id" | "slug" | "title" | "category_id" | "category" | "created_at"
 >;
 
-export type MapIssueFields = "id,slug,title,legend_id,geometry,imageUrl,tags";
-export type AdminIssueFields = "id,slug,title,legend_id,created_at";
+export type MapIssueFields = "id,slug,title,category_id,geometry,imageUrl,tags";
+export type AdminIssueFields = "id,slug,title,category_id,created_at";
 export type FullIssueFields =
-  "id,slug,title,description,legend_id,geometry,created_at,imageUrl,tags";
+  "id,slug,title,description,category_id,geometry,created_at,imageUrl,tags";
 
 export type ParseFields<T extends string> =
   T extends `${infer Field},${infer Rest}`
@@ -104,7 +104,7 @@ export type PrintIssue = Pick<
   | "id"
   | "slug"
   | "title"
-  | "legend_id"
+  | "category_id"
   | "geometry"
   | "tags"
   | "imageUrl"

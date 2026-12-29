@@ -13,7 +13,7 @@ export function seedDatabase(db: DatabaseSync) {
     DELETE FROM password_reset_tokens;
     DELETE FROM text;
     DELETE FROM users;
-    DELETE FROM legend;
+    DELETE FROM categories;
     DELETE FROM tags;
     DELETE FROM sqlite_sequence;
   `);
@@ -35,14 +35,14 @@ export function seedDatabase(db: DatabaseSync) {
   db.exec(`
     DELETE FROM admin_sections;
     INSERT INTO admin_sections (section, open_to_users) VALUES
-      ('legends', 1), ('tags', 1), ('texts', 1), ('import', 0);
+      ('categories', 1), ('tags', 1), ('texts', 1), ('import', 0);
   `);
-  db.prepare("INSERT INTO legend (id, name, color) VALUES (?, ?, ?)").run(
+  db.prepare("INSERT INTO categories (id, name, color) VALUES (?, ?, ?)").run(
     101,
     "E2E Verkeer",
     "#ff0000",
   );
-  db.prepare("INSERT INTO legend (id, name, color) VALUES (?, ?, ?)").run(
+  db.prepare("INSERT INTO categories (id, name, color) VALUES (?, ?, ?)").run(
     102,
     "E2E Parkeren",
     "#0000ff",
@@ -73,7 +73,7 @@ export function seedDatabase(db: DatabaseSync) {
   ];
   for (const [index, geometry] of geometries.entries()) {
     db.prepare(
-      "INSERT INTO issues (id, title, description, plain_text, legend_id, geometry) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO issues (id, title, description, plain_text, category_id, geometry) VALUES (?, ?, ?, ?, ?, ?)",
     ).run(
       101 + index,
       `E2E ${geometry.type}`,

@@ -26,7 +26,7 @@ beforeEach(async () => {
   db = await migratedDatabase();
   seed(db);
   db.prepare(
-    "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (?, 'x', 'x', '{}', 1)",
+    "INSERT INTO issues (id, title, description, geometry, category_id) VALUES (?, 'x', 'x', '{}', 1)",
   ).run(ISSUE_ID);
 });
 afterEach(() => db.close());

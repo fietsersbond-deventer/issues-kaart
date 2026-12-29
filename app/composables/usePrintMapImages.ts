@@ -9,7 +9,7 @@ export function usePrintMapImages(
   issues: Ref<PrintIssue[]>,
   enabled: () => boolean,
 ) {
-  const { categories } = storeToRefs(useCategories());
+  const { getCategory } = useCategories();
   const mapImages = ref(new Map<number, string>());
   const renderingMaps = ref(false);
 
@@ -22,10 +22,8 @@ export function usePrintMapImages(
         // The map style needs the category; without one there is no image.
         await renderIssueMapImages(
           issues.value.flatMap((issue) => {
-            const legend = categories.value?.find(
-              (category) => category.id === issue.legend_id,
-            );
-            return legend ? [{ ...issue, legend }] : [];
+            const category = getCategory(issue.category_id);
+            return category ? [{ ...issue, category }] : [];
           }),
           {
             onImage: (id, dataUrl) => {

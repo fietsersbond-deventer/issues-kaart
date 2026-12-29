@@ -2,14 +2,14 @@ import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { getDb } from "~~/server/utils/db";
 
 export default defineEventHandler(async (event) => {
-  requireSectionAccess(event, "legends");
+  requireSectionAccess(event, "categories");
 
   const db = getDb();
   const results = db
     .prepare(
       `
     SELECT 
-      l.id, 
+      cat.id, 
       COUNT(i.id) as usage_count,
       json_group_array(
         CASE 
@@ -18,9 +18,9 @@ export default defineEventHandler(async (event) => {
           ELSE NULL 
         END
       ) as used_by_issues
-    FROM legend l
-    LEFT JOIN issues i ON i.legend_id = l.id
-    GROUP BY l.id
+    FROM categories cat
+    LEFT JOIN issues i ON i.category_id = cat.id
+    GROUP BY cat.id
   `,
     )
     .all() as Array<{

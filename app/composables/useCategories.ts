@@ -1,6 +1,6 @@
-import type { Legend, LegendUpdate } from "~~/shared/types/Legend";
+import type { Category, CategoryUpdate } from "~~/shared/types/Category";
 
-export type LegendUsage = Record<
+export type CategoryUsage = Record<
   number,
   {
     usage_count: number;
@@ -10,7 +10,7 @@ export type LegendUsage = Record<
 
 export const useCategories = defineStore("categories", () => {
   // Use manual refresh approach for better reactivity control
-  const { data: categories, refresh } = useFetch<Legend[]>("/api/legends");
+  const { data: categories, refresh } = useFetch<Category[]>("/api/categories");
 
   // Changes by other clients, and those missed while disconnected.
   const ws = useRealtime();
@@ -21,6 +21,10 @@ export const useCategories = defineStore("categories", () => {
   );
   onScopeDispose(ws.onReconnect(() => void refresh()));
 
+  function getCategory(id: number | undefined): Category | undefined {
+    return categories.value?.find((category) => category.id === id);
+  }
+
   async function getUsage() {
     const result = await $fetch<
       Record<
@@ -30,21 +34,21 @@ export const useCategories = defineStore("categories", () => {
           used_by_issues: Array<{ id: number; slug: string; title: string }>;
         }
       >
-    >("/api/admin/legends/usage");
-    return result as LegendUsage;
+    >("/api/admin/categories/usage");
+    return result as CategoryUsage;
   }
 
-  async function create(legend: Partial<Legend>) {
-    const result = await $fetch<Legend>("/api/legends", {
+  async function create(category: Partial<Category>) {
+    const result = await $fetch<Category>("/api/categories", {
       method: "POST",
-      body: legend,
+      body: category,
     });
     await refresh();
     return result;
   }
 
-  async function update(id: number, updates: LegendUpdate) {
-    const result = await $fetch<Legend>(`/api/legends/${id}`, {
+  async function update(id: number, updates: CategoryUpdate) {
+    const result = await $fetch<Category>(`/api/categories/${id}`, {
       method: "PATCH",
       body: updates,
     });
@@ -56,7 +60,7 @@ export const useCategories = defineStore("categories", () => {
   }
 
   async function remove(id: number) {
-    const result = await $fetch<{ success: boolean }>(`/api/legends/${id}`, {
+    const result = await $fetch<{ success: boolean }>(`/api/categories/${id}`, {
       method: "DELETE",
     });
 
@@ -69,6 +73,7 @@ export const useCategories = defineStore("categories", () => {
 
   return {
     categories,
+    getCategory,
     refresh,
     getUsage,
     create,

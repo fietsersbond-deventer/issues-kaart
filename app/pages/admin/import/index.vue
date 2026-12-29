@@ -15,7 +15,7 @@
         />
         <v-list-item
           prepend-icon="mdi-palette"
-          :title="`${result.legends} nieuwe categorieën`"
+          :title="`${result.categories} nieuwe categorieën`"
         />
         <v-list-item
           prepend-icon="mdi-image"
@@ -231,7 +231,7 @@ watch(
           value,
           count,
           selected: true,
-          legendId: undefined,
+          categoryId: undefined,
           newName: value,
           // The palette color closest to the color in the file, if any.
           newColor: color
@@ -275,11 +275,11 @@ const tagMappings = computed<TagMappings>(() =>
 const mappings = computed<CategoryMappings>(() => {
   const result: CategoryMappings = {};
   for (const row of rows.value) {
-    if (!row.selected || row.legendId === undefined) continue;
+    if (!row.selected || row.categoryId === undefined) continue;
     result[row.value] =
-      row.legendId === "new"
+      row.categoryId === "new"
         ? { name: row.newName.trim(), color: row.newColor }
-        : { legend_id: row.legendId };
+        : { category_id: row.categoryId };
   }
   return result;
 });

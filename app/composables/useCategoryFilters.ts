@@ -10,7 +10,7 @@ export const useCategoryFilters = defineStore("categoryFilters", () => {
     () =>
       new Set(
         (issues.value ?? [])
-          .map((issue) => issue.legend_id)
+          .map((issue) => issue.category_id)
           .filter((id) => id != null),
       ),
   );

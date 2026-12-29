@@ -15,7 +15,7 @@
     </div>
 
     <div class="issue-details-chips d-flex flex-wrap align-center ga-2 mb-4">
-      <CategoryChip v-if="issue.legend" :legend="issue.legend" />
+      <CategoryChip v-if="issue.category" :category="issue.category" />
 
       <Tag v-for="tag in issue.tags" :key="tag" :tag="getTag(tag)" />
     </div>

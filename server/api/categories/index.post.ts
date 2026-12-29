@@ -1,17 +1,17 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
-import type { LegendRow } from "~~/shared/types/LegendRow";
-import type { Legend } from "~~/shared/types/Legend";
+import type { CategoryRow } from "~~/shared/types/CategoryRow";
+import type { Category } from "~~/shared/types/Category";
 import { getDb } from "~~/server/utils/db";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
-import { toLegendType } from "~~/server/utils/typeConversions";
+import { toCategoryType } from "~~/server/utils/typeConversions";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 export default defineEventHandler(async (event) => {
-  requireSectionAccess(event, "legends");
+  requireSectionAccess(event, "categories");
 
   const { name, description, color, icon, icon_data_url } =
-    await readBody<Partial<Legend>>(event);
+    await readBody<Partial<Category>>(event);
 
   const allowedColor = toCategoryColor(color);
   if (!name || !allowedColor) {
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
 
   const db = getDb();
   const insertStmt = db.prepare(
-    "INSERT INTO legend (name, description, color, icon, icon_data_url) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO categories (name, description, color, icon, icon_data_url) VALUES (?, ?, ?, ?, ?)",
   );
   const result = insertStmt.run(
     name,
@@ -33,15 +33,15 @@ export default defineEventHandler(async (event) => {
     icon_data_url || null,
   );
   const selectStmt = db.prepare(
-    "SELECT id, name, description, color, icon, icon_data_url, created_at FROM legend WHERE id = ?",
+    "SELECT id, name, description, color, icon, icon_data_url, created_at FROM categories WHERE id = ?",
   );
   const row = selectStmt.get(result.lastInsertRowid);
   if (!row) {
     throw createError({
       statusCode: 500,
-      message: "Failed to fetch created legend item",
+      message: "Failed to fetch created category",
     });
   }
   emitEvent("categories:changed");
-  return toLegendType(row as unknown as LegendRow);
+  return toCategoryType(row as unknown as CategoryRow);
 });

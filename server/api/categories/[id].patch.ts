@@ -1,24 +1,24 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
-import type { LegendRow } from "~~/shared/types/LegendRow";
-import type { LegendUpdate } from "~~/shared/types/Legend";
+import type { CategoryRow } from "~~/shared/types/CategoryRow";
+import type { CategoryUpdate } from "~~/shared/types/Category";
 import { getDb } from "~~/server/utils/db";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
-import { toLegendType } from "~~/server/utils/typeConversions";
+import { toCategoryType } from "~~/server/utils/typeConversions";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 export default defineEventHandler(async (event) => {
-  requireSectionAccess(event, "legends");
+  requireSectionAccess(event, "categories");
 
   const id = getRouterParam(event, "id");
   if (!id) {
     throw createError({
       statusCode: 400,
-      message: "Legend ID is required",
+      message: "Category ID is required",
     });
   }
 
-  const updates = await readBody<LegendUpdate>(event);
+  const updates = await readBody<CategoryUpdate>(event);
 
   // Build the SQL update statement dynamically based on provided fields
   const updateFields: string[] = [];
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
     const allowedColor = toCategoryColor(updates.color);
     // Categories from before the palette may keep their color unchanged.
     const current = db
-      .prepare("SELECT color FROM legend WHERE id = ?")
+      .prepare("SELECT color FROM categories WHERE id = ?")
       .get(id) as { color: string } | undefined;
     if (!allowedColor && updates.color !== current?.color) {
       throw createError({
@@ -72,25 +72,25 @@ export default defineEventHandler(async (event) => {
   values.push(id);
 
   const updateStmt = db.prepare(
-    `UPDATE legend SET ${updateFields.join(", ")} WHERE id = ?`,
+    `UPDATE categories SET ${updateFields.join(", ")} WHERE id = ?`,
   );
   const result = updateStmt.run(...values);
   if (result.changes === 0) {
     throw createError({
       statusCode: 404,
-      message: `Legend item with ID ${id} not found or not updated`,
+      message: `Category with ID ${id} not found or not updated`,
     });
   }
   const selectStmt = db.prepare(
-    "SELECT id, name, description, color, icon, icon_data_url, created_at FROM legend WHERE id = ?",
+    "SELECT id, name, description, color, icon, icon_data_url, created_at FROM categories WHERE id = ?",
   );
   const row = selectStmt.get(id);
   if (!row) {
     throw createError({
       statusCode: 404,
-      message: `Legend item with ID ${id} not found after update`,
+      message: `Category with ID ${id} not found after update`,
     });
   }
   emitEvent("categories:changed");
-  return toLegendType(row as unknown as LegendRow);
+  return toCategoryType(row as unknown as CategoryRow);
 });

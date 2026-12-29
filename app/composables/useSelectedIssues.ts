@@ -21,8 +21,8 @@ export function useSelectedIssues() {
         }
 
         return (
-          issue.legend_id !== undefined &&
-          visibleCategoryIds.value?.has(issue.legend_id)
+          issue.category_id !== undefined &&
+          visibleCategoryIds.value?.has(issue.category_id)
         );
       }) ?? []
     );

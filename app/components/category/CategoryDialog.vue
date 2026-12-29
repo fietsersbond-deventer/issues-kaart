@@ -3,9 +3,7 @@
     <keep-alive>
       <v-card v-show="modelValue">
         <v-card-title>
-          <span>{{
-            isEdit ? "Legenda item aanpassen" : "Nieuw Legenda item"
-          }}</span>
+          <span>{{ isEdit ? "Categorie aanpassen" : "Nieuwe categorie" }}</span>
         </v-card-title>
         <v-card-actions>
           <v-spacer />
@@ -79,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
+import type { Category } from "~~/shared/types/Category";
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import {
   sanitizeDescriptionHtml,
@@ -96,18 +94,18 @@ import {
 
 const modelValue = defineModel<boolean>("modelValue");
 
-const { legend = undefined } = defineProps<{
-  legend?: Pick<
-    Legend,
+const { category = undefined } = defineProps<{
+  category?: Pick<
+    Category,
     "id" | "name" | "description" | "color" | "icon" | "icon_data_url"
   >;
 }>();
 
 const emit = defineEmits<{
-  (e: "save", item: LegendFormData & { description: SanitizedHTML }): void;
+  (e: "save", item: CategoryFormData & { description: SanitizedHTML }): void;
 }>();
 
-type LegendFormData = {
+type CategoryFormData = {
   name: string;
   description: string;
   color: string;
@@ -115,14 +113,14 @@ type LegendFormData = {
   icon_data_url?: string;
 };
 
-const editedItem = ref<LegendFormData>(
-  legend
+const editedItem = ref<CategoryFormData>(
+  category
     ? {
-        name: legend.name,
-        description: legend.description,
-        color: legend.color,
-        icon: legend.icon,
-        icon_data_url: legend.icon_data_url,
+        name: category.name,
+        description: category.description,
+        color: category.color,
+        icon: category.icon,
+        icon_data_url: category.icon_data_url,
       }
     : {
         name: "",
@@ -132,7 +130,7 @@ const editedItem = ref<LegendFormData>(
         icon_data_url: undefined as string | undefined,
       },
 );
-const isEdit = computed(() => !!legend);
+const isEdit = computed(() => !!category);
 
 async function setIcon() {
   if (editedItem.value.icon && editedItem.value.color) {
@@ -159,10 +157,13 @@ watch([() => editedItem.value.icon, () => editedItem.value.color], setIcon, {
 });
 
 watch(
-  () => legend,
-  (newLegend) => {
-    if (newLegend) {
-      editedItem.value = { ...newLegend, icon: newLegend.icon || undefined };
+  () => category,
+  (newCategory) => {
+    if (newCategory) {
+      editedItem.value = {
+        ...newCategory,
+        icon: newCategory.icon || undefined,
+      };
     } else {
       editedItem.value = {
         name: "",

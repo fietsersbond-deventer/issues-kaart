@@ -100,7 +100,11 @@ beforeEach(async () => {
   vi.stubGlobal("useIsEditing", () => ({ isEditing }));
   vi.stubGlobal("useCachedTexts", () => ({ getText: () => undefined }));
   vi.stubGlobal("useIssueTerms", useIssueTerms);
-  vi.stubGlobal("useCategories", () => ({ categories }));
+  vi.stubGlobal("useCategories", () => ({
+    categories,
+    getCategory: (id?: number) =>
+      categories.value.find((category) => category.id === id),
+  }));
   vi.stubGlobal("useRealtime", () => ({
     onReconnect: (handler: () => void) => {
       reconnect = handler;
@@ -254,19 +258,27 @@ describe("onderwerp uit de route laden", () => {
 
   it("voegt de categorie toe aan het opgehaalde onderwerp", async () => {
     categories.value = [CYCLE_ROUTE];
-    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 2, legend_id: 3 });
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      id: 2,
+      category_id: 3,
+    });
     await openRoute("2");
-    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+    expect(store.issue?.category).toEqual(CYCLE_ROUTE);
   });
 
   it("voegt de categorie toe als de categorieën na het onderwerp binnenkomen", async () => {
-    fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 2, legend_id: 3 });
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      id: 2,
+      category_id: 3,
+    });
     await openRoute("2");
 
     categories.value = [CYCLE_ROUTE];
     await nextTick();
 
-    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+    expect(store.issue?.category).toEqual(CYCLE_ROUTE);
   });
 
   it("laadt het onderwerp opnieuw na herverbinden", async () => {
@@ -497,13 +509,13 @@ describe("live-updates van het geselecteerde onderwerp", () => {
     categories.value = [CYCLE_ROUTE];
     fetchMock().mockResolvedValueOnce({
       ...loadedIssue,
-      legend_id: CYCLE_ROUTE.id,
+      category_id: CYCLE_ROUTE.id,
     });
 
     receive(modifiedMessage());
     await flushPromises();
 
-    expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
+    expect(store.issue?.category).toEqual(CYCLE_ROUTE);
   });
 
   it("negeert wijzigingen van andere onderwerpen", () => {

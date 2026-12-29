@@ -35,10 +35,10 @@ function issue(id = 1): Issue {
     description: "",
     geometry: structuredClone(ORIGINAL_GEOMETRY),
     tags: [],
-    legend_id: 1,
+    category_id: 1,
     imageUrl: null,
     created_at: new Date(),
-    legend: {
+    category: {
       id: 1,
       name: "Categorie",
       color: "red",
