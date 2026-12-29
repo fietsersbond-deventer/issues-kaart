@@ -232,3 +232,88 @@ test("8 — cancel and confirm deletion; deny unauthenticated mutations and non-
   await expect(app.issueList.issueCell("E2E LineString")).toBeVisible();
   await expect(app.issueList.issueCell("E2E Point")).toHaveCount(0);
 });
+
+test("list — information, comments, edit and delete a single issue", async ({
+  app,
+  page,
+  request,
+}) => {
+  const list = app.issueList;
+  await app.loginPage.login();
+  await app.header.openList();
+
+  await list.button("Informatie over E2E Point").click();
+  const info = list.dialog("Laatst aangepast");
+  await expect(info).toContainText("Niet geregistreerd");
+  await info.getByRole("button", { name: "Sluiten" }).click();
+  await expect(info).toBeHidden();
+
+  await list.button("Opmerkingen bij E2E Point").click();
+  const comments = list.dialog("Opmerkingen bij E2E Point");
+  await expect(comments).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(comments).toBeHidden();
+
+  await list.button("E2E Point bewerken").click();
+  await expect(app.issueMap.editor.title).toHaveValue("E2E Point");
+  await app.issueMap.editor.title.fill("Gewijzigd in de lijst");
+  await app.issueMap.editor.submit();
+  await expect(list.issueCell("Gewijzigd in de lijst")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/lijst$/);
+
+  await list.button("Gewijzigd in de lijst verwijderen").click();
+  await list
+    .dialog("Gewijzigd in de lijst")
+    .getByRole("button", { name: "Verwijderen", exact: true })
+    .click();
+  await expect(list.issueCell("Gewijzigd in de lijst")).toHaveCount(0);
+  await expect(list.rows).toHaveCount(2);
+  expect((await request.get("/api/issues/101")).status()).toBe(404);
+});
+
+test("list — paging, and select, print and delete several issues", async ({
+  app,
+  page,
+  request,
+  secondUser,
+}) => {
+  const list = app.issueList;
+  await app.loginPage.login();
+  await page.goto("/lijst?pageSize=2");
+  await expect(list.rows).toHaveCount(2);
+  await list.pageButton(2).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(list.rows).toHaveCount(1);
+  await page.goBack();
+  await expect(list.rows).toHaveCount(2);
+
+  await list.button("Selecteren").click();
+  await list.rows.first().click();
+  await expect(page.getByText("1 geselecteerd")).toBeVisible();
+  // Ook het onderwerp op pagina 2 hoort bij alle resultaten.
+  await list.button("Alle 3 resultaten selecteren").click();
+  await expect(page.getByText("3 geselecteerd")).toBeVisible();
+
+  await list.button("Afdrukken").click();
+  await expect(page).toHaveURL(/\/lijst\/afdrukken$/);
+  await page.goBack();
+  await expect(page.getByText("3 geselecteerd")).toBeVisible();
+
+  // Een onderwerp dat iemand anders bewerkt, blijft staan.
+  const other = await secondUser();
+  await other.issueMap.editIssue(101);
+  await expect(other.issueMap.editor.title).toHaveValue("E2E Point");
+  await list.button("Verwijderen").click();
+  const dialog = list.dialog("2 onderwerpen wilt verwijderen");
+  await expect(dialog).toContainText("1 onderwerp wordt");
+  await dialog
+    .getByRole("button", { name: "Verwijderen", exact: true })
+    .click();
+  await expect(page.getByText("1 geselecteerd")).toBeVisible();
+  await expect(list.rows).toHaveCount(1);
+  await expect(list.issueCell("E2E Point")).toBeVisible();
+  expect((await request.get("/api/issues/101")).ok()).toBeTruthy();
+  for (const id of [102, 103])
+    expect((await request.get(`/api/issues/${id}`)).status()).toBe(404);
+});
