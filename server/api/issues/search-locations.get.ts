@@ -3,7 +3,7 @@ import { center } from "@turf/center";
 import toBbox from "@turf/bbox";
 import { getDb } from "~~/server/utils/db";
 import { matchIssueTerms } from "~~/server/utils/matchIssueTerms";
-import { parseSearchTerms } from "~~/app/utils/parseSearchTerms";
+import { parseSearchTerms } from "~~/shared/utils/parseSearchTerms";
 
 const MAX_RESULTS = 5;
 

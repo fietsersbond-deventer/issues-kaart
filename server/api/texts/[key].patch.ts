@@ -1,5 +1,5 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
-import type { TextEntry, TextType } from "~~/server/database/schema";
+import type { TextEntry, TextType } from "~~/shared/types/Text";
 import { getDb } from "~~/server/utils/db";
 import { validateHTML } from "~~/server/utils/validateHTML";
 

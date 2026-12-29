@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/server/database/schema";
+import type { Legend } from "~~/shared/types/Legend";
 import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
 import type { ImportTagRow } from "~/types/ImportTagRow";
 import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";

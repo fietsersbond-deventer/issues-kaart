@@ -1,6 +1,6 @@
 import sanitizeHtml from "sanitize-html";
 import { sanitizeHtml as sanitizeRichHtml } from "~~/shared/utils/sanitizeHtml";
-import type { TextType } from "../database/schema";
+import type { TextType } from "~~/shared/types/Text";
 
 export function validateHTML(text: string, textType: TextType): string {
   if (textType === "rich") {

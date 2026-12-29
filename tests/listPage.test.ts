@@ -36,7 +36,7 @@ import { useFilter } from "../app/composables/useFilter";
 import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 import { useFilterQuery } from "../app/composables/useFilterQuery";
 import { useListQuery } from "../app/composables/useListQuery";
-import { parseSearchTerms } from "../app/utils/parseSearchTerms";
+import { parseSearchTerms } from "../shared/utils/parseSearchTerms";
 
 /** Zo lang wacht de lijst na de laatste toetsaanslag voordat ze zoekt. */
 const SEARCH_DEBOUNCE_MS = 300;

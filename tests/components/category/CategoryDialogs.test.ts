@@ -16,7 +16,7 @@ import CategoryTable from "../../../app/components/category/CategoryTable.vue";
 import { DEFAULT_CATEGORY_COLOR } from "../../../shared/utils/categoryColors";
 import { vueGlobals } from "../../helpers/vue";
 import { Field, Slot, uiStubs } from "../../helpers/ui";
-import type { Legend } from "../../../server/database/schema";
+import type { Legend } from "../../../shared/types/Legend";
 
 const canvas = vi.hoisted(() => ({
   createIconCanvasDataUrl: vi.fn(),

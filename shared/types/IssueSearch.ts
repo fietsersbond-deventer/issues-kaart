@@ -1,4 +1,4 @@
-import type { Legend } from "~~/shared/types/Legend";
+import type { Legend } from "./Legend";
 
 export type IssueSnippet = {
   text: string;

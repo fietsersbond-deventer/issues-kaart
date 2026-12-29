@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSearchTerms } from "../app/utils/parseSearchTerms";
+import { parseSearchTerms } from "../shared/utils/parseSearchTerms";
 
 describe("parseSearchTerms: zoektekst opdelen in termen", () => {
   it("houdt woorden tussen dubbele aanhalingstekens bij elkaar als één term", () => {

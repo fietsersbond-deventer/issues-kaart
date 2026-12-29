@@ -1,5 +1,4 @@
-import type { Legend } from "~~/server/database/schema";
-import type { LegendUpdate } from "~~/shared/types/Legend";
+import type { Legend, LegendUpdate } from "~~/shared/types/Legend";
 
 export type LegendUsage = Record<
   number,

@@ -1,4 +1,3 @@
-// import type { Issue } from "../../database/schema";
 import { getDb } from "~~/server/utils/db";
 import { requireIssueId } from "~~/server/utils/requireIssueId";
 import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";

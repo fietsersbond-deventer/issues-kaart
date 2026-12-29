@@ -1,4 +1,4 @@
-import type { TextEntry } from "~~/server/database/schema";
+import type { TextEntry } from "~~/shared/types/Text";
 import { getDb } from "~~/server/utils/db";
 
 export default defineEventHandler(() => {

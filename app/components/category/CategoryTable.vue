@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/server/database/schema";
+import type { Legend } from "~~/shared/types/Legend";
 import type { LegendUsage } from "~/composables/useCategories";
 
 const { usage } = defineProps<{

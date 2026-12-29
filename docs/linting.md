@@ -90,7 +90,7 @@ server-only pakketten zijn toegestaan voor bestaande DTO's en interfacetypen:
 
 ```ts
 // Toegestaan in app-code: de type-import bevat geen server-runtimecode.
-import type { Legend } from "~~/server/database/schema";
+import type { User } from "~~/server/database/schema";
 import type { H3Event } from "h3";
 
 // Afgewezen in app en shared.

@@ -1,7 +1,7 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import type { LegendRow } from "~~/shared/types/LegendRow";
-import type { Legend } from "~~/server/database/schema";
+import type { Legend } from "~~/shared/types/Legend";
 import { getDb } from "~~/server/utils/db";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { toLegendType } from "~~/server/utils/typeConversions";
