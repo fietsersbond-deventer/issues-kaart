@@ -118,6 +118,9 @@ const mapMenuOpen = ref(false);
 const signOut = vi.fn();
 const useSeoMeta = vi.fn();
 const startNewIssue = vi.fn();
+const refreshIssue = vi.fn();
+const isOutdated = ref(false);
+const refreshFailed = ref(false);
 
 let wrapper: VueWrapper;
 enableAutoUnmount(afterEach);
@@ -180,8 +183,14 @@ beforeEach(() => {
   }));
   vi.stubGlobal("storeToRefs", (x: unknown) => x);
   startNewIssue.mockReset();
+  refreshIssue.mockReset();
+  isOutdated.value = false;
+  refreshFailed.value = false;
   vi.stubGlobal("useSelectedIssue", () => ({
     startNewIssue,
+    refreshIssue,
+    isOutdated,
+    refreshFailed,
     issue: ref({
       id: 1,
       title: "Issue",
@@ -850,6 +859,37 @@ describe("onderwerppagina", () => {
       await wrapper.get(EDIT).trigger("click");
 
       expect(editing.value).toBe(true);
+    });
+  });
+
+  describe("als er een nieuwere versie van het onderwerp is", () => {
+    beforeEach(async () => {
+      isOutdated.value = true;
+      await flushPromises();
+    });
+
+    it("schakelt Bewerken uit tot die versie binnen is", async () => {
+      expect(wrapper.get(EDIT).attributes("disabled")).toBeDefined();
+
+      isOutdated.value = false;
+      await flushPromises();
+
+      expect(wrapper.get(EDIT).attributes("disabled")).toBeUndefined();
+    });
+
+    it("biedt een nieuwe poging aan als het ophalen mislukt", async () => {
+      refreshFailed.value = true;
+      await flushPromises();
+      expect(wrapper.text()).toContain(
+        "De nieuwste versie kon niet worden geladen",
+      );
+
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Opnieuw proberen")!
+        .trigger("click");
+
+      expect(refreshIssue).toHaveBeenCalledOnce();
     });
   });
 

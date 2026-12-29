@@ -2,11 +2,11 @@ import { defineStore } from "pinia";
 import {
   isExistingIssue,
   type Issue,
+  type IssueSummary,
   type NewIssue,
   type MapIssue,
 } from "~~/shared/types/Issue";
 import { useThrottleFn } from "@vueuse/core";
-import { parseIssueRecord } from "~~/shared/utils/parseIssueRecord";
 
 export const useIssues = defineStore("issues", () => {
   const ws = useRealtime();
@@ -57,26 +57,18 @@ export const useIssues = defineStore("issues", () => {
   // Subscribe to WebSocket messages
   const unsubscribe = ws.subscribe((parsed) => {
     switch (parsed.type) {
-      case "issue-created": {
-        const issue = processIssue(parseIssueRecord(parsed.payload));
+      case "issue-created":
+      case "issue-modified": {
+        const summary: IssueSummary = parsed.payload;
+        const issue = processIssue({
+          ...summary,
+          geometry: JSON.parse(summary.geometry),
+        } as Omit<Issue, "description">);
         const existingIndex = issues.value.findIndex(
           (entry) => entry.id === issue.id,
         );
         if (existingIndex === -1) issues.value.push(issue);
         else issues.value[existingIndex] = issue;
-        break;
-      }
-      case "issue-modified": {
-        const issue = processIssue(parseIssueRecord(parsed.payload));
-        const existingIndex = issues.value.findIndex(
-          (i) => "id" in i && i.id === ("id" in issue ? issue.id : undefined),
-        );
-
-        if (existingIndex !== -1) {
-          issues.value[existingIndex] = issue;
-        } else {
-          issues.value.push(issue);
-        }
         break;
       }
       case "issue-deleted": {
