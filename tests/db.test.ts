@@ -1,11 +1,14 @@
-// Tests voor getDb (server/utils/db.ts) met een echt SQLite-bestand in een
-// tijdelijke map. Een aparte thread houdt de database bezet, zoals een back-up.
-import { mkdtempSync, rmSync } from "node:fs";
+// Tests voor getDb (server/utils/db.ts) en de verbinding van runMigrations, met
+// een echt SQLite-bestand in een tijdelijke map. Een aparte thread houdt de
+// database bezet, zoals een back-up. Nep: dotenv (leest geen .env).
+import fs, { mkdtempSync, rmSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("dotenv", () => ({ config: () => ({}) }));
 
 const BUSY_MS = 200;
 
@@ -23,6 +26,7 @@ afterEach(() => {
   getDb().close();
   rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 /** Vergrendelt de database vanuit een andere thread, BUSY_MS lang. */
@@ -51,4 +55,15 @@ it("wacht met opslaan tot een bezette database weer vrij is", async () => {
   expect(getDb().prepare("SELECT name FROM names").all()).toEqual([
     { name: "Brink" },
   ]);
+});
+
+it("wacht met migreren tot een bezette database weer vrij is", async () => {
+  const { runMigrations } = await import("../server/database/runMigrations");
+  // Zonder migraties schrijft runMigrations alleen zijn eigen tabel.
+  vi.spyOn(fs, "readdirSync").mockReturnValueOnce([]);
+  await lockDatabase();
+
+  await runMigrations();
+
+  expect(getDb().prepare("SELECT name FROM _hub_migrations").all()).toEqual([]);
 });

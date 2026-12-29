@@ -41,7 +41,11 @@ async function loadMigration(
 export async function runMigrations() {
   // Verwijzingen worden niet bewaakt: anders wist het herbouwen van een tabel
   // ook de rijen die ernaar verwijzen. Binnen een transactie kan dat niet uit.
-  const db = new DatabaseSync(DB_PATH, { enableForeignKeyConstraints: false });
+  const db = new DatabaseSync(DB_PATH, {
+    enableForeignKeyConstraints: false,
+    // Wacht even als de database bezet is, net als getDb.
+    timeout: 5000,
+  });
 
   db.exec(`CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
