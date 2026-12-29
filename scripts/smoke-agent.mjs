@@ -36,11 +36,14 @@ process.once("SIGTERM", () => {
 });
 try {
   const environment = configureEnvironment(root);
-  // Stop als poort 3000 bezet is: we mogen niet per ongeluk een andere server testen.
-  await new Promise((resolve, reject) => {
+  // Kies een vrije poort, zodat een ander programma op poort 3000 niet stoort.
+  const port = await new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once("error", reject);
-    probe.listen(3000, "127.0.0.1", () => probe.close(resolve));
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
   });
   child = spawn(process.execPath, [".output/server/index.mjs"], {
     cwd: root,
@@ -48,7 +51,7 @@ try {
       ...process.env,
       ...environment,
       HOST: "127.0.0.1",
-      PORT: "3000",
+      PORT: String(port),
       NODE_ENV: "production",
     },
     stdio: "ignore",
@@ -57,7 +60,7 @@ try {
   child.once("error", (error) => {
     serverError = error;
   });
-  const baseUrl = "http://127.0.0.1:3000";
+  const baseUrl = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 30_000;
   // Wacht begrensd op een werkende loginpagina, niet alleen op een geopend proces.
   while (true) {

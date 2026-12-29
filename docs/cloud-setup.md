@@ -76,11 +76,11 @@ Nitro overschrijft ook voor verkleinde varianten de cacheheader met `max-age=360
 De plugin `server/plugins/image-cache.ts` herstelt de Buffers die Nitro 2 als JSON
 opslaat, zodat cachehits echte afbeeldingsbytes blijven leveren.
 
-De HTTP-controle start tijdelijk de productiebuild op 127.0.0.1:3000, controleert
+De HTTP-controle start tijdelijk de productiebuild op een vrije poort, controleert
 homepage, loginpagina, lijst, issues-API en adminlogin en stopt zijn eigen server.
 Twee opeenvolgende ingelogde SSR-verzoeken naar de lijst controleren of de
 geroteerde access- en refresh-tokens via cookies behouden blijven.
-Poort 3000 moet vrij zijn. De login maakt een refresh-token in de lokale DB.
+De login maakt een refresh-token in de lokale DB.
 De auth-configuratie gebruikt `refreshOnlyToken: false`, omdat de backend bij
 iedere refresh ook het refresh-token vervangt.
 De WebSocket-composables delen hun verbinding via VueUse `createSharedComposable`
