@@ -819,22 +819,15 @@ describe("categorieën", () => {
       ).run();
     });
 
-    it("telt per categorie welke onderwerpen haar gebruiken", async () => {
-      expect(await call("admin/categories/usage.get")).toEqual({
-        1: {
-          usage_count: 1,
-          used_by_issues: [{ id: 1, slug: "linked", title: "Linked" }],
-        },
-        2: { usage_count: 0, used_by_issues: [] },
-      });
+    it("geeft de categorieën die in gebruik zijn", async () => {
+      expect(await call("admin/categories/usage.get")).toEqual([1]);
     });
 
-    it("weigert een gebruikte categorie te verwijderen en noemt de onderwerpen", async () => {
+    it("weigert een gebruikte categorie te verwijderen", async () => {
       harness.input.params.id = "1";
 
       await expect(call("categories/[id].delete")).rejects.toMatchObject({
         statusCode: 400,
-        data: { issues: [{ id: 1, title: "Linked" }] },
       });
     });
   });

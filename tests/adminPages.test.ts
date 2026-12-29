@@ -65,7 +65,7 @@ function childStub(name: string) {
       "category",
       "categories",
       "error",
-      "usage",
+      "usedIds",
       "user",
       "loading",
     ],
@@ -153,7 +153,7 @@ beforeEach(() => {
     create,
     update,
     remove,
-    getUsage: async () => ({}),
+    getUsedIds: async () => [],
   }));
   vi.stubGlobal("useUsersApi", () => ({
     users,

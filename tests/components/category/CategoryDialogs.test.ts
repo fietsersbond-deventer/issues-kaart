@@ -40,12 +40,6 @@ const usedCategory = {
   icon: "mdi-bike",
 } as Category;
 const unusedCategory = { ...usedCategory, id: 2, name: "Unused" } as Category;
-const usage = {
-  [usedCategory.id]: {
-    usage_count: 1,
-    used_by_issues: [{ id: 4, title: "Crossing" }],
-  },
-};
 
 // ---------------------------------------------------------------------------
 // Mounten en hulpfuncties
@@ -169,7 +163,10 @@ describe("categorievenster", () => {
 describe("categorietabel", () => {
   beforeEach(() => {
     wrapper = mount(CategoryTable, {
-      props: { categories: [usedCategory, unusedCategory], usage },
+      props: {
+        categories: [usedCategory, unusedCategory],
+        usedIds: [usedCategory.id],
+      },
       global: { stubs },
     });
   });
@@ -212,7 +209,7 @@ describe("categorietabel", () => {
 describe("verwijdervenster", () => {
   function mountDialog(error = "") {
     wrapper = mount(CategoryDeleteDialog, {
-      props: { modelValue: true, category: usedCategory, usage, error },
+      props: { modelValue: true, category: usedCategory, error },
       global: { stubs },
     });
   }
@@ -232,10 +229,6 @@ describe("verwijdervenster", () => {
 
     it("toont de foutmelding", () => {
       expect(wrapper.text()).toContain(SERVER_ERROR);
-    });
-
-    it("toont de onderwerpen die de categorie gebruiken", () => {
-      expect(wrapper.text()).toContain("Crossing");
     });
 
     it("biedt verwijderen niet meer aan", () => {

@@ -15,16 +15,15 @@ export default defineEventHandler(async (event) => {
 
   // Check if there are any issues using this category before trying to delete
   const db = getDb();
-  const usedByIssues = db
-    .prepare("SELECT id, title FROM issues WHERE category_id = ?")
-    .all(id) as { id: number; title: string }[];
+  const isUsed = db
+    .prepare("SELECT 1 FROM issues WHERE category_id = ?")
+    .get(id);
 
-  if (usedByIssues.length > 0) {
+  if (isUsed) {
     throw createError({
       statusCode: 400,
       message:
         "Deze categorie kan niet worden verwijderd omdat ze in gebruik is",
-      data: { issues: usedByIssues },
     });
   }
 

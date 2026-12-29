@@ -1,13 +1,5 @@
 import type { Category, CategoryUpdate } from "~~/shared/types/Category";
 
-export type CategoryUsage = Record<
-  number,
-  {
-    usage_count: number;
-    used_by_issues: Array<{ id: number; slug: string; title: string }>;
-  }
->;
-
 export const useCategories = defineStore("categories", () => {
   // Use manual refresh approach for better reactivity control
   const { data: categories, refresh } = useFetch<Category[]>("/api/categories");
@@ -25,17 +17,8 @@ export const useCategories = defineStore("categories", () => {
     return categories.value?.find((category) => category.id === id);
   }
 
-  async function getUsage() {
-    const result = await $fetch<
-      Record<
-        string,
-        {
-          usage_count: number;
-          used_by_issues: Array<{ id: number; slug: string; title: string }>;
-        }
-      >
-    >("/api/admin/categories/usage");
-    return result as CategoryUsage;
+  function getUsedIds() {
+    return $fetch<number[]>("/api/admin/categories/usage");
   }
 
   async function create(category: Partial<Category>) {
@@ -75,7 +58,7 @@ export const useCategories = defineStore("categories", () => {
     categories,
     getCategory,
     refresh,
-    getUsage,
+    getUsedIds,
     create,
     update,
     remove,
