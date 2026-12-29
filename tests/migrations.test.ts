@@ -332,6 +332,37 @@ describe("superadmin", () => {
   });
 });
 
+describe("siteteksten", () => {
+  it("behoudt de teksten, maar niet een verwijzing naar een verdwenen gebruiker", async () => {
+    // Een database van vóór migratie 0027.
+    vi.spyOn(fs, "readdirSync").mockReturnValueOnce(
+      migrationFiles.filter((file) => file < "0027") as never,
+    );
+    await runMigrations();
+    readDatabase((db) => {
+      // Zoals na het verwijderen van een gebruiker met een extern programma.
+      db.exec("PRAGMA foreign_keys = OFF");
+      db.exec(`UPDATE text SET text = 'plek', updated_by_user_id = 1,
+        created_at = '2025-01-01 10:00:00', updated_at = '2025-02-01 11:00:00'
+        WHERE key = 'issue.singular'`);
+      db.exec(
+        "UPDATE text SET updated_by_user_id = 999 WHERE key = 'issue.plural'",
+      );
+    });
+    const readTexts = () =>
+      readDatabase((db) => db.prepare("SELECT * FROM text ORDER BY key").all());
+    const before = readTexts();
+
+    await runMigrations();
+
+    expect(readTexts()).toEqual(
+      before.map((row) =>
+        row.key === "issue.plural" ? { ...row, updated_by_user_id: null } : row,
+      ),
+    );
+  });
+});
+
 describe("aanvullen van bestaande issues", () => {
   it("vult de doorzoekbare tekst uit de beschrijving, zonder scripts", async () => {
     const { default: populatePlainText } =
