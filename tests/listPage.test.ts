@@ -30,12 +30,15 @@ import IssueEditDialog from "../app/components/issue/IssueEditDialog.vue";
 import IssueDeleteDialog from "../app/components/issue/IssueDeleteDialog.vue";
 import IssueInfoDialog from "../app/components/issue/IssueInfoDialog.vue";
 import IssueCommentsDialog from "../app/components/issue/IssueCommentsDialog.vue";
+import IssueListDialogs from "../app/components/issue/IssueListDialogs.vue";
 import IssueSelectionBar from "../app/components/issue/IssueSelectionBar.vue";
 import { useIssueSelection } from "../app/composables/useIssueSelection";
 import { useFilter } from "../app/composables/useFilter";
 import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 import { useFilterQuery } from "../app/composables/useFilterQuery";
+import { useListBulkActions } from "../app/composables/useListBulkActions";
 import { useListQuery } from "../app/composables/useListQuery";
+import { useListUrlState } from "../app/composables/useListUrlState";
 import { parseSearchTerms } from "../shared/utils/parseSearchTerms";
 
 /** Zo lang wacht de lijst na de laatste toetsaanslag voordat ze zoekt. */
@@ -136,7 +139,9 @@ beforeEach(() => {
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useRouter", () => router);
   vi.stubGlobal("useFilterQuery", useFilterQuery);
+  vi.stubGlobal("useListBulkActions", useListBulkActions);
   vi.stubGlobal("useListQuery", useListQuery);
+  vi.stubGlobal("useListUrlState", useListUrlState);
   vi.stubGlobal("useIssueSelection", useIssueSelection);
   vi.stubGlobal("storeToRefs", (x: unknown) => x);
   sessionStorage.clear();
@@ -314,6 +319,7 @@ async function mountList() {
           IssueDeleteDialog,
           IssueInfoDialog,
           IssueCommentsDialog,
+          IssueListDialogs,
           IssueSelectionBar,
         },
         stubs: {
