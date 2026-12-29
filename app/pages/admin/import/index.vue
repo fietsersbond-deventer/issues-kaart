@@ -99,13 +99,9 @@
 <script setup lang="ts">
 import type { FeatureCollection } from "geojson";
 import type {
-  CategoryMappings,
   ImportResult,
   ImportSettings,
-  TagMappings,
 } from "~~/shared/types/GeojsonImport";
-import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
-import type { ImportTagRow } from "~/types/ImportTagRow";
 import { KMZ_IMAGE_PREFIX, type ImportFile } from "~/utils/readImportFile";
 import {
   buildImportIssues,
@@ -115,10 +111,6 @@ import {
   replaceImageSources,
   STYLE_CATEGORY_FIELD,
 } from "~~/shared/utils/geojsonImport";
-import {
-  defaultCategoryColor,
-  nearestCategoryColor,
-} from "~~/shared/utils/categoryColors";
 
 // Inloggen en toegang tot dit onderdeel controleert admin.vue al.
 useTitle("Importeren");
@@ -139,16 +131,21 @@ const {
 
 const step = ref(1);
 const collection = shallowRef<FeatureCollection | null>(null);
-// Not reactive: the bytes of KMZ images are only read when uploading.
-let kmzImages: ImportFile["images"] = new Map();
+const kmzImages = shallowRef<ImportFile["images"]>(new Map());
 const fileName = ref("");
 const settings = ref<ImportSettings>({
   title: "",
   description: "",
   fields: [],
 });
-const rows = ref<ImportCategoryRow[]>([]);
-const tagRows = ref<ImportTagRow[]>([]);
+const {
+  rows,
+  tagRows,
+  mappings,
+  tagMappings,
+  newCategoryCount,
+  reset: resetMappings,
+} = useImportMappings(collection, settings, kmzImages);
 const skipFailed = ref(false);
 const importing = ref(false);
 const importError = ref("");
@@ -166,9 +163,9 @@ const featureCount = computed(
 );
 
 function onLoaded(loaded: ImportFile, name: string) {
-  revokeIconUrls();
+  resetMappings();
   collection.value = loaded.collection;
-  kmzImages = loaded.images;
+  kmzImages.value = loaded.images;
   fileName.value = name;
   const names = new Set(fields.value.map(({ name: field }) => field));
   // Sensible defaults for KML/KMZ; the admin can change every choice.
@@ -189,109 +186,9 @@ function onLoaded(loaded: ImportFile, name: string) {
     categoryField,
     fields: [...names],
   };
-  rows.value = [];
-  tagRows.value = [];
   resetImages();
   skipFailed.value = false;
 }
-
-// Object URLs for icons from a KMZ archive, so they can be shown.
-const iconUrls = new Map<string, string>();
-
-function iconUrl(icon: string): string | undefined {
-  if (/^https?:\/\//i.test(icon)) return icon;
-  const image = kmzImages.get(icon);
-  if (!image) return undefined;
-  let url = iconUrls.get(icon);
-  if (!url) {
-    url = URL.createObjectURL(
-      new Blob([image.bytes as BlobPart], { type: image.type }),
-    );
-    iconUrls.set(icon, url);
-  }
-  return url;
-}
-
-function revokeIconUrls() {
-  iconUrls.forEach((url) => URL.revokeObjectURL(url));
-  iconUrls.clear();
-}
-onUnmounted(revokeIconUrls);
-
-// Rebuild the category rows when the file or category field changes, keeping
-// earlier choices for values that are still present.
-watch(
-  [collection, () => settings.value.categoryField],
-  ([loaded, categoryField]) => {
-    if (!loaded) return;
-    const previous = new Map(rows.value.map((row) => [row.value, row]));
-    rows.value = listCategoryValues(loaded, categoryField ?? undefined).map(
-      ({ value, count, color, icon }, index) =>
-        previous.get(value) ?? {
-          value,
-          count,
-          selected: true,
-          categoryId: undefined,
-          newName: value,
-          // The palette color closest to the color in the file, if any.
-          newColor: color
-            ? nearestCategoryColor(color)
-            : defaultCategoryColor(index),
-          sourceColor: color,
-          sourceIcon: icon && iconUrl(icon),
-        },
-    );
-  },
-);
-
-// Rebuild the tag rows when the file or tag field changes, keeping chosen
-// tags for values that are still present.
-watch([collection, () => settings.value.tagField], ([loaded, tagField]) => {
-  if (!loaded || !tagField) {
-    tagRows.value = [];
-    return;
-  }
-  const previous = new Map(tagRows.value.map((row) => [row.value, row]));
-  tagRows.value = listCategoryValues(loaded, tagField).map(
-    ({ value, count, color, icon }) =>
-      previous.get(value) ?? {
-        value,
-        count,
-        tags: [],
-        sourceColor: color,
-        sourceIcon: icon && iconUrl(icon),
-      },
-  );
-});
-
-const tagMappings = computed<TagMappings>(() =>
-  Object.fromEntries(
-    tagRows.value
-      .filter((row) => row.tags.length)
-      .map((row) => [row.value, row.tags]),
-  ),
-);
-
-const mappings = computed<CategoryMappings>(() => {
-  const result: CategoryMappings = {};
-  for (const row of rows.value) {
-    if (!row.selected || row.categoryId === undefined) continue;
-    result[row.value] =
-      row.categoryId === "new"
-        ? { name: row.newName.trim(), color: row.newColor }
-        : { category_id: row.categoryId };
-  }
-  return result;
-});
-
-const newCategoryCount = computed(
-  () =>
-    new Set(
-      Object.values(mappings.value)
-        .filter((target) => "name" in target)
-        .map((target) => (target as { name: string }).name.toLowerCase()),
-    ).size,
-);
 
 const preview = computed(() => {
   if (step.value !== 4 || !collection.value) return { issues: [], error: "" };
@@ -324,7 +221,7 @@ watch(step, (current) => {
       ),
     ),
   );
-  void download([...sources], kmzImages);
+  void download([...sources], kmzImages.value);
 });
 
 /** The collection with images in the HTML field replaced by server references. */
@@ -376,12 +273,10 @@ function showOnMap() {
 }
 
 function restart() {
-  revokeIconUrls();
+  resetMappings();
   collection.value = null;
-  kmzImages = new Map();
+  kmzImages.value = new Map();
   fileName.value = "";
-  rows.value = [];
-  tagRows.value = [];
   resetImages();
   result.value = null;
   step.value = 1;

@@ -4,8 +4,8 @@
 // importwizard.
 //
 // Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
-// readImportFile en useImportImages, bij gebruikers useRoles en bij teksten
-// formatDbTimestamp. Nep: Vuetify (eenvoudige stubs), de
+// readImportFile, useImportImages en useImportMappings, bij gebruikers useRoles
+// en bij teksten formatDbTimestamp. Nep: Vuetify (eenvoudige stubs), de
 // stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
 // useImportApi, useAdminSections; create/update/remove zijn gedeelde mocks) en de
 // onderdelen van een pagina die elders getest worden (UserForm, de
@@ -29,6 +29,7 @@ import ImportCategoryStep from "../app/components/import/ImportCategoryStep.vue"
 import ImportConfirmStep from "../app/components/import/ImportConfirmStep.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
+import { useImportMappings } from "../app/composables/useImportMappings";
 import { useRoles } from "../app/composables/useRoles";
 import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 
@@ -876,6 +877,7 @@ describe("importwizard", () => {
     vi.stubGlobal("readImportFile", readImportFile);
     vi.stubGlobal("useImportApi", () => ({ downloadImage, importIssues }));
     vi.stubGlobal("useImportImages", useImportImages);
+    vi.stubGlobal("useImportMappings", useImportMappings);
     vi.stubGlobal("navigateTo", navigate);
     vi.stubGlobal("useCategories", () => ({
       categories,
