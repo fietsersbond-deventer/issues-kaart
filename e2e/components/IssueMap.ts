@@ -5,6 +5,9 @@ export class IssueMap {
   get canvas() {
     return this.page.getByTestId("issue-map").locator("canvas").first();
   }
+  get attribution() {
+    return this.page.getByTestId("issue-map").locator(".ol-attribution");
+  }
   async draw(type: "Point" | "LineString" | "Polygon", replace = false) {
     if (replace) this.page.once("dialog", (dialog) => dialog.accept());
     await this.page

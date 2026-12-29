@@ -4,6 +4,7 @@
     data-testid="issue-map"
     class="position-relative"
     :class="{ 'map-small': isMapSmall, 'map-very-small': isMapVerySmall }"
+    :style="{ '--bottom-left-width': `${bottomLeftSize.width}px` }"
     :controls="[]"
   >
     <!-- The children below use the map provided by ol-map. -->
@@ -212,3 +213,10 @@ defineExpose({
   preferredLayer,
 });
 </script>
+
+<style scoped>
+/* Keep the credits readable next to the legend; they wrap when several layers are on. */
+:deep(.ol-attribution.ol-uncollapsible) {
+  max-width: calc(100% - var(--bottom-left-width) - 1.5em);
+}
+</style>
