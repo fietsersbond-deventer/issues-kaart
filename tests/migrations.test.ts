@@ -141,6 +141,7 @@ describe("migratierunner", () => {
         "created_at",
         "updated_at",
         "deleted_at",
+        "plain_text",
       ]);
     });
   });
@@ -360,6 +361,40 @@ describe("siteteksten", () => {
         row.key === "issue.plural" ? { ...row, updated_by_user_id: null } : row,
       ),
     );
+  });
+});
+
+describe("aanvullen van bestaande reacties", () => {
+  it("vult de doorzoekbare tekst zonder opmaak en fotodata", async () => {
+    const { default: addCommentPlainText } =
+      await import("../server/database/migrations/0028_add_comment_plain_text.js");
+
+    const rows = withMemoryDatabase((db) => {
+      db.exec("CREATE TABLE comments (id INTEGER PRIMARY KEY, body TEXT)");
+      const insert = db.prepare(
+        "INSERT INTO comments (id, body) VALUES (?, ?)",
+      );
+      insert.run(
+        1,
+        '<p>Eerste</p><img src="data:image/png;base64,AAwegAAA"><p>regel</p>',
+      );
+      insert.run(2, '<img src="data:image/png;base64,AAwegAAA">');
+      addCommentPlainText(db);
+      return db.prepare("SELECT * FROM comments ORDER BY id").all();
+    });
+
+    expect(rows).toEqual([
+      {
+        id: 1,
+        body: '<p>Eerste</p><img src="data:image/png;base64,AAwegAAA"><p>regel</p>',
+        plain_text: "Eerste regel",
+      },
+      {
+        id: 2,
+        body: '<img src="data:image/png;base64,AAwegAAA">',
+        plain_text: "",
+      },
+    ]);
   });
 });
 

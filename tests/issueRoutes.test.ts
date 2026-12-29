@@ -1265,6 +1265,30 @@ describe("zoeken", () => {
       );
     });
 
+    it("vindt een gewijzigde reactie op de nieuwe tekst, niet op de oude", async () => {
+      const commented = await createIssue();
+      const { id } = await addComment(commented.id!, "<p>Oudetekst</p>");
+      setId(id);
+      setBody({ body: "<p>Nieuwetekst</p>" });
+      await commentRoutes.update(harness.event);
+
+      expect((await search({ search: "Oudetekst" })).total).toBe(0);
+      expect((await search({ search: "Nieuwetekst" })).total).toBe(1);
+    });
+
+    it("zoekt niet in de data van een foto of in opmaak", async () => {
+      const commented = await createIssue();
+      await addComment(
+        commented.id!,
+        '<p><strong>Foto</strong><img src="data:image/png;base64,AAwegAAA"></p>',
+      );
+      expect((await storedComment(commented.id!))!.body).toContain("AAwegAAA");
+
+      expect((await search({ search: "weg" })).total).toBe(0);
+      expect((await search({ search: "strong" })).total).toBe(0);
+      expect((await search({ search: "foto" })).total).toBe(1);
+    });
+
     it("zoekt niet in reacties voor bezoekers", async () => {
       const commented = await createIssue();
       await addComment(commented.id!, "<p>Uniekeopmerkingstekst</p>");

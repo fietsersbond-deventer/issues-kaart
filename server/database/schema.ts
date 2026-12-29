@@ -76,6 +76,7 @@ export type Comment = {
   issue_id: number;
   author_id: number | null;
   body: string;
+  plain_text: string;
   created_at: string;
   updated_at: string | null;
   deleted_at: string | null;

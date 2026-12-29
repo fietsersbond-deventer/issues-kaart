@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createError } from "h3";
 import type { Comment } from "~~/shared/types/Comment";
+import { getPlainText } from "~~/shared/utils/getPlainText";
 import { sanitizeHtml } from "~~/shared/utils/sanitizeHtml";
 
 export type CreateCommentInput = Pick<
@@ -71,31 +72,32 @@ export function getCommentsForIssue(
   return rows.map((row) => formatComment(row, options));
 }
 
-export function getCommentsForIssueIds(
+/** Per issue the searchable text of its comments that are not deleted. */
+export function getCommentTextsForIssueIds(
   db: DatabaseSync,
   issueIds: Array<number | string>,
 ): Map<number, string[]> {
   const ids = issueIds.map(Number).filter((id) => Number.isInteger(id));
-  const bodiesByIssueId = new Map<number, string[]>();
+  const textsByIssueId = new Map<number, string[]>();
 
-  ids.forEach((id) => bodiesByIssueId.set(id, []));
-  if (ids.length === 0) return bodiesByIssueId;
+  ids.forEach((id) => textsByIssueId.set(id, []));
+  if (ids.length === 0) return textsByIssueId;
 
   const placeholders = ids.map(() => "?").join(", ");
   const rows = db
     .prepare(
-      `SELECT issue_id, body
+      `SELECT issue_id, plain_text
        FROM comments
        WHERE deleted_at IS NULL AND issue_id IN (${placeholders})
        ORDER BY created_at ASC, id ASC`,
     )
-    .all(...ids) as { issue_id: number; body: string }[];
+    .all(...ids) as { issue_id: number; plain_text: string }[];
 
   for (const row of rows) {
-    bodiesByIssueId.get(row.issue_id)?.push(row.body);
+    textsByIssueId.get(row.issue_id)?.push(row.plain_text);
   }
 
-  return bodiesByIssueId;
+  return textsByIssueId;
 }
 
 export type LastCommentRow = {
@@ -198,10 +200,15 @@ export function createComment(
 
   const result = db
     .prepare(
-      `INSERT INTO comments (issue_id, author_id, body)
-       VALUES (?, ?, ?)`,
+      `INSERT INTO comments (issue_id, author_id, body, plain_text)
+       VALUES (?, ?, ?, ?)`,
     )
-    .run(input.issue_id, input.author_id, sanitizedBody);
+    .run(
+      input.issue_id,
+      input.author_id,
+      sanitizedBody,
+      getPlainText(sanitizedBody),
+    );
 
   const commentId = Number(result.lastInsertRowid);
   const created = getCommentById(db, commentId);
@@ -251,9 +258,9 @@ export function updateComment(
 
   db.prepare(
     `UPDATE comments
-     SET body = ?, updated_at = CURRENT_TIMESTAMP
+     SET body = ?, plain_text = ?, updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`,
-  ).run(sanitizedBody, id);
+  ).run(sanitizedBody, getPlainText(sanitizedBody), id);
 
   const updated = getCommentById(db, id);
   if (!updated) {

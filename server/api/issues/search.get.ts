@@ -1,11 +1,10 @@
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
-import { getCommentsForIssueIds } from "~~/server/utils/comments";
+import { getCommentTextsForIssueIds } from "~~/server/utils/comments";
 import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";
 import { getMatches } from "~~/app/utils/getMatch";
 import { parseSearchTerms } from "~~/app/utils/parseSearchTerms";
-import { getPlainText } from "~~/shared/utils/getPlainText";
 
 /**
  * Search endpoint
@@ -103,7 +102,7 @@ export default defineEventHandler(async (event) => {
     if (isAuthenticated) {
       extraConditions.push(`EXISTS (
         SELECT 1 FROM comments c
-        WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND ${contains("c.body")}
+        WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND ${contains("c.plain_text")}
       )`);
     }
     const matches = matchIssueTerms(searchTerms, extraConditions);
@@ -176,8 +175,8 @@ export default defineEventHandler(async (event) => {
     db,
     rows.map((row) => row.id as number),
   );
-  const commentBodiesByIssueId = isAuthenticated
-    ? getCommentsForIssueIds(
+  const commentTextsByIssueId = isAuthenticated
+    ? getCommentTextsForIssueIds(
         db,
         rows.map((row) => row.id as number),
       )
@@ -188,10 +187,10 @@ export default defineEventHandler(async (event) => {
     const plainTextDescription =
       typeof plain_text === "string" ? plain_text : "";
     const commentSnippets = (
-      commentBodiesByIssueId.get(issue.id as number) ?? []
-    ).flatMap((body) =>
+      commentTextsByIssueId.get(issue.id as number) ?? []
+    ).flatMap((commentText) =>
       searchTerms.flatMap((term) =>
-        getMatches(getPlainText(body), term, 5).map((text) => ({
+        getMatches(commentText, term, 5).map((text) => ({
           text,
           source: "comment" as const,
         })),
