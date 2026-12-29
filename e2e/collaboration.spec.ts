@@ -92,6 +92,12 @@ test("7 — another browser receives real create, update, delete and reconnect r
     page.getByText('"Realtime van een ander" gewijzigd door'),
   ).toBeVisible();
   await expect(app.issueMap.editor.title).toHaveValue("Nog aan het typen");
+  // Saving now would overwrite that change, so the server refuses.
+  await app.issueMap.editor.submit();
+  await expect(
+    page.getByText("Dit onderwerp is intussen gewijzigd"),
+  ).toBeVisible();
+  await expect(app.issueMap.editor.title).toHaveValue("Nog aan het typen");
   await app.issueMap.editor.cancel();
   await expect(
     app.issueMap.details.heading("Realtime van een ander"),

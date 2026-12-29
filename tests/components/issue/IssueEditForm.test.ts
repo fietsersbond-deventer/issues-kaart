@@ -316,6 +316,21 @@ describe("bestaand onderwerp opslaan", () => {
   });
 });
 
+it("behoudt de tekst en meldt het als het onderwerp intussen gewijzigd is", async () => {
+  update.mockRejectedValueOnce(
+    Object.assign(new Error("Conflict"), { statusCode: 409 }),
+  );
+  mountEditor(existingIssue());
+
+  await titleInput().setValue("Keep me");
+  await submit();
+
+  expect(wrapper!.text()).toContain("Dit onderwerp is intussen gewijzigd");
+  expect(showError).not.toHaveBeenCalled();
+  expect(editing.value).toBe(true);
+  expect(titleInput().element.value).toBe("Keep me");
+});
+
 describe("annuleren", () => {
   it("zet het oorspronkelijke onderwerp terug zonder op te slaan", async () => {
     mountEditor();
