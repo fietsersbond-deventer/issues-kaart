@@ -12,9 +12,9 @@
       :display-in-layer-switcher="false"
       :z-index="1"
       class-name="area-layer"
-      :style="currentStyle"
+      :style="borderStyle"
     >
-      <ol-source-vector :features="currentFeatures" />
+      <ol-source-vector :features="borderFeatures" />
     </ol-vector-layer>
     <MapAreaTooltip />
   </div>
@@ -24,8 +24,7 @@
 import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
 import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
 import type OlMap from "ol/Map";
-import { Feature, type MapBrowserEvent } from "ol";
-import { MultiPolygon, Polygon } from "ol/geom";
+import type { MapBrowserEvent } from "ol";
 import type { FeatureLike } from "ol/Feature";
 import { Fill, Stroke, Style } from "ol/style";
 import { mapGeoJson } from "~/utils/mapGeoJson";
@@ -40,49 +39,20 @@ const isCurrent = (f: FeatureLike) =>
   new URL(f.get("areaUrl")).hostname === currentHost;
 const features = allFeatures.filter((f) => !isCurrent(f));
 
-function signedArea(ring: number[][]) {
-  let sum = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    sum += ring[i]![0]! * ring[i + 1]![1]! - ring[i + 1]![0]! * ring[i]![1]!;
-  }
-  return sum / 2;
-}
+// Het eigen gebied krijgt alleen een grens: onderwerpen mogen er ook buiten
+// liggen. "current" zorgt dat aanwijzen en klikken de grens overslaan.
+const borderFeatures = currentArea ? mapGeoJson.readFeatures(currentArea) : [];
+borderFeatures.forEach((f) => f.set("current", true));
+// Lijnen over elkaar, van breed naar smal: zo loopt de grens zacht uit.
+const borderStyles = [9, 6, 3].map(
+  (width) =>
+    new Style({
+      stroke: new Stroke({ color: "rgba(71, 85, 105, 0.15)", width }),
+    }),
+);
 
-// Mask: a world-covering polygon with the current area cut out as hole(s).
-// Flagged so hover/click handlers ignore it.
-function createMask(): Feature[] {
-  if (!currentArea) return [];
-  const geometry = mapGeoJson.readGeometry(currentArea.geometry);
-  const polygons =
-    geometry instanceof MultiPolygon
-      ? geometry.getPolygons()
-      : geometry instanceof Polygon
-        ? [geometry]
-        : [];
-  const holes = polygons.map((polygon) => polygon.getCoordinates()[0]!);
-  if (!holes.length) return [];
-  const [w, s, e, n] = [-20037508, -20048966, 20037508, 20048966];
-  const world = [
-    [w, s],
-    [e, s],
-    [e, n],
-    [w, n],
-    [w, s],
-  ];
-  // Holes must wind opposite to the outer ring
-  const oriented = holes.map((h) =>
-    signedArea(h) * signedArea(world) > 0 ? [...h].reverse() : h,
-  );
-  const mask = new Feature(new Polygon([world, ...oriented]));
-  mask.set("current", true);
-  return [mask];
-}
-const currentFeatures = createMask();
-
-const currentStyle = new Style({
-  stroke: new Stroke({ color: "rgba(37, 99, 235, 0.5)", width: 1 }),
-  fill: new Fill({ color: "rgba(15, 23, 42, 0.2)" }),
-});
+// Als functie: de lijst rechtstreeks doorgeven geeft een fout bij het tekenen.
+const borderStyle = () => borderStyles;
 
 const normalStyle = new Style({
   stroke: new Stroke({ color: "#2563eb", width: 2, lineDash: [8, 6] }),
