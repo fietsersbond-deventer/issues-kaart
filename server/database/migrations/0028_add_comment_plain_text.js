@@ -14,22 +14,13 @@ function getPlainText(html) {
  * the data of embedded images.
  */
 export default function addCommentPlainText(db) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    db.exec(
-      "ALTER TABLE comments ADD COLUMN plain_text TEXT NOT NULL DEFAULT ''",
-    );
-    const update = db.prepare(
-      "UPDATE comments SET plain_text = ? WHERE id = ?",
-    );
-    for (const { id, body } of db
-      .prepare("SELECT id, body FROM comments")
-      .all()) {
-      update.run(getPlainText(body), id);
-    }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+  db.exec(
+    "ALTER TABLE comments ADD COLUMN plain_text TEXT NOT NULL DEFAULT ''",
+  );
+  const update = db.prepare("UPDATE comments SET plain_text = ? WHERE id = ?");
+  for (const { id, body } of db
+    .prepare("SELECT id, body FROM comments")
+    .all()) {
+    update.run(getPlainText(body), id);
   }
 }
