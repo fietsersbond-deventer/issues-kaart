@@ -20,12 +20,10 @@ export function mapLayersErrors(config: unknown): string[] {
   }
 
   const { layers, overlays = [] } = config;
-  return Object.entries({ layers, overlays }).flatMap(([list, items]) => {
-    const labels = items.map(({ label }) => label);
-    return labels
-      .filter((label, index) => labels.indexOf(label) !== index)
-      .map((label) => `/${list} label komt vaker voor: ${label}`);
-  });
+  const labels = [...layers, ...overlays].map(({ label }) => label);
+  return labels
+    .filter((label, index) => labels.indexOf(label) !== index)
+    .map((label) => `label komt vaker voor: ${label}`);
 }
 
 /** De lagen uit het bestand van de afdeling; zonder pad de standaardlagen. */

@@ -7,7 +7,7 @@
   />
   <MapLayerSources
     v-for="overlay in overlays"
-    :key="`overlay-${overlay.label}`"
+    :key="overlay.label"
     :layer="overlay"
     :visible="activeOverlays.includes(overlay.label)"
   />

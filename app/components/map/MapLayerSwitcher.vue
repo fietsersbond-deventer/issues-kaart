@@ -13,7 +13,7 @@
     <div v-if="overlays.length" class="mini-maps overlays">
       <MapLayerButton
         v-for="overlay in overlays"
-        :key="`overlay-${overlay.label}`"
+        :key="overlay.label"
         :layer="overlay"
         :background="layers[0]"
         :active="activeOverlays.includes(overlay.label)"

@@ -26,7 +26,7 @@
       "additionalProperties": false,
       "properties": {
         "label": {
-          "description": "De naam in de lagenkiezer; elke naam mag per lijst één keer voorkomen.",
+          "description": "De naam in de lagenkiezer; elke naam mag één keer voorkomen, ook over layers en overlays samen.",
           "type": "string",
           "minLength": 1
         },
