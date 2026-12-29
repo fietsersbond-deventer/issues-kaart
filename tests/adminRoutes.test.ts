@@ -449,6 +449,26 @@ describe("gebruikers", () => {
     expect(await call("admin/users/index.get")).toHaveLength(3);
   });
 
+  it("bewaart de siteteksten van een verwijderde gebruiker", async () => {
+    const user = await createUser();
+    db.prepare("UPDATE text SET updated_by_user_id = ? WHERE key = ?").run(
+      user.id,
+      "issue.singular",
+    );
+    harness.event.context.params = { id: String(user.id) };
+
+    expect(await call("admin/users/[id].delete")).toEqual({ success: true });
+
+    expect(await call("admin/texts/index.get")).toContainEqual(
+      expect.objectContaining({
+        key: "issue.singular",
+        text: "onderwerp",
+        updated_by_user_id: null,
+        updated_by_name: null,
+      }),
+    );
+  });
+
   it("verwijdert de sessies en links van een verwijderde gebruiker", async () => {
     const user = await createUser();
     const session = await loggedIn(user.id);

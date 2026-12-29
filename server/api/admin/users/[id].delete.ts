@@ -17,8 +17,6 @@ export default defineEventHandler((event) => {
     });
   }
 
-  // SQLite dwingt de ON DELETE CASCADE van de tokentabellen niet af
-  // (foreign_keys staat uit), dus sessies en resetlinks gaan hier expliciet weg.
   const db = getDb();
   const user = db.prepare("SELECT role FROM users WHERE id = ?").get(id) as
     { role: string } | undefined;
@@ -30,8 +28,9 @@ export default defineEventHandler((event) => {
     });
   }
   const result = withTransaction(db, () => {
+    // Verbreekt ook de live verbindingen. De resetlinks verdwijnen vanzelf
+    // (ON DELETE CASCADE).
     revokeAllUserSessions(Number(id));
-    db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(id);
     return db.prepare("DELETE FROM users WHERE id = ?").run(id);
   });
   if (result.changes === 0) {
