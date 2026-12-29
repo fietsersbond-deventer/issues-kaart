@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, type Component } from "vue";
 import { Feature } from "ol";
+import type { Style } from "ol/style";
 import { vueGlobals } from "../../helpers/vue";
 import { uiStubs } from "../../helpers/ui";
 import AreaTooltip from "../../../app/components/map/MapAreaTooltip.vue";
@@ -128,20 +129,18 @@ describe("Gebieden (AreaTooltip en Areas)", () => {
     });
   });
 
-  describe("andere gebieden en masker (Areas)", () => {
-    // De huidige instantie is Deventer, met een driehoek als gebied. Echte
+  describe("andere gebieden en de eigen grens (Areas)", () => {
+    // De huidige instantie is Deventer, met een driehoek als gebied. De andere
     // gebieden komen uit assets/gebieden.geojson.
     let areas: VueWrapper;
 
-    /** De features in de twee lagen: andere gebieden en het masker. */
+    /** De features per laag: de andere gebieden en de grens van het eigen gebied. */
     function layerFeatures() {
-      const [otherAreas, mask] = areas
+      const [otherAreas, border] = areas
         .findAllComponents(OlStub)
-        .filter((component) => component.props("features"));
-      return {
-        otherAreas: otherAreas!.props("features") as Feature[],
-        mask: mask!.props("features") as Feature[],
-      };
+        .filter((component) => component.props("features"))
+        .map((component) => component.props("features") as Feature[]);
+      return { otherAreas: otherAreas!, border: border! };
     }
 
     beforeEach(() => {
@@ -149,6 +148,7 @@ describe("Gebieden (AreaTooltip en Areas)", () => {
         hostname: "deventer.kaart.fietsersbond.nl",
         area: {
           type: "Feature",
+          properties: { areaUrl: "https://deventer.kaart.fietsersbond.nl" },
           geometry: {
             type: "Polygon",
             coordinates: [
@@ -165,10 +165,22 @@ describe("Gebieden (AreaTooltip en Areas)", () => {
       areas = mountComponent(Areas, { global: { provide: { map } } });
     });
 
-    it("dekt alles buiten het huidige gebied af met één masker", () => {
-      const { mask } = layerFeatures();
-      expect(mask).toHaveLength(1);
-      expect(mask[0]!.get("current")).toBe(true);
+    it("tekent van het eigen gebied alleen de grens, zonder vulling", () => {
+      expect(layerFeatures().border).toHaveLength(1);
+      const [, borderStyle] = areas
+        .findAllComponents(OlStub)
+        .map((component) => component.props("style"))
+        .filter(Boolean);
+      for (const style of borderStyle() as Style[]) {
+        expect(style.getStroke()).not.toBeNull();
+        expect(style.getFill()).toBeNull();
+      }
+    });
+
+    it("markeert een ander gebied ook waar de eigen grens eroverheen loopt", () => {
+      const { otherAreas, border } = layerFeatures();
+      emit("pointermove", [border[0]!, otherAreas[0]!]);
+      expect(otherAreas[0]!.get("hover")).toBe(true);
     });
 
     it("toont de andere gebieden, maar niet het huidige", () => {

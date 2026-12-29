@@ -117,7 +117,7 @@ Beheerders kunnen GeoJSON-, KML- en KMZ-bestanden (zoals een export uit Google M
 
 ### Gebieden van andere instances beheren
 
-`app/assets/gebieden.geojson` bevat de gebieden van alle kaart-instances. Elke instance toont de gebieden van de andere instances als link, en het eigen gebied (alle gebieden met de eigen `areaUrl`, samengevoegd) als omtrek met een masker erbuiten. Gemeentegrenzen komen van CBS/PDOK.
+`app/assets/gebieden.geojson` bevat de gebieden van alle kaart-instances. Elke instance toont de gebieden van de andere instances als link. Het eigen gebied (alle gebieden met de eigen `areaUrl`, samengevoegd) krijgt alleen een grijze grens en bepaalt het beginbeeld van de kaart. Gemeentegrenzen komen van CBS/PDOK.
 
 ```bash
 pnpm gebieden list                       # huidige gebieden
