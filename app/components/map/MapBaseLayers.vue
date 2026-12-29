@@ -7,7 +7,7 @@
   >
     <!-- PDOK (Kadaster): geen partij buiten de EU bij het eerste bezoek. -->
     <ol-source-xyz
-      url="https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png"
+      :url="pdokBaseMapUrl('grijs')"
       attributions='&copy; <a href="https://www.kadaster.nl">Kadaster</a>'
     />
   </ol-tile-layer>
@@ -60,9 +60,8 @@
 import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
 import OlSourceWmts from "vue3-openlayers/sources/OlSourceWMTS";
 import OlSourceXyz from "vue3-openlayers/sources/OlSourceXYZ";
-import { register } from "ol/proj/proj4.js";
-import proj4 from "proj4";
-import Projection from "ol/proj/Projection";
+import { pdokBaseMapUrl } from "~/utils/pdokBaseMapUrl";
+import { rdProjection } from "~/utils/rdProjection";
 
 // Layer preference management
 const { preferredLayer, watchLayerVisibility } = useMapLayerPreference();
@@ -76,14 +75,4 @@ const fietskaart = useTemplateRef("fietskaart");
 watchLayerVisibility(light, "Licht");
 watchLayerVisibility(fietskaart, "Fiets");
 watchLayerVisibility(luchtfoto, "Foto");
-
-proj4.defs(
-  "EPSG:28992",
-  "+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.417,50.3319,465.552,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs",
-);
-register(proj4);
-const rdProjection = new Projection({
-  code: "EPSG:28992",
-  extent: [-285401.92, 22598.08, 595401.92, 903401.92],
-});
 </script>

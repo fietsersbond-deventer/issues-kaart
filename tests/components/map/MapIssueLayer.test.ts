@@ -4,7 +4,7 @@
 // kaart zelf is nep: die houdt bij welke lagen en interacties zijn toegevoegd.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import { computed, nextTick, toRaw, useTemplateRef } from "vue";
+import { computed, nextTick, reactive, toRaw, useTemplateRef } from "vue";
 import { Collection, Feature } from "ol";
 import type { FeatureLike } from "ol/Feature";
 import type VectorLayer from "ol/layer/Vector";
@@ -25,6 +25,7 @@ import {
 } from "vue3-openlayers/geometries";
 import { OlInteractionModify } from "vue3-openlayers/interactions";
 import type { MapIssue, Issue } from "../../../shared/types/Issue";
+import MapIssueFeature from "../../../app/components/map/MapIssueFeature.vue";
 import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
 
 // ---------------------------------------------------------------------------
@@ -160,6 +161,7 @@ function mountLayer(props: Record<string, unknown> = {}) {
     global: {
       provide: { map },
       components: {
+        MapIssueFeature,
         "ol-vector-layer": OlVectorLayer,
         "ol-source-vector": OlSourceVector,
         "ol-source-cluster": OlSourceCluster,
@@ -230,6 +232,56 @@ describe("IssueLayer: onderwerpen tekenen", () => {
     const point = findById(issueSource(), 1).getGeometry() as Point;
     expect(point.getCoordinates()[0]).toBeCloseTo(fromLonLat([6, 52])[0]!, 5);
     expect(point.getCoordinates()[1]).toBeCloseTo(fromLonLat([6, 52])[1]!, 5);
+  });
+
+  it.each([pointIssue, lineIssue, polygonIssue])(
+    "behoudt de vorm als alleen de titel wijzigt ($geometry.type)",
+    async (original) => {
+      const edited = reactive(structuredClone(original));
+      await setProps({ issues: [edited] });
+
+      edited.title = "Gewijzigd";
+      await settle();
+
+      const feature = findById(issueSource(), original.id);
+      expect(feature.get("title")).toBe("Gewijzigd");
+      expect(feature.getGeometry()!.getType()).toBe(original.geometry.type);
+    },
+  );
+
+  it.each([
+    { type: "GeometryCollection", geometries: [] },
+    { type: "MultiPoint", coordinates: [[6, 52]] },
+  ])("slaat een $type over en tekent de rest", async (geometry) => {
+    const unsupported = issue(9, geometry as unknown as Issue["geometry"]);
+    await setProps({ issues: [unsupported, pointIssue] });
+    expect(
+      issueSource()
+        .getFeatures()
+        .map((f) => f.get("id")),
+    ).toEqual([1]);
+  });
+
+  it("tekent de rest van de kaart als een vlak leeg is", async () => {
+    const empty = issue(9, { type: "Polygon", coordinates: [] });
+    await setProps({ issues: [empty, pointIssue] });
+    expect(findById(issueSource(), 1).getGeometry()).toBeDefined();
+  });
+
+  it("rekent elk punt van een lijn apart om, ook als er één een hoogte heeft", async () => {
+    const line = issue(9, {
+      type: "LineString",
+      coordinates: [
+        [6, 52],
+        [6, 53, 1],
+      ],
+    });
+    await setProps({ issues: [line] });
+    const [west, south, east, north] = findById(issueSource(), 9)
+      .getGeometry()!
+      .getExtent();
+    expect([west, south]).toEqual(fromLonLat([6, 52]));
+    expect([east, north]).toEqual(fromLonLat([6, 53]));
   });
 
   it("tekent elk feature met de meegegeven featureStyle", () => {

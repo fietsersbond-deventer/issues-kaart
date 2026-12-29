@@ -20,6 +20,7 @@ import { Point, LineString, Polygon } from "ol/geom";
 import type { Geometry } from "ol/geom";
 import { fromLonLat } from "ol/proj";
 import type { Circle, Style } from "ol/style";
+import MapIssueFeature from "../../../app/components/map/MapIssueFeature.vue";
 import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
 import { useEditableMapFeatures } from "../../../app/composables/useEditableMapFeatures";
 import { useMapIssueInteractions } from "../../../app/composables/useMapIssueInteractions";
@@ -181,7 +182,11 @@ function mountMap({ withSlots = false } = {}) {
         }
       : {},
     global: {
-      components: { MapBaseLayers: BaseLayers, MapIssueLayer: IssueLayer },
+      components: {
+        MapBaseLayers: BaseLayers,
+        MapIssueLayer: IssueLayer,
+        MapIssueFeature,
+      },
       stubs: {
         "ol-map": Container,
         "ol-view": true,

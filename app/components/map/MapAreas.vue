@@ -27,19 +27,15 @@ import type OlMap from "ol/Map";
 import { Feature, type MapBrowserEvent } from "ol";
 import { MultiPolygon, Polygon } from "ol/geom";
 import type { FeatureLike } from "ol/Feature";
-import { GeoJSON } from "ol/format";
 import { Fill, Stroke, Style } from "ol/style";
+import { mapGeoJson } from "~/utils/mapGeoJson";
 import gebieden from "~/assets/gebieden.geojson?raw";
 
 const map: OlMap | undefined = inject("map");
 
 const { hostname: currentHost, area: currentArea } = useCurrentArea();
 
-const geojson = new GeoJSON({
-  dataProjection: "EPSG:4326",
-  featureProjection: "EPSG:3857",
-});
-const allFeatures = geojson.readFeatures(JSON.parse(gebieden));
+const allFeatures = mapGeoJson.readFeatures(JSON.parse(gebieden));
 const isCurrent = (f: FeatureLike) =>
   new URL(f.get("areaUrl")).hostname === currentHost;
 const features = allFeatures.filter((f) => !isCurrent(f));
@@ -56,7 +52,7 @@ function signedArea(ring: number[][]) {
 // Flagged so hover/click handlers ignore it.
 function createMask(): Feature[] {
   if (!currentArea) return [];
-  const geometry = geojson.readGeometry(currentArea.geometry);
+  const geometry = mapGeoJson.readGeometry(currentArea.geometry);
   const polygons =
     geometry instanceof MultiPolygon
       ? geometry.getPolygons()

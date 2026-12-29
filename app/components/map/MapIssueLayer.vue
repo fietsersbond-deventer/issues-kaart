@@ -1,29 +1,11 @@
 <template>
   <ol-vector-layer :display-in-layer-switcher="false" :style="style">
     <ol-source-vector ref="issueSource">
-      <ol-feature
-        v-for="marker in markers"
-        :key="`marker-${marker.issue.id}`"
-        :properties="marker.properties"
-      >
-        <ol-geom-point :coordinates="marker.coordinates" />
-      </ol-feature>
-
-      <ol-feature
-        v-for="line in lines"
-        :key="`line-${line.issue.id}`"
-        :properties="line.properties"
-      >
-        <ol-geom-line-string :coordinates="line.coordinates" />
-      </ol-feature>
-
-      <ol-feature
-        v-for="polygon in polygons"
-        :key="`polygon-${polygon.issue.id}`"
-        :properties="polygon.properties"
-      >
-        <ol-geom-polygon :coordinates="polygon.coordinates" />
-      </ol-feature>
+      <MapIssueFeature
+        v-for="issue in issuesOnMap"
+        :key="`${issue.geometry!.type}-${issue.id}`"
+        :issue
+      />
 
       <!-- editor -->
       <ol-interaction-modify
@@ -42,26 +24,20 @@
   >
     <ol-source-cluster>
       <ol-source-vector>
-        <ol-feature
-          v-for="marker in group.markers"
-          :key="`cluster-marker-${marker.issue.id}`"
-          :properties="marker.properties"
-        >
-          <ol-geom-point :coordinates="marker.coordinates" />
-        </ol-feature>
+        <MapIssueFeature
+          v-for="issue in group.issues"
+          :key="`cluster-${issue.id}`"
+          :issue
+        />
       </ol-source-vector>
     </ol-source-cluster>
   </ol-vector-layer>
 </template>
 
 <script setup lang="ts">
-import OlFeature from "vue3-openlayers/map/OlFeature";
 import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
 import OlSourceCluster from "vue3-openlayers/sources/OlSourceCluster";
 import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
-import OlGeomLineString from "vue3-openlayers/geometries/OlGeomLineString";
-import OlGeomPoint from "vue3-openlayers/geometries/OlGeomPoint";
-import OlGeomPolygon from "vue3-openlayers/geometries/OlGeomPolygon";
 import OlInteractionModify from "vue3-openlayers/interactions/OlInteractionModify";
 import type VectorSource from "ol/source/Vector";
 import { watch } from "vue";
@@ -71,12 +47,6 @@ import type { FeatureLike } from "ol/Feature";
 import type { LineString, Point, Polygon } from "ol/geom";
 import type { ModifyEvent } from "ol/interaction/Modify";
 import type { Style } from "ol/style";
-import {
-  getFeatureProperties,
-  toPointCoords,
-  toLineCoords,
-  toPolygonCoords,
-} from "~/utils/issueMapGeometry";
 
 const { clusterEnabled, editing, featureStyle, issues, zoom } = defineProps<{
   issues: (MapIssue | NewIssue)[];
@@ -111,53 +81,25 @@ function clusterStyle(feature: FeatureLike) {
   return featureStyle(feature);
 }
 
-// Cache the derived properties and projected coordinates until the issues
-// change. Creating new objects during each zoom update makes vue3-openlayers
-// update every feature and forces the cluster sources to recompute.
-const markers = computed(() => {
-  return issues
-    .filter((issue) => issue.geometry?.type === "Point")
-    .map((issue) => ({
-      issue,
-      properties: getFeatureProperties(issue),
-      coordinates: toPointCoords(issue),
-    }));
-});
+// The API also accepts other GeoJSON types; those cannot be drawn.
+const issuesOnMap = computed(() =>
+  issues.filter(({ geometry }) =>
+    ["Point", "LineString", "Polygon"].includes(geometry?.type ?? ""),
+  ),
+);
 
 // A cluster source groups by distance only, so each category needs its own
-// source. Vue keeps these marker copies in step with the filtered issue data.
+// source. Vue keeps these copies in step with the filtered issue data.
 const clusterGroups = computed(() => {
   if (!clustering.value) return [];
-  const groups = new Map<number | null, typeof markers.value>();
-  for (const marker of markers.value) {
-    const categoryId = marker.issue.legend_id ?? null;
+  const groups = new Map<number | "none", (MapIssue | NewIssue)[]>();
+  for (const issue of issuesOnMap.value) {
+    if (issue.geometry!.type !== "Point") continue;
+    const categoryId = issue.legend_id ?? "none";
     const entries = groups.get(categoryId) ?? [];
-    entries.push(marker);
+    entries.push(issue);
     groups.set(categoryId, entries);
   }
-  return Array.from(groups, ([categoryId, entries]) => ({
-    categoryId: categoryId ?? "none",
-    markers: entries,
-  }));
-});
-
-const polygons = computed(() => {
-  return issues
-    .filter((issue) => issue.geometry?.type === "Polygon")
-    .map((issue) => ({
-      issue,
-      properties: getFeatureProperties(issue),
-      coordinates: toPolygonCoords(issue),
-    }));
-});
-
-const lines = computed(() => {
-  return issues
-    .filter((issue) => issue.geometry?.type === "LineString")
-    .map((issue) => ({
-      issue,
-      properties: getFeatureProperties(issue),
-      coordinates: toLineCoords(issue),
-    }));
+  return Array.from(groups, ([categoryId, issues]) => ({ categoryId, issues }));
 });
 </script>

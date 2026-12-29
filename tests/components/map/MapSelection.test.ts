@@ -29,6 +29,7 @@ import VectorSource from "ol/source/Vector";
 import Select from "ol/interaction/Select";
 import { click } from "ol/events/condition";
 import { Point, LineString, Polygon } from "ol/geom";
+import MapIssueFeature from "../../../app/components/map/MapIssueFeature.vue";
 import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
 import { useMapIssueInteractions } from "../../../app/composables/useMapIssueInteractions";
 import MapComponent from "../../../app/components/map/Map.client.vue";
@@ -127,6 +128,7 @@ function mountMap(geometry: Point | LineString | Polygon = new Point([6, 52])) {
       renderStubDefaultSlot: true,
       stubs: {
         MapIssueLayer: IssueLayer,
+        MapIssueFeature,
         "ol-map": Container,
         "ol-view": true,
         "ol-tile-layer": true,

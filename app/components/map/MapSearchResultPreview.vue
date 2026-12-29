@@ -3,14 +3,7 @@
     <ol-map ref="mapRef" class="search-preview-ol-map" :controls="[]">
       <ol-view :center="center" :zoom="15" projection="EPSG:3857" />
       <ol-tile-layer>
-        <ol-source-wmts
-          url="https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0"
-          matrix-set="EPSG:28992"
-          layer="standaard"
-          :projection="rdProjection"
-          attributions='&copy; <a href="https://www.kadaster.nl">Kadaster</a>'
-          format="image/png"
-        />
+        <ol-source-xyz :url="pdokBaseMapUrl('standaard')" />
       </ol-tile-layer>
       <ol-vector-layer :style="previewStyle">
         <ol-source-vector :features="features" />
@@ -25,28 +18,15 @@ import OlView from "vue3-openlayers/map/OlView";
 import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
 import OlVectorLayer from "vue3-openlayers/layers/OlVectorLayer";
 import OlSourceVector from "vue3-openlayers/sources/OlSourceVector";
-import OlSourceWmts from "vue3-openlayers/sources/OlSourceWMTS";
+import OlSourceXyz from "vue3-openlayers/sources/OlSourceXYZ";
 import type { Geometry } from "geojson";
 import type OpenLayersMap from "ol/Map";
 import { Feature } from "ol";
-import GeoJSONFormat from "ol/format/GeoJSON";
 import Point from "ol/geom/Point";
 import { fromLonLat } from "ol/proj";
-import { register } from "ol/proj/proj4.js";
-import Projection from "ol/proj/Projection";
-import proj4 from "proj4";
 import { Circle, Fill, Stroke, Style } from "ol/style";
-
-// Zelfde RD-projectie als de hoofdkaart (zie app/components/map/MapBaseLayers.vue) voor de PDOK-achtergrondkaart.
-proj4.defs(
-  "EPSG:28992",
-  "+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.417,50.3319,465.552,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs",
-);
-register(proj4);
-const rdProjection = new Projection({
-  code: "EPSG:28992",
-  extent: [-285401.92, 22598.08, 595401.92, 903401.92],
-});
+import { mapGeoJson } from "~/utils/mapGeoJson";
+import { pdokBaseMapUrl } from "~/utils/pdokBaseMapUrl";
 
 const { boundingbox, geometry, lat, lon } = defineProps<{
   lat: number;
@@ -54,11 +34,6 @@ const { boundingbox, geometry, lat, lon } = defineProps<{
   boundingbox?: { south: number; west: number; north: number; east: number };
   geometry?: Geometry;
 }>();
-
-const geoJsonFormat = new GeoJSONFormat({
-  dataProjection: "EPSG:4326",
-  featureProjection: "EPSG:3857",
-});
 
 const center = computed(() => fromLonLat([lon, lat]));
 
@@ -88,7 +63,7 @@ const isArea = computed(() => hasAreaGeometry.value || hasUsableBbox.value);
 
 const features = computed(() => {
   if (hasAreaGeometry.value) {
-    return geoJsonFormat.readFeatures({
+    return mapGeoJson.readFeatures({
       type: "Feature",
       properties: {},
       geometry: geometry as Geometry,
@@ -96,7 +71,7 @@ const features = computed(() => {
   }
   if (hasUsableBbox.value) {
     const { west, south, east, north } = boundingbox!;
-    return geoJsonFormat.readFeatures({
+    return mapGeoJson.readFeatures({
       type: "Feature",
       properties: {},
       geometry: {
