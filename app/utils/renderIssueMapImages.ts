@@ -5,13 +5,11 @@ import TileLayer from "ol/layer/Tile";
 import VectorLayer from "ol/layer/Vector";
 import XYZ from "ol/source/XYZ";
 import VectorSource from "ol/source/Vector";
-import GeoJSONFormat from "ol/format/GeoJSON";
 import type { Feature } from "ol";
 import { getIssueMapStyle } from "./issueMapStyle";
+import { mapGeoJson } from "./mapGeoJson";
+import { pdokBaseMapUrl } from "./pdokBaseMapUrl";
 
-// PDOK base map in web mercator; PDOK allows CORS, so the canvas can be exported.
-const BASE_MAP_URL =
-  "https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png";
 const RENDER_TIMEOUT = 15_000;
 const ZOOM = 16;
 
@@ -48,20 +46,20 @@ export async function renderIssueMapImages(
     pixelRatio: 2,
     layers: [
       new TileLayer({
-        source: new XYZ({ url: BASE_MAP_URL, crossOrigin: "anonymous" }),
+        // PDOK allows CORS, so the canvas can be exported.
+        source: new XYZ({
+          url: pdokBaseMapUrl("standaard"),
+          crossOrigin: "anonymous",
+        }),
       }),
       new VectorLayer({ source }),
     ],
     view: new View(),
   });
-  const format = new GeoJSONFormat({
-    dataProjection: "EPSG:4326",
-    featureProjection: "EPSG:3857",
-  });
 
   try {
     for (const issue of issues) {
-      const feature = format.readFeature({
+      const feature = mapGeoJson.readFeature({
         type: "Feature",
         geometry: issue.geometry,
         properties: {},

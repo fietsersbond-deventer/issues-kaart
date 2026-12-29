@@ -7,7 +7,7 @@ import OlInteractionDraw from "vue3-openlayers/interactions/OlInteractionDraw";
 import type { DrawEvent } from "ol/interaction/Draw";
 import type { Feature } from "ol";
 import type { Point, LineString, Polygon } from "ol/geom";
-import { GeoJSON } from "ol/format";
+import { mapGeoJson } from "~/utils/mapGeoJson";
 
 const eventBus = useMapEventBus().inject();
 if (!eventBus) throw new Error("No eventBus provided yet");
@@ -26,11 +26,7 @@ function startDrawing(type: DrawType) {
 function onDrawEnd(event: DrawEvent) {
   isDrawing.value = false;
   const drawnFeature = event.feature as Feature<Point | LineString | Polygon>;
-  const writer = new GeoJSON();
-  const geoJSON = writer.writeFeatureObject(drawnFeature, {
-    dataProjection: "EPSG:4326",
-    featureProjection: "EPSG:3857",
-  });
+  const geoJSON = mapGeoJson.writeFeatureObject(drawnFeature);
   if (!issue.value) {
     console.warn("No issue selected to update geometry");
     return;

@@ -3,9 +3,9 @@ import type { Ref } from "vue";
 import type VectorSource from "ol/source/Vector";
 import type { Feature } from "ol";
 import type { ModifyEvent } from "ol/interaction/Modify";
-import { GeoJSON } from "ol/format";
 import type { LineString, Point, Polygon } from "ol/geom";
 import type Layer from "ol/layer/Layer";
+import { mapGeoJson } from "~/utils/mapGeoJson";
 
 export function useMapIssueInteractions(
   onFeatureClicked: () => void,
@@ -64,16 +64,12 @@ export function useMapIssueInteractions(
   }
 
   function onModifyEnd(event: ModifyEvent) {
-    const writer = new GeoJSON();
     const feature = event.features.item(0);
     if (!feature) {
       console.warn("No feature modified");
       return;
     }
-    const geoJSON = writer.writeFeatureObject(feature, {
-      dataProjection: "EPSG:4326",
-      featureProjection: "EPSG:3857",
-    });
+    const geoJSON = mapGeoJson.writeFeatureObject(feature);
 
     // Keep the detail view and the filtered map data in sync after a drag.
     selectedIssue.value!.geometry = geoJSON.geometry as Issue["geometry"];

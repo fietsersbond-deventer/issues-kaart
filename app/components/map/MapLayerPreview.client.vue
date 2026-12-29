@@ -9,9 +9,7 @@
 
     <!-- Light layer -->
     <ol-tile-layer v-if="name === 'Licht'" :visible="true">
-      <ol-source-xyz
-        url="https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png"
-      />
+      <ol-source-xyz :url="pdokBaseMapUrl('grijs')" />
     </ol-tile-layer>
 
     <!-- Cycle layer -->
@@ -37,6 +35,8 @@ import OlView from "vue3-openlayers/map/OlView";
 import OlTileLayer from "vue3-openlayers/layers/OlTileLayer";
 import OlSourceTileWms from "vue3-openlayers/sources/OlSourceTileWMS";
 import OlSourceXyz from "vue3-openlayers/sources/OlSourceXYZ";
+import { pdokBaseMapUrl } from "~/utils/pdokBaseMapUrl";
+
 defineProps<{
   name: string;
   center: number[];
