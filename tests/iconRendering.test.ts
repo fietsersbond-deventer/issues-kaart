@@ -178,6 +178,13 @@ describe("IconSelector", () => {
     ]);
   });
 
+  it("negeert spaties rond de zoekterm", async () => {
+    await mountSelector();
+    await wrapper.findAll("input")[1]!.setValue("transport");
+    await search(" bike-10 ");
+    expect(shownIcons()).toEqual(["mdi-bike-10"]);
+  });
+
   it("toont weer alle iconen na het wissen van de zoekterm", async () => {
     await mountSelector();
     await search("tabler:bike");

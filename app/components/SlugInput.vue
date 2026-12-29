@@ -9,6 +9,7 @@
         spellcheck="false"
         @input="onInput"
         @change="onChange"
+        @blur="retryFailedCheck"
       />
       <v-btn
         class="slug-input-regenerate"
@@ -56,6 +57,7 @@ const VALIDATE_DELAY_MS = 400;
 let followsSource = !slug.value;
 const isChecking = ref(false);
 const error = ref("");
+let checkFailed = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 // Een antwoord telt alleen als de slug intussen niet opnieuw is veranderd.
 let latestCheck = 0;
@@ -64,6 +66,7 @@ function cancelCheck() {
   clearTimeout(timer);
   latestCheck++;
   isChecking.value = false;
+  checkFailed = false;
   error.value = "";
 }
 
@@ -88,6 +91,7 @@ async function check(newSlug: string, id: number) {
     if (id !== latestCheck) return;
     console.error("Failed to validate slug:", caughtError);
     error.value = "Slug kon niet gecontroleerd worden.";
+    checkFailed = true;
   }
   isChecking.value = false;
 }
@@ -101,6 +105,10 @@ function onChange(event: Event) {
   // slug.value kan hier nog de waarde van vóór de laatste invoer hebben.
   if (!setSlug((event.target as HTMLInputElement).value))
     error.value = "Slug is verplicht.";
+}
+
+function retryFailedCheck() {
+  if (checkFailed) setSlug(slug.value);
 }
 
 function regenerate() {
