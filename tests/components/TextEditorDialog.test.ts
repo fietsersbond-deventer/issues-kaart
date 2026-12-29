@@ -11,6 +11,7 @@ import {
 } from "@vue/test-utils";
 import { vueGlobals } from "../helpers/vue";
 import { Field, uiStubs } from "../helpers/ui";
+import { editorComponents } from "../helpers/editor";
 import TextEditor from "../../app/components/TextEditorDialog.client.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
@@ -47,7 +48,10 @@ describe("TextEditorDialog", () => {
         modelValue: true,
         entry: { key: "header", text: "Old", text_type: "plain" },
       },
-      global: { stubs: { ...stubs, VTextarea: Field } },
+      global: {
+        components: editorComponents,
+        stubs: { ...stubs, VTextarea: Field },
+      },
     });
     await wrapper.get("input").setValue("New");
   });

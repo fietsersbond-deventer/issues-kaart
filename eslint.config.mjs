@@ -20,6 +20,13 @@ const nodeImports = {
   message: "Browser and shared modules cannot import Node.js built-ins.",
 };
 
+const componentImports = {
+  group: ["**/*.vue"],
+  allowTypeImports: true,
+  message:
+    "Nuxt imports components automatically; use the component name in the template.",
+};
+
 export default withNuxt(
   { ignores: ["coverage/**", "playwright-report/**", "test-results/**"] },
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
@@ -56,7 +63,14 @@ export default withNuxt(
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [serverImports, serverPackages, nodeImports] },
+        {
+          patterns: [
+            serverImports,
+            serverPackages,
+            nodeImports,
+            componentImports,
+          ],
+        },
       ],
     },
   },

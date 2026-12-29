@@ -129,6 +129,26 @@ describe("imports over de grens tussen browser, server en gedeelde code", () => 
   });
 });
 
+describe("componenten importeren", () => {
+  const filePath = "app/components/Example.vue";
+
+  it("weigert een component uit een .vue-bestand", async () => {
+    const code = vueScript('import Tag from "~/components/tag/Tag.vue";');
+    expect(await reportedRules(code, filePath)).toContain(
+      "no-restricted-imports",
+    );
+  });
+
+  it.each([
+    { code: 'import type Tag from "~/components/tag/Tag.vue";' },
+    { code: 'import { NuxtLink } from "#components";' },
+  ])("staat toe: $code", async ({ code }) => {
+    expect(await reportedRules(vueScript(code), filePath)).not.toContain(
+      "no-restricted-imports",
+    );
+  });
+});
+
 describe("Vue-props", () => {
   it.each([
     {

@@ -6,6 +6,7 @@
 - Alle variables en functie namen moeten in het Engels geschreven worden.
 - Vue-props: destructureer uit `defineProps` met defaults in de destructuring; gebruik nooit `withDefaults`. ESLint dwingt dit af (`vue/define-props-destructuring`).
 - Componenten staan per onderdeel in een map (`category`, `editor`, `import`, `issue`, `layout`, `map`, `print`, `tag`, `user`), zonder submappen. De bestandsnaam begint met de mapnaam en is precies de naam in templates: `map/MapLegend.vue` is `<MapLegend>`. Algemene componenten, zoals `SlugInput`, staan in de hoofdmap.
+- Importeer componenten niet zelf: dat doet Nuxt. Alleen types mogen uit een `.vue`-bestand; heb je een component in code nodig (`<component :is>`, `h()`), gebruik dan `#components`. ESLint dwingt dit af (`no-restricted-imports`).
 - Tests staan in `tests/`, nooit naast de broncode. Componenttests staan in `tests/components/`, in dezelfde mappen als `app/components/`.
 - Elke composable staat in een eigen bestand met dezelfde naam (`useListQuery` in `app/composables/useListQuery.ts`).
 - Schrijf commitberichten en PR's in het Nederlands. Gebruik Engels voor technische beschrijvingen als Nederlands onnatuurlijk klinkt; behoud namen in code en commando's.

@@ -35,7 +35,6 @@
 </template>
 
 <script setup lang="ts">
-import Editor from "~/components/editor/Editor.vue";
 import type { TextEntry } from "~~/shared/types/Text";
 
 const { entry } = defineProps<{

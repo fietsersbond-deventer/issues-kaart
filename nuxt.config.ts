@@ -259,6 +259,12 @@ export default defineNuxtConfig({
       },
     },
   },
+  typescript: {
+    tsConfig: {
+      // Meldt componenten in templates die niet in .nuxt/components.d.ts staan.
+      vueCompilerOptions: { checkUnknownComponents: true },
+    },
+  },
   vite: {
     vue: {
       template: {

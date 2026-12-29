@@ -25,6 +25,8 @@ import {
 import { Feature } from "ol";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import MapTooltips from "../../../app/components/map/MapTooltips.vue";
+import MapTooltip from "../../../app/components/map/MapTooltip.vue";
+import MapClusterTooltip from "../../../app/components/map/MapClusterTooltip.vue";
 
 // ---------------------------------------------------------------------------
 // Testdata
@@ -104,6 +106,7 @@ function mountTooltips({ isDrawing = false, withMap = true } = {}) {
     props: { isDrawing },
     global: {
       provide: { map: withMap ? map : undefined },
+      components: { MapTooltip, MapClusterTooltip },
       stubs: { "ol-overlay": Overlay, Tag },
     },
   });

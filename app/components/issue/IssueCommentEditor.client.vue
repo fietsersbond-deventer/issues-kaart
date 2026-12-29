@@ -33,7 +33,6 @@
 </template>
 
 <script setup lang="ts">
-import Editor from "~/components/editor/Editor.vue";
 import { defaultQuillToolbar, defaultQuillModules } from "~/utils/quillConfig";
 
 interface Props {

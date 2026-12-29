@@ -84,8 +84,6 @@
 </template>
 
 <script lang="ts" setup>
-import { NuxtLink } from "#components";
-
 const { loggedIn, clear } = useUserSession();
 const { hasAdminAccess } = useAdminSections();
 const route = useRoute();

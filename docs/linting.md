@@ -107,6 +107,22 @@ Node-built-ins geldt geen uitzondering voor type-only imports. Server-only
 pakketten zijn expliciet opgesomd in `serverPackages`; deze lijst is geen
 automatische analyse van alle transitieve dependencies.
 
+Componenten importeert Nuxt automatisch: gebruik in de template gewoon de naam.
+Een import uit een `.vue`-bestand is in `app` daarom verboden, behalve als type.
+Heb je een component in code nodig, bijvoorbeeld voor `<component :is>` of `h()`,
+importeer het dan uit `#components`:
+
+```ts
+import type MapIssueLayer from "./MapIssueLayer.vue";
+import { NuxtLink } from "#components";
+```
+
+Een onbekende componentnaam in een template is een fout in `pnpm typecheck`
+(`checkUnknownComponents` in `nuxt.config.ts`).
+
+In tests bestaat die automatische import niet. Meld de componenten daar aan via
+`global.components` of `global.stubs`.
+
 De regels controleren statische imports en re-exports. Ze controleren geen
 dynamische imports, `require`-aanroepen of de inhoud van netwerkberichten.
 Runtimevalidatie en autorisatietests blijven daarvoor nodig.

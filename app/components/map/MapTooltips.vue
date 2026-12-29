@@ -19,8 +19,6 @@ import OlOverlay from "vue3-openlayers/map/OlOverlay";
 import type { Feature } from "ol";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type OlMap from "ol/Map";
-import MapTooltip from "./MapTooltip.vue";
-import MapClusterTooltip from "./MapClusterTooltip.vue";
 
 const { isDrawing } = defineProps<{ isDrawing: boolean }>();
 const map: OlMap | undefined = inject("map");
