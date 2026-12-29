@@ -94,6 +94,68 @@ test("3 — cancel preserves saved content; validation and failed save preserve 
   await expect(app.issueMap.details.article).toContainText("Route");
 });
 
+for (const viewport of [
+  { width: 1280, height: 720, dialog: { width: 1200, height: 672 } },
+  { width: 390, height: 844, dialog: { width: 390, height: 844 } },
+]) {
+  test(`fullscreen editing keeps one form and its contents (${viewport.width}px)`, async ({
+    app,
+    page,
+  }) => {
+    const { editor } = app.issueMap;
+    await page.setViewportSize(viewport);
+    await app.loginPage.login();
+    await app.header.addIssue();
+    await editor.title.fill("Volledig");
+    await editor.description.fill("Eerste zin.");
+
+    await editor.openFullscreen();
+    const dialogEditor = editor.fullscreen.locator(".ql-editor");
+    await expect(dialogEditor).toHaveText("Eerste zin.");
+    await expect(editor.title).toHaveCount(1);
+    await expect
+      .poll(() => editor.fullscreen.locator(".v-card").first().boundingBox())
+      .toMatchObject(viewport.dialog);
+    const editorBox = await dialogEditor.boundingBox();
+    expect(editorBox!.height).toBeGreaterThan(viewport.height / 2);
+    await dialogEditor.press("End");
+    await dialogEditor.pressSequentially(" Tweede zin.");
+    // A typed slug no longer follows the title.
+    await editor.slug.fill("mijn-url");
+    await editor.title.fill("Volledig scherm");
+    await expect(editor.slug).toHaveValue("mijn-url");
+
+    await editor.closeFullscreen();
+    await expect(editor.fullscreen).toHaveCount(0);
+    await expect(editor.description).toHaveText("Eerste zin. Tweede zin.");
+    await expect(editor.title).toHaveValue("Volledig scherm");
+    await expect(editor.slug).toHaveValue("mijn-url");
+
+    // The browser's back button closes the dialog, not the page.
+    await editor.openFullscreen();
+    await expect(dialogEditor).toHaveText("Eerste zin. Tweede zin.");
+    await page.goBack();
+    await expect(editor.fullscreen).toHaveCount(0);
+    await expect(page).toHaveURL(/\/kaart\/new/);
+    await expect(editor.description).toHaveText("Eerste zin. Tweede zin.");
+  });
+}
+
+test("save from fullscreen leaves the editor", async ({ app }) => {
+  const { editor, details } = app.issueMap;
+  await app.loginPage.login();
+  await app.issueMap.editIssue();
+  await editor.openFullscreen();
+  await editor.title.fill("Vanuit volledig scherm");
+  await editor.saveSuccessfully("PATCH");
+  await expect(editor.fullscreen).toHaveCount(0);
+  await expect(details.editButton).toBeEnabled();
+  // Editing again starts on the page, not in fullscreen.
+  await details.edit();
+  await expect(editor.title).toHaveValue("Vanuit volledig scherm");
+  await expect(editor.fullscreen).toHaveCount(0);
+});
+
 test("link to another issue by title from the description editor", async ({
   app,
   page,

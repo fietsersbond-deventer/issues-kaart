@@ -1,16 +1,10 @@
 <template>
-  <v-dialog
-    v-model="dialog"
-    max-width="800px"
-    scrollable
-    :fullscreen="fullscreen"
-  >
+  <v-dialog v-model="dialog" max-width="800px" scrollable>
     <v-card v-if="issue" :loading="loading">
       <IssueEditForm
         :key="'id' in issue ? issue.id : 'new'"
         v-model="issue"
         v-model:dialog="dialog"
-        :navigate-on-slug-change="navigateOnSlugChange"
         @save="emit('save')"
         @cancel="emit('cancel')"
       />
@@ -26,15 +20,7 @@
 <script setup lang="ts">
 import type { Issue, NewIssue } from "~~/shared/types/Issue";
 
-const {
-  fullscreen = false,
-  loading = false,
-  navigateOnSlugChange = false,
-} = defineProps<{
-  loading?: boolean;
-  navigateOnSlugChange?: boolean;
-  fullscreen?: boolean;
-}>();
+const { loading = false } = defineProps<{ loading?: boolean }>();
 const emit = defineEmits<{ save: []; cancel: [] }>();
 const issue = defineModel<Issue | NewIssue | null>("issue", { required: true });
 const dialog = defineModel<boolean>("dialog", { required: true });

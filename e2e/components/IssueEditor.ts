@@ -11,6 +11,22 @@ export class IssueEditor {
   get requiredTitle() {
     return this.page.getByText("Titel is verplicht", { exact: true });
   }
+  get fullscreen() {
+    return this.page.getByRole("dialog");
+  }
+  async openFullscreen() {
+    await this.page
+      .getByRole("button", { name: "Volledig scherm bewerken", exact: true })
+      .click();
+  }
+  async closeFullscreen() {
+    await this.page
+      .getByRole("button", { name: "Volledig scherm sluiten", exact: true })
+      .click();
+  }
+  get slug() {
+    return this.page.getByLabel("URL-deel", { exact: true });
+  }
   get saveButton() {
     return this.page
       .getByRole("button", { name: "Opslaan", exact: true })

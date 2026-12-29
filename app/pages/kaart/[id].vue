@@ -43,7 +43,7 @@
             icon="mdi-fullscreen"
             variant="text"
             aria-label="Volledig scherm bewerken"
-            @click="showEditDialog = !showEditDialog"
+            @click="isFullscreen = true"
           />
         </template>
       </MapToolbar>
@@ -57,23 +57,16 @@
       <v-btn variant="text" @click="refreshIssue()">Opnieuw proberen</v-btn>
     </v-alert>
     <div v-if="issue && isExistingIssue(issue)" class="pa-4">
-      <IssueEditForm
-        v-if="isEditing"
-        v-model="issue"
-        :is-new="false"
-        @save="setEditing(false)"
-        @cancel="setEditing(false)"
-      />
+      <IssueFullscreenDialog v-if="isEditing" v-model="isFullscreen">
+        <IssueEditForm
+          v-model="issue"
+          :is-new="false"
+          navigate-on-slug-change
+          @save="setEditing(false)"
+          @cancel="setEditing(false)"
+        />
+      </IssueFullscreenDialog>
       <IssueDetails v-else ref="descriptionRef" :issue="issue" />
-
-      <IssueEditDialog
-        v-model:issue="issue"
-        v-model:dialog="showEditDialog"
-        :navigate-on-slug-change="true"
-        :fullscreen="$vuetify.display.mobile"
-        @save="showEditDialog = false"
-        @cancel="showEditDialog = false"
-      />
     </div>
   </div>
 </template>
@@ -84,7 +77,7 @@ import { isExistingIssue } from "~~/shared/types/Issue";
 const route = useRoute("kaart-id");
 const { id } = route.params;
 const { loggedIn } = useUserSession();
-const showEditDialog = ref(false);
+const isFullscreen = ref(false);
 const { isEditing, setEditing, toggleEditing } = useIsEditing();
 const selectedIssue = useSelectedIssue();
 const { issue, loadError, isOutdated, refreshFailed } =
