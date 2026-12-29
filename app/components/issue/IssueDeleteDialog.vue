@@ -1,59 +1,58 @@
 <template>
-  <v-dialog v-model="dialog" max-width="420px">
+  <v-dialog v-model="open" max-width="420px">
     <v-card>
-      <v-card-title>{{
-        count === null
-          ? `${capitalSingular} verwijderen`
-          : `${capitalPlural} verwijderen`
-      }}</v-card-title>
+      <v-card-title>{{ capitalSingular }} verwijderen</v-card-title>
       <v-card-text>
-        <template v-if="count === null">
-          Weet je zeker dat je "{{ title }}" wilt verwijderen?
-        </template>
-        <template v-else>
-          Weet je zeker dat je {{ count }}
-          {{ count === 1 ? singular : plural }} wilt verwijderen?
-        </template>
-        <p v-if="skipped > 0" class="mt-2">
-          {{ skipped }}
-          {{ skipped === 1 ? `${singular} wordt` : `${plural} worden` }}
-          door iemand anders bewerkt en
-          {{ skipped === 1 ? "wordt" : "worden" }} overgeslagen.
-        </p>
+        Weet je zeker dat je "{{ issue?.title }}" wilt verwijderen?
       </v-card-text>
       <v-card-actions>
         <v-spacer />
         <v-btn
           color="error"
-          :loading="loading"
-          :disabled="disabled"
-          @click="emit('confirm')"
+          :loading="deleting"
+          :disabled="!issue || !canEdit"
+          @click="deleteIssue"
         >
           Verwijderen
         </v-btn>
-        <v-btn :disabled="loading" @click="dialog = false"> Annuleren </v-btn>
+        <v-btn :disabled="deleting" @click="open = false"> Annuleren </v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
 </template>
 
 <script setup lang="ts">
-// count: the number of issues for a bulk deletion; skipped: selected issues that
-// are left out because someone else is editing them.
-const {
-  title = "",
-  count = null,
-  skipped = 0,
-  disabled = false,
-  loading = false,
-} = defineProps<{
-  title?: string;
-  count?: number | null;
-  skipped?: number;
-  loading?: boolean;
-  disabled?: boolean;
-}>();
-const emit = defineEmits<{ confirm: [] }>();
-const dialog = defineModel<boolean>({ required: true });
-const { singular, plural, capitalSingular, capitalPlural } = useIssueTerms();
+/** Vraagt om bevestiging en verwijdert één onderwerp. */
+import type { Issue } from "~~/shared/types/Issue";
+
+const { issue } = defineProps<{ issue: Pick<Issue, "id" | "title"> | null }>();
+const emit = defineEmits<{ deleted: [] }>();
+const open = defineModel<boolean>("open", { required: true });
+
+const { capitalSingular } = useIssueTerms();
+const { canEdit } = useIssueEditAvailability(() => issue?.id);
+const { remove } = useIssuesMethods();
+const { showError } = useSnackbar();
+const { trackEvent } = useMatomoTracking();
+const { user } = useUserSession();
+const deleting = ref(false);
+
+async function deleteIssue() {
+  if (!issue || !canEdit.value) return;
+
+  const { id, title } = issue;
+  deleting.value = true;
+  try {
+    await remove(id);
+    const name = user.value?.name || "anonymous";
+    trackEvent("Issue", "Deleted", `Issue #${id} by ${name}: ${title}`);
+    open.value = false;
+    emit("deleted");
+  } catch (error) {
+    console.error("Failed to delete issue:", error);
+    showError(`${capitalSingular.value} kon niet worden verwijderd`);
+  } finally {
+    deleting.value = false;
+  }
+}
 </script>
