@@ -930,8 +930,7 @@ describe("pagina voor een nieuw onderwerp", () => {
   beforeEach(() => {
     wrapper = mount(NewIssuePage, {
       global: {
-        stubs: { ...stubs, IssueEditForm: true, IssueEditDialog: true },
-        mocks: { $vuetify: { display: { mobile: false } } },
+        stubs: { ...stubs, IssueFullscreenDialog: Slot },
       },
     });
   });
@@ -959,15 +958,12 @@ describe("pagina voor een nieuw onderwerp", () => {
     expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
   });
 
-  it.each(["IssueEditForm", "IssueEditDialog"])(
-    "gaat terug naar de kaart als %s wordt geannuleerd",
-    async (name) => {
-      wrapper.getComponent({ name }).vm.$emit("cancel");
-      await flushPromises();
+  it("gaat terug naar de kaart als het formulier wordt geannuleerd", async () => {
+    wrapper.getComponent({ name: "IssueEditForm" }).vm.$emit("cancel");
+    await flushPromises();
 
-      expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
-    },
-  );
+    expect(globalThis.navigateTo).toHaveBeenCalledWith("/kaart");
+  });
 });
 
 describe("beheerpagina", () => {

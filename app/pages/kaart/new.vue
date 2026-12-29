@@ -12,22 +12,15 @@
           icon="mdi-fullscreen"
           variant="text"
           aria-label="Volledig scherm bewerken"
-          @click="showEditDialog = !showEditDialog"
+          @click="isFullscreen = true"
         />
       </MapToolbar>
     </v-toolbar>
 
     <div v-if="issue" class="pa-4">
-      <IssueEditForm v-model="issue" :is-new="true" @cancel="cancel" />
-
-      <IssueEditDialog
-        v-model:issue="issue"
-        v-model:dialog="showEditDialog"
-        :navigate-on-slug-change="true"
-        :fullscreen="$vuetify.display.mobile"
-        @save="showEditDialog = false"
-        @cancel="cancel"
-      />
+      <IssueFullscreenDialog v-model="isFullscreen">
+        <IssueEditForm v-model="issue" :is-new="true" @cancel="cancel" />
+      </IssueFullscreenDialog>
     </div>
   </div>
 </template>
@@ -41,7 +34,7 @@ definePageMeta({
 const { singular } = useIssueTerms();
 useTitle(computed(() => `Nieuw ${singular.value}`));
 
-const showEditDialog = ref(false);
+const isFullscreen = ref(false);
 const selectedIssueStore = useSelectedIssue();
 selectedIssueStore.startNewIssue();
 const { issue } = storeToRefs(selectedIssueStore);

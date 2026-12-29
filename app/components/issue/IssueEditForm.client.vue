@@ -6,7 +6,7 @@
     lazy-validation
     @submit.prevent="onSubmit"
   >
-    <v-card class="edit-form-card">
+    <v-card flat class="edit-form-card">
       <v-card-actions>
         <v-spacer />
         <v-btn
@@ -157,6 +157,7 @@ const emit = defineEmits<{ cancel: [] }>();
 const showDialog = defineModel<boolean>("dialog", { required: false });
 const issue = defineModel<Issue | NewIssue>({ required: true });
 const route = useRoute();
+const { currentRoute } = useRouter();
 const requestURL = useRequestURL();
 const isSlugValid = ref(true);
 const showDeleteDialog = ref(false);
@@ -243,6 +244,7 @@ async function saveIssue() {
   if (issue.value && valid.value) {
     const username = user.value?.name || "anonymous";
     if (isExistingIssue(issue.value)) {
+      const { path } = currentRoute.value;
       const updatedIssue = await update(issue.value.id, issue.value).catch(
         showSaveError,
       );
@@ -254,6 +256,8 @@ async function saveIssue() {
         "Modified",
         `Issue #${issue.value.id} by ${username}: ${issue.value.title}`,
       );
+      // De gebruiker heeft tijdens het opslaan een ander onderwerp geopend.
+      if (currentRoute.value.path !== path) return;
       if (updatedIssue.slug !== issue.value.slug) {
         issue.value.slug = updatedIssue.slug;
       }
@@ -262,10 +266,11 @@ async function saveIssue() {
         updatedIssue.slug !== route.params.id
       ) {
         showDialog.value = false;
-        return navigateTo({
-          path: `/kaart/${updatedIssue.slug}`,
-          query: route.query,
-        });
+        // Het oude adres bestaat niet meer; de terugknop mag er niet heen gaan.
+        return navigateTo(
+          { path: `/kaart/${updatedIssue.slug}`, query: route.query },
+          { replace: true },
+        );
       }
     } else {
       const result = await create(issue.value).catch(showSaveError);
@@ -344,7 +349,12 @@ async function confirmDelete() {
   height: 100%;
 }
 
+/* De omschrijving krijgt de hoogte die de rest van de pagina overlaat. */
+.edit-form .description-editor .editor-box {
+  max-height: none;
+}
+
 .description-editor .ql-container {
-  height: 250px;
+  height: max(250px, calc(100vh - 700px));
 }
 </style>

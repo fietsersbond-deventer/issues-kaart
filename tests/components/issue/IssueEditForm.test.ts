@@ -83,6 +83,7 @@ const fetch = vi.fn();
 const refreshLock = vi.fn();
 const editing = ref(true);
 const connected = ref(true);
+const currentRoute = ref({ path: "/kaart/draft" });
 
 beforeEach(() => {
   vueGlobals();
@@ -90,6 +91,8 @@ beforeEach(() => {
   getUniqueSlug.mockImplementation(async (slug: string) => ({ slug }));
   editing.value = true;
   connected.value = true;
+  currentRoute.value = { path: "/kaart/draft" };
+  vi.stubGlobal("useRouter", () => ({ currentRoute }));
   vi.stubGlobal("useIssuesMethods", () => ({
     update,
     create,
@@ -130,10 +133,10 @@ afterEach(() => {
 
 let wrapper: VueWrapper | undefined;
 
-function mountEditor(issue: Issue | NewIssue = draft()) {
+function mountEditor(issue: Issue | NewIssue = draft(), props = {}) {
   wrapper = mount(IssueEditForm, {
     // IssueEditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
-    props: { modelValue: reactive(issue), dialog: true },
+    props: { modelValue: reactive(issue), dialog: true, ...props },
     global: {
       stubs: {
         ...uiStubs,
@@ -298,6 +301,31 @@ describe("bestaand onderwerp opslaan", () => {
     );
     expect(editing.value).toBe(false);
     expect(lastEmitted("update:dialog")).toEqual([false]);
+  });
+
+  it("gaat na een nieuwe slug naar het nieuwe adres", async () => {
+    update.mockResolvedValueOnce({ slug: "changed" });
+    mountEditor(existingIssue(), { navigateOnSlugChange: true });
+
+    await submit();
+
+    expect(navigate).toHaveBeenCalledWith(
+      { path: "/kaart/changed", query: {} },
+      { replace: true },
+    );
+  });
+
+  it("laat een ander onderwerp met rust dat tijdens het opslaan is geopend", async () => {
+    update.mockImplementationOnce(async () => {
+      currentRoute.value = { path: "/kaart/other" };
+      return { slug: "changed" };
+    });
+    mountEditor(existingIssue(), { navigateOnSlugChange: true });
+
+    await submit();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(editing.value).toBe(true);
   });
 
   it("houdt de editor open met de wijzigingen als opslaan mislukt", async () => {
