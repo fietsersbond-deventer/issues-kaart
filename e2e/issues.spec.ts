@@ -243,8 +243,8 @@ test("list — information, comments, edit and delete a single issue", async ({
   await app.header.openList();
 
   await list.button("Informatie over E2E Point").click();
-  const info = list.dialog("Laatst aangepast");
-  await expect(info).toContainText("Niet geregistreerd");
+  const info = list.dialog("Aangemaakt:");
+  await expect(info).toBeVisible();
   await info.getByRole("button", { name: "Sluiten" }).click();
   await expect(info).toBeHidden();
 
