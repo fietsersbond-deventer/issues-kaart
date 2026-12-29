@@ -561,6 +561,24 @@ describe("onderwerp wijzigen", () => {
     expect(lastEvent()!.payload).not.toHaveProperty("description");
   });
 
+  it("weigert een wijziging op basis van een verouderde versie", async () => {
+    const issue = await createIssue();
+
+    await expect(
+      updateIssue({ title: "Te laat", updated_at: "2000-01-01 00:00:00" }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(storedColumn(issue.id!, "title")).toBe(issue.title);
+  });
+
+  it("slaat een wijziging op basis van de laatste versie op", async () => {
+    const { updated_at } = await createIssue();
+
+    expect(await updateIssue({ title: "Op tijd", updated_at })).toMatchObject({
+      title: "Op tijd",
+    });
+  });
+
   it("wijzigt alleen de tags", async () => {
     await createIssue();
 

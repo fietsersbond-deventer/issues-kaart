@@ -28,6 +28,8 @@ export default defineEventHandler(async (event) => {
     legend_id: number | null;
     geometry: Geometry;
     tags: unknown[];
+    /** De versie waarop de wijziging is gebaseerd; zonder is er geen controle. */
+    updated_at: string;
   }> = await readBody(event);
 
   // Check if any valid fields are being updated
@@ -51,6 +53,20 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: "Slug must be a string",
     });
+  }
+
+  if (updates.updated_at !== undefined) {
+    const current = db
+      .prepare(
+        "SELECT COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
+      )
+      .get(issueId);
+    if (current && current.updated_at !== updates.updated_at) {
+      throw createError({
+        statusCode: 409,
+        message: "Issue was modified in the meantime",
+      });
+    }
   }
 
   // Validate GeoJSON if it's being updated

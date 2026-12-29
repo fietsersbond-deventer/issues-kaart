@@ -28,6 +28,10 @@
           Verwijderen
         </v-btn>
       </v-card-actions>
+      <v-alert v-if="hasConflict" type="warning" class="mx-4">
+        Dit onderwerp is intussen gewijzigd. Kopieer je tekst en ververs de
+        pagina.
+      </v-alert>
       <v-card-text style="height: 100%">
         <v-container fluid class="pa-0">
           <v-row>
@@ -158,6 +162,7 @@ const isSlugValid = ref(true);
 const showDeleteDialog = ref(false);
 const deleting = ref(false);
 const isSaving = ref(false);
+const hasConflict = ref(false);
 useIssueEditLock(
   computed(() => (issue.value && "id" in issue.value ? issue.value.id : null)),
 );
@@ -284,7 +289,9 @@ async function saveIssue() {
 
 function showSaveError(error: unknown) {
   console.error("Error saving issue:", error);
-  showError("Onderwerp kon niet worden opgeslagen");
+  // Kan als de bewerkingslock verlopen was en een ander intussen opsloeg.
+  hasConflict.value = (error as { statusCode?: number }).statusCode === 409;
+  if (!hasConflict.value) showError("Onderwerp kon niet worden opgeslagen");
 }
 
 function onCancel() {
