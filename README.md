@@ -101,11 +101,16 @@ gebruiken; die vervangen de standaardlijst helemaal.
    NUXT_MAP_LAYERS_PATH: "/var/www/fietsersbond/kaartlagen.kampen.json",
    ```
 
-De eerste laag is de standaardlaag. Een laag heeft een of meer bronnen; de
-eerste ligt onderop. Met `description` krijgt de laag een infoknop met uitleg. `type` is `XYZ`, `TileWMS` of `WMTS`, de naam van de klasse
-in OpenLayers, en `options` zijn de opties van die klasse. Welke opties mogen,
-staat in `shared/mapLayers.schema.json`. De optionele lijst `overlays` heeft
-dezelfde vorm: die lagen kan een bezoeker over de achtergrond aan en uit zetten. Een WMS met twee lagen:
+De eerste laag is de standaardlaag. Elke laag heeft een unieke naam (`label`) en
+een of meer bronnen; de eerste bron ligt onderop. Met `description`, een tekst in
+HTML, krijgt de laag een infoknop met uitleg.
+
+De optionele lijst `overlays` heeft dezelfde vorm. Die lagen kan een bezoeker over
+de achtergrond aan en uit zetten; de laatste ligt bovenop.
+
+`type` is `XYZ`, `TileWMS` of `WMTS`, de naam van de klasse in OpenLayers, en
+`options` zijn de opties van die klasse. Welke opties mogen, staat in
+`shared/mapLayers.schema.json`. Een WMS met twee lagen:
 
 ```json
 {
