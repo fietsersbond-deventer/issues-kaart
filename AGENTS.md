@@ -39,6 +39,12 @@
 - Implementeer de kleinste wijziging die de test laat slagen. Verbeter daarna de codestructuur terwijl de tests blijven slagen.
 - Test waarneembaar gedrag en relevante randgevallen. Behoud bij bugfixes de regressietest. Wijzigingen die alleen documentatie betreffen vereisen geen nieuwe tests.
 
+## Handleiding
+
+- De handleiding voor gebruikers staat in een eigen repo: [issues-kaart-handleiding](https://github.com/fietsersbond-deventer/issues-kaart-handleiding). Lees daar eerst de README.
+- Controleer bij elke PR die iets zichtbaars verandert welke hoofdstukken en screenshots daardoor niet meer kloppen. Noem ze in de PR, of vermeld dat de handleiding niet hoeft te veranderen.
+- Moet de handleiding mee veranderen, maak daar dan een draft-PR en verwijs naar de PR van de kaart. Merge die pas na de PR van de kaart: de handleiding beschrijft de versie op `main`.
+
 ## Commits
 
 - Volg [Conventional Commits 1.0.0-beta.2](https://www.conventionalcommits.org/en/v1.0.0-beta.2/#specification): `<type>[optionele scope]: <Nederlandse beschrijving>`.
