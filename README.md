@@ -102,9 +102,10 @@ gebruiken; die vervangen de standaardlijst helemaal.
    ```
 
 De eerste laag is de standaardlaag. Een laag heeft een of meer bronnen; de
-eerste ligt onderop. `type` is `XYZ`, `TileWMS` of `WMTS`, de naam van de klasse
+eerste ligt onderop. Met `description` krijgt de laag een infoknop met uitleg. `type` is `XYZ`, `TileWMS` of `WMTS`, de naam van de klasse
 in OpenLayers, en `options` zijn de opties van die klasse. Welke opties mogen,
-staat in `shared/mapLayers.schema.json`. Een WMS met twee lagen:
+staat in `shared/mapLayers.schema.json`. De optionele lijst `overlays` heeft
+dezelfde vorm: die lagen kan een bezoeker over de achtergrond aan en uit zetten. Een WMS met twee lagen:
 
 ```json
 {

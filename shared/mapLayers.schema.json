@@ -1,15 +1,21 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Kaartlagen",
-  "description": "De achtergrondlagen van de kaart, in de volgorde van de lagenkiezer. De eerste laag is de standaardlaag.",
+  "description": "De achtergrondlagen van de kaart en de lagen die een bezoeker eroverheen kan zetten.",
   "type": "object",
   "required": ["layers"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
     "layers": {
+      "description": "De achtergrondlagen, in de volgorde van de lagenkiezer. De eerste laag is de standaardlaag.",
       "type": "array",
       "minItems": 1,
+      "items": { "$ref": "#/definitions/layer" }
+    },
+    "overlays": {
+      "description": "Lagen die een bezoeker over de achtergrond aan en uit kan zetten; standaard uit. De laatste ligt bovenop.",
+      "type": "array",
       "items": { "$ref": "#/definitions/layer" }
     }
   },
@@ -20,7 +26,12 @@
       "additionalProperties": false,
       "properties": {
         "label": {
-          "description": "De naam in de lagenkiezer; elke naam mag één keer voorkomen.",
+          "description": "De naam in de lagenkiezer; elke naam mag per lijst één keer voorkomen.",
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "description": "Uitleg over de laag, als HTML; staat achter de infoknop in de lagenkiezer.",
           "type": "string",
           "minLength": 1
         },

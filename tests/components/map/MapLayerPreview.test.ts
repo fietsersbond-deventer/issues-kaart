@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, type Component } from "vue";
+import { fromLonLat } from "ol/proj";
 import { vueGlobals } from "../../helpers/vue";
 import { uiStubs } from "../../helpers/ui";
 import LayerPreview from "../../../app/components/map/MapLayerPreview.client.vue";
@@ -44,6 +45,9 @@ function mountComponent(
 
 beforeEach(() => {
   vueGlobals();
+  vi.stubGlobal("useRuntimeConfig", () => ({
+    public: { map: { centerLat: "52", centerLon: "6" } },
+  }));
 });
 
 afterEach(() => {
@@ -54,7 +58,7 @@ afterEach(() => {
 
 describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
   const PreviewView = defineComponent({
-    props: ["center", "zoom", "rotation"],
+    props: ["center", "zoom"],
     template: "<div />",
   });
   const TileSource = defineComponent({
@@ -63,9 +67,11 @@ describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
   });
 
   function mountPreview(label: string) {
-    const layer = defaultMapLayers.layers.find((item) => item.label === label);
+    const layers = defaultMapLayers.layers.filter(
+      (item) => item.label === label,
+    );
     return mountComponent(LayerPreview, {
-      props: { layer, center: [100, 200], zoom: 10, rotation: 0.5 },
+      props: { layers },
       global: {
         components: { MapLayerSources },
         stubs: {
@@ -93,12 +99,8 @@ describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
     expect(shown).toEqual(urls.map((url) => expect.stringContaining(url)));
   });
 
-  it("toont dezelfde plek en draaiing als de kaart, 3 zoomniveaus verder uit", () => {
+  it("toont het midden van de afdeling op zoomniveau 12", () => {
     const view = mountPreview("Licht").getComponent(PreviewView);
-    expect(view.props()).toEqual({
-      center: [100, 200],
-      zoom: 10 - 3,
-      rotation: 0.5,
-    });
+    expect(view.props()).toEqual({ center: fromLonLat([6, 52]), zoom: 12 });
   });
 });

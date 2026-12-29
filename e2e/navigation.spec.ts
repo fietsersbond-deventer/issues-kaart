@@ -35,9 +35,14 @@ for (const viewport of [
       "aria-pressed",
       "true",
     );
+    await app.issueMap.filters.overlay("Fietspaden").click();
     await page.reload();
     if (mobile) await app.issueMap.filters.open();
     await expect(app.issueMap.filters.photoLayer).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(app.issueMap.filters.overlay("Fietspaden")).toHaveAttribute(
       "aria-pressed",
       "true",
     );

@@ -9,8 +9,8 @@ export interface MapViewState {
   rotation: number;
 }
 
-/** View state shared between the map and components outside of it (e.g. the side panel) */
-export function useMapViewState() {
+/** The view the map opens with, kept while navigating between pages */
+function useMapViewState() {
   const { map } = useRuntimeConfig().public;
   const converter = proj4("EPSG:4326", "EPSG:3857");
   const center = useState<[number, number]>("map-view-center", () => {
