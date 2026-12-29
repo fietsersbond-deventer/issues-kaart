@@ -1,15 +1,16 @@
 <template>
   <v-dialog v-model="open" max-width="420px">
     <v-card>
-      <v-card-title>Laatst aangepast</v-card-title>
-      <v-card-text>
+      <v-card-title>Informatie</v-card-title>
+      <v-card-text v-if="issue">
+        <div>Aangemaakt: {{ formatTimestamp(issue.created_at) }}</div>
         <v-progress-circular v-if="!lastUpdate" indeterminate size="20" />
-        <template v-else>
-          <div>{{ lastUpdate.updated_by_name || "Niet geregistreerd" }}</div>
-          <div class="text-medium-emphasis">
-            {{ formatUpdatedAt(lastUpdate.updated_at) }}
-          </div>
-        </template>
+        <div v-else-if="lastUpdate.updated_at">
+          Laatst gewijzigd: {{ formatTimestamp(lastUpdate.updated_at) }}
+          <template v-if="lastUpdate.updated_by_name">
+            door {{ lastUpdate.updated_by_name }}
+          </template>
+        </div>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -20,8 +21,15 @@
 </template>
 
 <script setup lang="ts">
-/** Laadt en toont wie een onderwerp het laatst heeft gewijzigd, en wanneer. */
-const { issueId } = defineProps<{ issueId: number | null }>();
+/**
+ * Toont wanneer een onderwerp is aangemaakt, en wanneer en door wie het voor het
+ * laatst is gewijzigd. Die laatste regel ontbreekt als dat niet is vastgelegd.
+ */
+import type { IssueSearchItem } from "~~/shared/types/IssueSearch";
+
+const { issue } = defineProps<{
+  issue: Pick<IssueSearchItem, "id" | "created_at"> | null;
+}>();
 const open = defineModel<boolean>("open", { required: true });
 
 const { getUpdatedBy } = useIssuesMethods();
@@ -29,8 +37,8 @@ const { showError } = useSnackbar();
 
 const lastUpdate = ref<Awaited<ReturnType<typeof getUpdatedBy>> | null>(null);
 
-watch([open, () => issueId], async ([isOpen, id], _previous, onCleanup) => {
-  if (!isOpen || id === null) return;
+watch([open, () => issue?.id], async ([isOpen, id], _previous, onCleanup) => {
+  if (!isOpen || id === undefined) return;
 
   // Een antwoord telt niet meer als de dialoog dicht is of een ander onderwerp toont.
   let isCurrent = true;
@@ -50,10 +58,7 @@ watch([open, () => issueId], async ([isOpen, id], _previous, onCleanup) => {
   }
 });
 
-function formatUpdatedAt(value: string | null) {
-  return (
-    formatDbTimestamp(value, { dateStyle: "medium", timeStyle: "short" }) ||
-    "Datum niet geregistreerd"
-  );
+function formatTimestamp(value: string) {
+  return formatDbTimestamp(value, { dateStyle: "medium", timeStyle: "short" });
 }
 </script>

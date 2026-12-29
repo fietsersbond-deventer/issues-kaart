@@ -53,6 +53,7 @@ const crossing = {
   title: "Safe crossing",
   category_id: 1,
   tags: ["bike"],
+  created_at: "2023-05-01 10:00:00",
   snippets: [{ text: "Safe crossing", source: "description" }],
   imageUrl: "/api/issues/1/image",
   comment_count: 2,
@@ -64,6 +65,7 @@ const parking = {
   title: "Parking",
   category_id: 99,
   tags: [],
+  created_at: "2023-06-02 10:00:00",
   snippets: [],
   imageUrl: null,
   comment_count: 0,
@@ -633,7 +635,29 @@ describe("lijst: verwijderen", () => {
   });
 });
 
-describe("lijst: informatie over de laatste wijziging", () => {
+describe("lijst: informatie over een onderwerp", () => {
+  async function openInfo() {
+    await mountList();
+    await clickButton("Informatie over Parking");
+    return wrapper.getComponent(IssueInfoDialog).text();
+  }
+
+  it("toont wanneer het is aangemaakt en wie het het laatst wijzigde", async () => {
+    const info = await openInfo();
+    expect(info).toMatch(/Aangemaakt: 2 jun 2023/);
+    expect(info).toMatch(/Laatst gewijzigd: 1 jan 2024.* door User/s);
+  });
+
+  it("laat de wijziging weg als die niet is vastgelegd", async () => {
+    issuesMethods.getUpdatedBy.mockResolvedValue({
+      updated_by_name: null,
+      updated_at: null,
+    });
+    const info = await openInfo();
+    expect(info).toContain("Aangemaakt: 2 jun 2023");
+    expect(info).not.toContain("gewijzigd");
+  });
+
   it("meldt een fout als de informatie niet geladen kan worden", async () => {
     issuesMethods.getUpdatedBy.mockRejectedValue(new Error("Network error"));
     await mountList();
@@ -695,7 +719,7 @@ describe("lijst: informatie over de laatste wijziging", () => {
     earlier.resolve({ updated_by_name: "User 1", updated_at: "2024-01-01" });
     await flushPromises();
     expect(wrapper.getComponent(IssueInfoDialog).text()).not.toContain(
-      "Niet geregistreerd",
+      "Laatst gewijzigd",
     );
   });
 });

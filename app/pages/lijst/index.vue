@@ -55,10 +55,7 @@
       :issue="selectedIssue"
       @deleted="refreshResults()"
     />
-    <IssueInfoDialog
-      v-model:open="infoOpen"
-      :issue-id="selectedIssue?.id ?? null"
-    />
+    <IssueInfoDialog v-model:open="infoOpen" :issue="selectedIssue" />
     <IssueCommentsDialog
       v-model:open="commentsOpen"
       :issue-id="selectedIssue?.id ?? null"
