@@ -100,7 +100,6 @@ export default defineNuxtConfig({
         apiKey: "",
       },
     },
-    isProduction: process.env.NODE_ENV === "production",
   },
   modules: [
     "@nuxt/eslint",

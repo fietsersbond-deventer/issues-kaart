@@ -16,19 +16,6 @@ export function getPlainText(html: string | null | undefined): string {
 }
 
 /**
- * Strips HTML tags and truncates to maxLength characters with ellipsis
- */
-export function getPlainTextTruncated(
-  html: string | null | undefined,
-  maxLength: number = 80,
-): string {
-  const plainText = getPlainText(html);
-  return plainText.length > maxLength
-    ? plainText.slice(0, maxLength) + "..."
-    : plainText;
-}
-
-/**
  * Removes line-break formatting tags (<br>, <p>, </p>) while preserving inline formatting.
  * Used for compact preview display in admin tables.
  */
