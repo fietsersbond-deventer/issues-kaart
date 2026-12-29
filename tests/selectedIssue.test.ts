@@ -25,7 +25,7 @@ import {
   watch,
 } from "vue";
 import { createPinia, defineStore, setActivePinia } from "pinia";
-import { mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { renderToString } from "vue/server-renderer";
 import { resolveFocusTarget } from "../app/utils/mapFocusTarget";
 import { useIssueOpenGraph } from "../app/composables/useIssueOpenGraph";
@@ -47,16 +47,9 @@ const loadedIssue = {
 };
 const CYCLE_ROUTE = { id: 3, name: "Fietsroute" };
 
-/** Een wijzigingsbericht zoals de server het stuurt: geometrie als JSON-tekst. */
-function modifiedMessage(fields: Record<string, unknown> = {}) {
-  return {
-    type: "issue-modified",
-    payload: {
-      ...loadedIssue,
-      geometry: JSON.stringify(loadedIssue.geometry),
-      ...fields,
-    },
-  };
+/** Een wijzigingsbericht; de store gebruikt er alleen het id van. */
+function modifiedMessage(id = loadedIssue.id) {
+  return { type: "issue-modified", payload: { id } };
 }
 
 function bulkDeletedMessage(ids: number[]) {
@@ -355,30 +348,77 @@ describe("laadfouten", () => {
 });
 
 describe("live-updates van het geselecteerde onderwerp", () => {
-  it("werkt het onderwerp bij als het gewijzigd is", () => {
-    receive(modifiedMessage({ title: "Gewijzigd" }));
-    expect(store.issue?.title).toBe("Gewijzigd");
-  });
+  it("haalt het onderwerp opnieuw op als het gewijzigd is", async () => {
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      description: "<p>Nieuwe tekst</p>",
+    });
 
-  it("zet de geometrie om naar een object", () => {
     receive(modifiedMessage());
-    expect(store.issue?.geometry).toEqual(loadedIssue.geometry);
+    await flushPromises();
+
+    expect(store.issue?.description).toBe("<p>Nieuwe tekst</p>");
   });
 
-  it("zoekt de categorie op", () => {
+  it("blijft het oude onderwerp tonen tot het nieuwe binnen is", () => {
+    deferNextFetch();
+    receive(modifiedMessage());
+    expect(store.issue).toEqual(loadedIssue);
+  });
+
+  it("blijft het oude onderwerp tonen als het ophalen mislukt", async () => {
+    fetchMock().mockRejectedValueOnce(new Error("offline"));
+
+    receive(modifiedMessage());
+    await flushPromises();
+
+    expect(store.issue).toEqual(loadedIssue);
+    expect(store.loadError).toBe("");
+  });
+
+  it("toont na twee wijzigingen de laatste, ook als de eerste later binnenkomt", async () => {
+    const first = deferNextFetch();
+    const second = deferNextFetch();
+    receive(modifiedMessage());
+    receive(modifiedMessage());
+
+    second.resolve({ ...loadedIssue, title: "Tweede wijziging" });
+    await flushPromises();
+    first.resolve({ ...loadedIssue, title: "Eerste wijziging" });
+    await flushPromises();
+
+    expect(store.issue?.title).toBe("Tweede wijziging");
+  });
+
+  it("vervangt een inmiddels geopend onderwerp niet door een laat antwoord", async () => {
+    const refresh = deferNextFetch();
+    receive(modifiedMessage());
+    deferNextFetch();
+    await setRouteId("ander-onderwerp");
+
+    refresh.resolve({ ...loadedIssue, title: "Laat antwoord" });
+    await flushPromises();
+
+    expect(store.issue).toBeNull();
+  });
+
+  it("zoekt de categorie op", async () => {
     categories.value = [CYCLE_ROUTE];
-    receive(modifiedMessage({ legend_id: CYCLE_ROUTE.id }));
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      legend_id: CYCLE_ROUTE.id,
+    });
+
+    receive(modifiedMessage());
+    await flushPromises();
+
     expect(store.issue?.legend).toEqual(CYCLE_ROUTE);
   });
 
-  it("behoudt de categorie-id als de categorie onbekend is", () => {
-    receive(modifiedMessage({ legend_id: 99 }));
-    expect(store.issue?.legend_id).toBe(99);
-  });
-
   it("negeert wijzigingen van andere onderwerpen", () => {
-    receive(modifiedMessage({ id: 2, title: "Ander" }));
-    expect(store.issue).toEqual(loadedIssue);
+    fetchMock().mockClear();
+    receive(modifiedMessage(2));
+    expect(fetchMock()).not.toHaveBeenCalled();
   });
 
   it("gaat terug naar de kaart als het onderwerp wordt verwijderd", () => {
@@ -412,25 +452,65 @@ describe("live-updates van het geselecteerde onderwerp", () => {
 });
 
 describe("wijziging van een ander tijdens het bewerken", () => {
-  beforeEach(() => {
+  const changedByOther = { ...loadedIssue, title: "Van een ander" };
+
+  function startTyping() {
     isEditing.value = true;
     store.issue = { ...loadedIssue, title: "Getypt" } as never;
-    receive(modifiedMessage({ title: "Van een ander" }));
+  }
+
+  it("behoudt de getypte tekst", async () => {
+    startTyping();
+    fetchMock().mockResolvedValue(changedByOther);
+
+    receive(modifiedMessage());
+    await flushPromises();
+
+    expect(store.issue?.title).toBe("Getypt");
   });
 
-  it("behoudt de getypte tekst", () => {
+  it("behoudt de getypte tekst als het bewerken begint tijdens het ophalen", async () => {
+    const refresh = deferNextFetch();
+    receive(modifiedMessage());
+    startTyping();
+    await nextTick();
+
+    refresh.resolve(changedByOther);
+    await flushPromises();
+
     expect(store.issue?.title).toBe("Getypt");
   });
 
   it("toont de nieuwste versie zodra het bewerken stopt", async () => {
-    isEditing.value = false;
+    startTyping();
     await nextTick();
+    fetchMock().mockResolvedValue(changedByOther);
+    receive(modifiedMessage());
+
+    isEditing.value = false;
+    await flushPromises();
+
     expect(store.issue?.title).toBe("Van een ander");
   });
 
+  it("haalt na het bewerken niets op als er niets gewijzigd is", async () => {
+    startTyping();
+    await nextTick();
+    fetchMock().mockClear();
+
+    isEditing.value = false;
+    await flushPromises();
+
+    expect(fetchMock()).not.toHaveBeenCalled();
+  });
+
   it("toont de wijziging niet bij een onderwerp dat daarna wordt geopend", async () => {
+    startTyping();
+    receive(modifiedMessage());
     deferNextFetch();
     await setRouteId("ander-onderwerp");
+    await flushPromises();
+
     expect(store.issue).toBeNull();
   });
 });

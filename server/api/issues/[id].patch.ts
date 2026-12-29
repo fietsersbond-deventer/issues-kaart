@@ -167,8 +167,9 @@ export default defineEventHandler(async (event) => {
 
   // Emit with user info
   if (createsTags) emitEvent("tags:changed");
+  const { description: _description, ...summary } = row;
   emitEvent("issue:modified", {
-    ...row,
+    ...summary,
     imageUrl,
     tags: currentTags,
     modifiedBy,

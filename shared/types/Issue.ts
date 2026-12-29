@@ -32,6 +32,9 @@ export type IssueRecord = Omit<Issue, "geometry" | "legend"> & {
   geometry: string;
 };
 
+/** An IssueRecord as sent to every client: without the photos in the description. */
+export type IssueSummary = Omit<IssueRecord, "description">;
+
 export type NewIssue = Omit<
   Issue,
   | "id"

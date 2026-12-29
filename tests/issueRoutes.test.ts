@@ -366,6 +366,13 @@ describe("onderwerp aanmaken", () => {
     });
   });
 
+  it("stuurt de omschrijving, met alle foto's, niet mee in de melding", async () => {
+    const issue = await createIssue();
+
+    expect(issue).toHaveProperty("description");
+    expect(lastEvent()!.payload).not.toHaveProperty("description");
+  });
+
   it("meldt dat er nieuwe tags zijn", async () => {
     await createIssue();
 
@@ -545,6 +552,13 @@ describe("onderwerp wijzigen", () => {
         title: "Updated",
       }),
     });
+  });
+
+  it("stuurt de omschrijving, met alle foto's, niet mee in de melding", async () => {
+    const updated = await updateEverythingAsMember();
+
+    expect(updated).toHaveProperty("description");
+    expect(lastEvent()!.payload).not.toHaveProperty("description");
   });
 
   it("wijzigt alleen de tags", async () => {
