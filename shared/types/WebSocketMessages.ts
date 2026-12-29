@@ -1,6 +1,6 @@
 // Shared WebSocket message types for both client and server
 
-import type { IssueRecord } from "./Issue";
+import type { IssueSummary } from "./Issue";
 import type { Comment } from "./Comment";
 
 export interface OnlineUser {
@@ -36,8 +36,11 @@ export interface WebSocketEvents {
   "peer-connected": string; // peer ID
 
   // Issue notification messages
-  "issue-created": IssueRecord & { createdBy: string; createdByUserId: number };
-  "issue-modified": IssueRecord & {
+  "issue-created": IssueSummary & {
+    createdBy: string;
+    createdByUserId: number;
+  };
+  "issue-modified": IssueSummary & {
     modifiedBy: string;
     modifiedByUserId: number;
   };

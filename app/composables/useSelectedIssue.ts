@@ -5,7 +5,6 @@ import {
   type ExistingIssue,
 } from "~~/shared/types/Issue";
 import { onServerPrefetch } from "vue";
-import { parseIssueRecord } from "~~/shared/utils/parseIssueRecord";
 
 export const useSelectedIssue = defineStore("selectedIssue", () => {
   const route = useRoute();
@@ -17,9 +16,11 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
   const issue = ref<Issue | NewIssue | null>(null);
   const loadError = ref("");
-  // Een wijziging die tijdens het bewerken binnenkomt, wacht hier tot het
-  // bewerken stopt. Zo verdwijnt getypte tekst niet.
-  let pendingUpdate: ExistingIssue | null = null;
+  // Het onderwerp is gewijzigd terwijl het bewerkt werd. Pas als het bewerken
+  // stopt, wordt het opnieuw opgehaald. Zo verdwijnt getypte tekst niet.
+  let isOutdated = false;
+  // Alleen het laatste verzoek om het onderwerp te verversen telt.
+  let latestRefresh = 0;
 
   // Receive live updates for the selected issue
   const ws = useRealtime();
@@ -53,20 +54,29 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     { deep: true },
   );
 
+  /**
+   * Haalt het geselecteerde onderwerp opnieuw op. Het oude blijft staan tot het
+   * nieuwe er is, en ook als het ophalen mislukt.
+   */
+  async function refreshIssue() {
+    const refresh = ++latestRefresh;
+    const refreshed = await $fetch<Issue>(
+      `/api/issues/${selectedId.value}`,
+    ).catch(() => null);
+    if (!refreshed || refresh !== latestRefresh) return;
+    if (isEditing.value) isOutdated = true;
+    else issue.value = enrichIssueWithLegend(refreshed);
+  }
+
   // Subscribe to WebSocket messages
   const unsubscribe = ws.subscribe((parsed) => {
     if (!selectedId.value) return;
 
     if (parsed.type === "issue-modified") {
-      // Enrich with legend info from categories store
-      const updatedIssue = enrichIssueWithLegend(
-        parseIssueRecord(parsed.payload),
-      );
-
       // Only update if this is the issue we're viewing
-      if (updatedIssue.id === selectedId.value) {
-        if (isEditing.value) pendingUpdate = updatedIssue;
-        else issue.value = updatedIssue;
+      if (parsed.payload.id === selectedId.value) {
+        if (isEditing.value) isOutdated = true;
+        else void refreshIssue();
       }
     } else if (parsed.type === "issue-deleted") {
       const deletedId = (
@@ -86,11 +96,9 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   });
 
   watch(isEditing, (editing) => {
-    if (editing) return;
-    if (pendingUpdate && pendingUpdate.id === selectedId.value) {
-      issue.value = pendingUpdate;
-    }
-    pendingUpdate = null;
+    if (editing || !isOutdated) return;
+    isOutdated = false;
+    void refreshIssue();
   });
 
   // Cleanup subscription when the store is disposed. Not onUnmounted: in a
@@ -120,7 +128,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
       current = false;
     });
     loadError.value = "";
-    pendingUpdate = null;
+    isOutdated = false;
+    latestRefresh++;
     if (newId === "new") {
       // The page may already have started the draft; keep what is typed.
       if (selectedId.value !== null || !isNewDraft()) startNewIssue();
@@ -215,6 +224,8 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
    */
   function startNewIssue() {
     selectedId.value = null;
+    isOutdated = false;
+    latestRefresh++;
     issue.value = createNewIssue();
     isEditing.value = true;
   }
