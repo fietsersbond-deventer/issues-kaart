@@ -7,9 +7,15 @@
 // alleen de naam is gevuld, met tekens die HTML-escaping nodig hebben.
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import fs, { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import fs, {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("dotenv", () => ({ config: () => ({}) }));
@@ -68,6 +74,16 @@ function indexNames(db: DatabaseSync) {
     .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
     .all()
     .map((row) => row.name);
+}
+
+/** Laat de volgende run alleen deze migratie uitvoeren, uit de tijdelijke map. */
+function useOnlyMigration(name: string, source: string) {
+  const file = join(dir, name);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, source);
+  vi.spyOn(fs, "readdirSync").mockReturnValueOnce([
+    relative("server/database/migrations", file),
+  ] as never);
 }
 
 beforeEach(async () => {
@@ -233,6 +249,107 @@ describe("migratierunner", () => {
     await runMigrations();
 
     expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+  });
+
+  it.each([
+    {
+      file: "halfway.sql",
+      failing:
+        "CREATE TABLE halfway (id INTEGER); INSERT INTO missing DEFAULT VALUES;",
+      fixed: "CREATE TABLE halfway (id INTEGER);",
+    },
+    {
+      file: "halfway.js",
+      failing: `export default (db) => {
+        db.exec("CREATE TABLE halfway (id INTEGER)");
+        db.exec("INSERT INTO missing DEFAULT VALUES");
+      };`,
+      fixed: `export default (db) => {
+        db.exec("CREATE TABLE halfway (id INTEGER)");
+      };`,
+    },
+  ])(
+    "laat niets achter van $file als die halverwege mislukt",
+    async ({ file, failing, fixed }) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      useOnlyMigration(`mislukt/${file}`, failing);
+      await expect(runMigrations()).rejects.toThrow("no such table: missing");
+      expect(readDatabase((db) => columnNames(db, "halfway"))).toEqual([]);
+
+      // Na het verbeteren van de migratie lukt een nieuwe poging.
+      useOnlyMigration(`verbeterd/${file}`, fixed);
+      await runMigrations();
+      expect(readDatabase((db) => columnNames(db, "halfway"))).toEqual(["id"]);
+      expect(readDatabase(appliedMigrationCount)).toBe(1);
+    },
+  );
+
+  it("weigert een async migratie, die buiten de transactie zou doorlopen", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    useOnlyMigration(
+      "async.js",
+      `export default async (db) => {
+        db.exec("CREATE TABLE halfway (id INTEGER)");
+      };`,
+    );
+
+    await expect(runMigrations()).rejects.toThrow("must not be async");
+
+    expect(readDatabase((db) => columnNames(db, "halfway"))).toEqual([]);
+    expect(readDatabase(appliedMigrationCount)).toBe(0);
+  });
+
+  it("behoudt reacties als een migratie de tabel issues herbouwt", async () => {
+    await runMigrations();
+    readDatabase((db) =>
+      db.exec(`
+        INSERT INTO legend (id, name, color) VALUES (1, 'Routes', '#0177A9');
+        INSERT INTO issues (id, title, slug, description, geometry, legend_id)
+          VALUES (1, 'Brink', 'brink', 'tekst', '{}', 1);
+        INSERT INTO comments (issue_id, body) VALUES (1, 'Reactie');
+      `),
+    );
+    useOnlyMigration(
+      "rebuild.sql",
+      `CREATE TABLE issues_new AS SELECT * FROM issues;
+       DROP TABLE issues;
+       ALTER TABLE issues_new RENAME TO issues;`,
+    );
+
+    await runMigrations();
+
+    expect(
+      readDatabase((db) => db.prepare("SELECT body FROM comments").all()),
+    ).toEqual([{ body: "Reactie" }]);
+  });
+
+  it("behoudt de tags van onderwerpen uit een database van vóór migratie 0017", async () => {
+    vi.spyOn(fs, "readdirSync").mockReturnValueOnce(
+      migrationFiles.filter((file) => file < "0017") as never,
+    );
+    await runMigrations();
+    readDatabase((db) =>
+      db.exec(`
+        INSERT INTO legend (id, name, color) VALUES (1, 'Routes', '#0177A9');
+        INSERT INTO issues (id, title, slug, description, geometry, legend_id)
+          VALUES (1, 'Brink', 'brink', 'tekst', '{}', 1);
+        INSERT INTO tags (tag) VALUES ('fiets'), ('bus');
+        INSERT INTO issue_tags (issue_id, tag) VALUES (1, 'bus');
+      `),
+    );
+
+    await runMigrations();
+
+    expect(
+      readDatabase((db) =>
+        db
+          .prepare(
+            "SELECT it.issue_id, t.tag FROM issue_tags it JOIN tags t ON t.id = it.tag_id",
+          )
+          .all(),
+      ),
+    ).toEqual([{ issue_id: 1, tag: "bus" }]);
   });
 
   it("wordt bij het opstarten van de server uitgevoerd door de Nitro-plugin", async () => {

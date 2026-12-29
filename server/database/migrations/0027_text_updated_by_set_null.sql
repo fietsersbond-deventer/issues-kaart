@@ -1,7 +1,5 @@
 -- Een gebruiker die als laatste een sitetekst wijzigde, moet te verwijderen
 -- zijn. SQLite kan een verwijzing niet aanpassen, dus de tabel wordt herbouwd.
-BEGIN;
-
 CREATE TABLE text_new (
     key TEXT PRIMARY KEY,
     text TEXT NOT NULL,
@@ -21,5 +19,3 @@ FROM text;
 DROP TABLE text;
 ALTER TABLE text_new RENAME TO text;
 CREATE INDEX idx_text_updated_by_user_id ON text(updated_by_user_id);
-
-COMMIT;

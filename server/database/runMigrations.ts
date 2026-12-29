@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "node:url";
 import { config } from "dotenv";
+import { withTransaction } from "../utils/withTransaction";
 
 // Load environment variables from .env file
 config();
@@ -19,8 +20,28 @@ const MIGRATIONS_DIR = path.resolve(
   "server/database/migrations",
 );
 
+async function loadMigration(
+  file: string,
+): Promise<(db: DatabaseSync) => unknown> {
+  if (file.endsWith(".sql")) {
+    const sql = fs.readFileSync(file, "utf8");
+    return (db) => db.exec(sql);
+  }
+  const migration = await import(pathToFileURL(file).href);
+  if (typeof migration.default !== "function") {
+    throw new Error("JavaScript migration must have a default function export");
+  }
+  return migration.default;
+}
+
+/**
+ * Voert elke nieuwe migratie uit in een eigen transactie, samen met de
+ * registratie ervan. Een migratie gebruikt dus zelf geen BEGIN of COMMIT.
+ */
 export async function runMigrations() {
-  const db = new DatabaseSync(DB_PATH);
+  // Verwijzingen worden niet bewaakt: anders wist het herbouwen van een tabel
+  // ook de rijen die ernaar verwijzen. Binnen een transactie kan dat niet uit.
+  const db = new DatabaseSync(DB_PATH, { enableForeignKeyConstraints: false });
 
   db.exec(`CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,18 +64,15 @@ export async function runMigrations() {
     const name = path.parse(file).name;
     if (applied.has(name)) continue;
     try {
-      if (file.endsWith(".sql")) {
-        db.exec(fs.readFileSync(file, "utf8"));
-      } else {
-        const migration = await import(pathToFileURL(file).href);
-        if (typeof migration.default !== "function") {
-          throw new Error(
-            "JavaScript migration must have a default function export",
-          );
+      const migrate = await loadMigration(file);
+      withTransaction(db, () => {
+        if (migrate(db) instanceof Promise) {
+          throw new Error("JavaScript migration must not be async");
         }
-        await migration.default(db);
-      }
-      db.prepare(`INSERT INTO ${MIGRATION_TABLE} (name) VALUES (?)`).run(name);
+        db.prepare(`INSERT INTO ${MIGRATION_TABLE} (name) VALUES (?)`).run(
+          name,
+        );
+      });
       console.log(`Migration applied: ${name}`);
     } catch (err) {
       console.error(`Migration failed: ${name}`);
