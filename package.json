@@ -53,6 +53,7 @@
     "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^4.2.0",
     "@zxcvbn-ts/language-en": "^4.1.2",
+    "ajv": "^8.21.0",
     "bcryptjs": "^3.0.3",
     "color": "^5.0.3",
     "dotenv": "^18.0.10",

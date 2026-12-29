@@ -1,38 +1,17 @@
 import { useSessionStorage } from "@vueuse/core";
-import type TileLayer from "ol/layer/Tile";
 
-type LayerName = "Licht" | "Fiets" | "Foto";
-
+/** De gekozen achtergrondlaag, onthouden zolang het tabblad open is. */
 export function useMapLayerPreference() {
-  // Layer preference stored in sessionStorage
-  const preferredLayer = useSessionStorage<LayerName>(
-    "preferred-map-layer",
-    "Licht",
-  );
+  const labels = useMapLayers().map(({ label }) => label);
+  const stored = useSessionStorage("preferred-map-layer", "");
 
-  /**
-   * Sets up a watcher for a layer to update the preferred layer when it becomes visible
-   * @param layerRef - Template ref to the layer component
-   * @param layerName - Name of the layer
-   */
-  function watchLayerVisibility(
-    layerRef: Ref<{ tileLayer?: TileLayer; layer?: TileLayer } | null>,
-    layerName: LayerName,
-  ): void {
-    watch(layerRef, (layerComponent) => {
-      const layer = layerComponent?.tileLayer || layerComponent?.layer;
-      if (layer) {
-        layer.on("change:visible", () => {
-          if (layer.getVisible()) {
-            preferredLayer.value = layerName;
-          }
-        });
-      }
-    });
-  }
+  const preferredLayer = computed({
+    // De onthouden laag kan inmiddels uit de config verdwenen zijn.
+    get: () => (labels.includes(stored.value) ? stored.value : labels[0]!),
+    set: (label) => {
+      stored.value = label;
+    },
+  });
 
-  return {
-    preferredLayer,
-    watchLayerVisibility,
-  };
+  return { preferredLayer };
 }

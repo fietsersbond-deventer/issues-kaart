@@ -25,6 +25,8 @@ import IssueLayer from "../../../app/components/map/MapIssueLayer.vue";
 import { useEditableMapFeatures } from "../../../app/composables/useEditableMapFeatures";
 import { useMapIssueInteractions } from "../../../app/composables/useMapIssueInteractions";
 import BaseLayers from "../../../app/components/map/MapBaseLayers.vue";
+import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
+import defaultMapLayers from "../../../shared/mapLayers.json";
 import IssueMap from "../../../app/components/map/Map.client.vue";
 import type { MapIssue, Issue } from "../../../shared/types/Issue";
 
@@ -184,6 +186,7 @@ function mountMap({ withSlots = false } = {}) {
     global: {
       components: {
         MapBaseLayers: BaseLayers,
+        MapLayerSources,
         MapIssueLayer: IssueLayer,
         MapIssueFeature,
       },
@@ -236,10 +239,6 @@ function visibleLayers() {
     .findAllComponents(TileLayer)
     .filter((layer) => layer.props("visible"))
     .map((layer) => layer.props("title"));
-}
-
-function tileSource(component: "OlSourceXYZ" | "OlSourceWMTS", index: number) {
-  return wrapper.findAllComponents({ name: component })[index]!;
 }
 
 /** Laat het paneel linksonder een nieuwe afmeting melden. */
@@ -312,8 +311,8 @@ beforeEach(() => {
   vi.stubGlobal("navigateTo", navigate);
   vi.stubGlobal("useMapLayerPreference", () => ({
     preferredLayer,
-    watchLayerVisibility: vi.fn(),
   }));
+  vi.stubGlobal("useMapLayers", () => defaultMapLayers.layers);
   vi.stubGlobal("useVDisplay", () => ({ mobile }));
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
   vi.stubGlobal("useRuntimeConfig", () => ({
@@ -454,87 +453,12 @@ describe("Kaart: stijl van onderwerpen", () => {
 });
 
 describe("Kaart: achtergrondlagen", () => {
-  it("stapelt de lagen in de volgorde Licht, Fiets, Foto, Straatnamen", () => {
-    mountMap();
-    expect(
-      wrapper.findAllComponents(TileLayer).map((layer) => layer.props("title")),
-    ).toEqual(["Licht", "Fiets", "Foto", "Straatnamen"]);
-  });
-
-  it("toont alleen de voorkeurslaag", () => {
+  it("toont alleen de voorkeurslaag", async () => {
     mountMap();
     expect(visibleLayers()).toEqual(["Licht"]);
-  });
-
-  it("toont straatnamen over de luchtfoto", async () => {
-    mountMap();
-    preferredLayer.value = "Foto";
-    await nextTick();
-    expect(visibleLayers()).toEqual(["Foto", "Straatnamen"]);
-  });
-
-  it("verbergt de straatnamen weer bij een andere laag", async () => {
-    mountMap();
-    preferredLayer.value = "Foto";
-    await nextTick();
     preferredLayer.value = "Fiets";
     await nextTick();
     expect(visibleLayers()).toEqual(["Fiets"]);
-  });
-
-  it("haalt de laag Licht bij PDOK", () => {
-    mountMap();
-    expect(tileSource("OlSourceXYZ", 0).attributes("url")).toContain(
-      "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
-    );
-    expect(tileSource("OlSourceXYZ", 0).attributes("attributions")).toContain(
-      "Kadaster",
-    );
-  });
-
-  it("haalt de laag Fiets bij CyclOSM", () => {
-    mountMap();
-    expect(tileSource("OlSourceXYZ", 1).attributes("url")).toContain(
-      "tile-cyclosm",
-    );
-    expect(tileSource("OlSourceXYZ", 1).attributes("attributions")).toContain(
-      "OpenStreetMap",
-    );
-  });
-
-  it("haalt de luchtfoto bij PDOK, in de Nederlandse RD-projectie", () => {
-    mountMap();
-    const photo = tileSource("OlSourceWMTS", 0);
-    expect(photo.attributes("url")).toBe(
-      "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0",
-    );
-    expect(photo.attributes("layer")).toBe("Actueel_ortho25");
-    expect(photo.attributes("matrixset")).toBe("EPSG:28992");
-    expect(photo.attributes("attributions")).toContain("Kadaster");
-  });
-
-  it("haalt de straatnamen bij PDOK, in de Nederlandse RD-projectie", () => {
-    mountMap();
-    const labels = tileSource("OlSourceWMTS", 1);
-    expect(labels.attributes("url")).toBe(
-      "https://service.pdok.nl/kadaster/brt-achtergrondkaart/wmts/v2_0",
-    );
-    expect(labels.attributes("layer")).toBe("labels");
-    expect(labels.attributes("matrixset")).toBe("EPSG:28992");
-  });
-
-  it("behandelt straatnamen niet als achtergrond, maar als laag erover", () => {
-    mountMap();
-    expect(
-      wrapper
-        .findAllComponents(TileLayer)
-        .map((layer) => [layer.props("title"), layer.props("baseLayer")]),
-    ).toEqual([
-      ["Licht", true],
-      ["Fiets", true],
-      ["Foto", true],
-      ["Straatnamen", undefined],
-    ]);
   });
 });
 

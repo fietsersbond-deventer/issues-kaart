@@ -3,25 +3,25 @@
     <div class="mini-maps">
       <div
         v-for="mapLayer in layers"
-        :key="mapLayer.name"
+        :key="mapLayer.label"
         class="mini-map-container"
-        :class="{ active: selectedLayer === mapLayer.name }"
+        :class="{ active: selectedLayer === mapLayer.label }"
         tabindex="0"
         role="button"
-        :aria-pressed="selectedLayer === mapLayer.name"
-        :aria-label="`Kaartlaag ${mapLayer.name}`"
-        @click="selectLayer(mapLayer.name)"
-        @keydown.enter.prevent="selectLayer(mapLayer.name)"
-        @keydown.space.prevent="selectLayer(mapLayer.name)"
+        :aria-pressed="selectedLayer === mapLayer.label"
+        :aria-label="`Kaartlaag ${mapLayer.label}`"
+        @click="selectLayer(mapLayer.label)"
+        @keydown.enter.prevent="selectLayer(mapLayer.label)"
+        @keydown.space.prevent="selectLayer(mapLayer.label)"
       >
         <MapLayerPreview
-          :name="mapLayer.name"
+          :layer="mapLayer"
           :center="center"
           :zoom="zoom"
           :rotation="rotation"
         />
 
-        <div class="layer-label">{{ mapLayer.name }}</div>
+        <div class="layer-label">{{ mapLayer.label }}</div>
       </div>
     </div>
   </div>
@@ -33,10 +33,10 @@ const selectedLayer = defineModel<string>();
 // Shared view state kept in sync by the main map
 const { center, zoom, rotation } = useMapViewState();
 
-const layers = [{ name: "Licht" }, { name: "Fiets" }, { name: "Foto" }];
+const layers = useMapLayers();
 
-function selectLayer(layerName: string) {
-  selectedLayer.value = layerName;
+function selectLayer(label: string) {
+  selectedLayer.value = label;
 }
 </script>
 

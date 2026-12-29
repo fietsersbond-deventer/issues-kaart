@@ -8,6 +8,8 @@ import { ref } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import LayerPreview from "../../../app/components/map/MapLayerPreview.client.vue";
 import LayerSwitcher from "../../../app/components/map/MapLayerSwitcher.vue";
+import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
+import defaultMapLayers from "../../../shared/mapLayers.json";
 
 // ---------------------------------------------------------------------------
 // Mounten en hulpfuncties
@@ -19,13 +21,14 @@ function mountSwitcher(selectedLayer: string) {
   wrapper = mount(LayerSwitcher, {
     props: { modelValue: selectedLayer },
     global: {
-      components: { MapLayerPreview: LayerPreview },
+      components: { MapLayerPreview: LayerPreview, MapLayerSources },
       stubs: {
         "ol-map": { template: "<div><slot /></div>" },
         "ol-view": true,
         "ol-tile-layer": { template: "<div><slot /></div>" },
         "ol-source-xyz": true,
         "ol-source-tile-wms": true,
+        "ol-source-wmts": true,
       },
     },
   });
@@ -41,6 +44,7 @@ function chosenLayers() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("useMapLayers", () => defaultMapLayers.layers);
   vi.stubGlobal("useMapViewState", () => ({
     center: ref([0, 0]),
     zoom: ref(12),

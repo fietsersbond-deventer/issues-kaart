@@ -1,3 +1,4 @@
+import type { MapLayer } from "./shared/types/MapLayer";
 import { transformAssetUrls } from "vite-plugin-vuetify";
 import { nl } from "vuetify/locale";
 
@@ -91,6 +92,8 @@ export default defineNuxtConfig({
         initialZoom: "",
         searchBbox: "",
         clusteringEnabled: true,
+        // server/plugins/map-layers.ts vult deze bij elk verzoek in.
+        layers: [] as MapLayer[],
       },
       matomo: {
         siteId: "",

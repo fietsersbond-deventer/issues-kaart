@@ -1,5 +1,5 @@
+import { get } from "ol/proj";
 import { register } from "ol/proj/proj4.js";
-import Projection from "ol/proj/Projection";
 import proj4 from "proj4";
 
 proj4.defs(
@@ -9,7 +9,6 @@ proj4.defs(
 register(proj4);
 
 /** Het Rijksdriehoeksstelsel, voor PDOK-kaarten en RD-coördinaten. */
-export const rdProjection = new Projection({
-  code: "EPSG:28992",
-  extent: [-285401.92, 22598.08, 595401.92, 903401.92],
-});
+export const rdProjection = get("EPSG:28992")!;
+// WMTS leidt de tegelindeling af uit dit bereik.
+rdProjection.setExtent([-285401.92, 22598.08, 595401.92, 903401.92]);

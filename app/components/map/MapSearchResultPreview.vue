@@ -3,7 +3,7 @@
     <ol-map ref="mapRef" class="search-preview-ol-map" :controls="[]">
       <ol-view :center="center" :zoom="15" projection="EPSG:3857" />
       <ol-tile-layer>
-        <ol-source-xyz :url="pdokBaseMapUrl('standaard')" />
+        <ol-source-xyz :url="pdokBaseMapUrl" />
       </ol-tile-layer>
       <ol-vector-layer :style="previewStyle">
         <ol-source-vector :features="features" />

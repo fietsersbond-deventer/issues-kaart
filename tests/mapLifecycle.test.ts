@@ -3,24 +3,21 @@
 // Tests voor de composables die de kaart volgen en bewegen:
 // - useMapView: middelpunt, zoom en draaiing van de kaart bijhouden;
 // - useMapResize: de afmetingen van de kaart bijhouden;
-// - useMapLayerPreference: de gekozen achtergrondlaag onthouden;
 // - useMapFocus: bepalen waar de kaart naartoe beweegt;
 // - useCurrentArea: het gebied van deze instantie.
 //
 // De composables zijn echt. De OpenLayers-kaart is nep (een object met alleen
-// de methodes die de composable aanroept), behalve waar een echte `View` of
-// `TileLayer` makkelijker is. Hoe het doel van de kaart gekozen wordt, staat
+// de methodes die de composable aanroept), behalve waar een echte `View`
+// makkelijker is. Hoe het doel van de kaart gekozen wordt, staat
 // in mapFocusTarget.test.ts; hier gaat het om wanneer en hoe de kaart beweegt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, shallowRef } from "vue";
 import { Feature, View } from "ol";
 import { Point } from "ol/geom";
-import TileLayer from "ol/layer/Tile";
 import { fromLonLat } from "ol/proj";
 import { vueGlobals, withSetup } from "./helpers/vue";
 import { useMapView, useMapViewState } from "../app/composables/useMapView";
 import { useMapResize } from "../app/composables/useMapResize";
-import { useMapLayerPreference } from "../app/composables/useMapLayerPreference";
 import { useMapFocus } from "../app/composables/useMapFocus";
 import { useCurrentArea } from "../app/composables/useCurrentArea";
 import { transformBboxToOpenLayers } from "../app/utils/getIssuesBbox";
@@ -202,65 +199,6 @@ describe("Kaartafmetingen volgen (useMapResize)", () => {
   it("stopt met observeren als het component verdwijnt", () => {
     mounted.wrapper.unmount();
     expect(FakeResizeObserver.current.disconnected).toBe(true);
-  });
-});
-
-describe("Voorkeur voor achtergrondlaag (useMapLayerPreference)", () => {
-  let preference: ReturnType<typeof useMapLayerPreference>;
-  let photoLayer: TileLayer;
-  /** De template-ref naar het laagcomponent van de luchtfoto. */
-  const layerRef = shallowRef<{
-    tileLayer?: TileLayer;
-    layer?: TileLayer;
-  } | null>(null);
-
-  beforeEach(() => {
-    preference = scope.run(useMapLayerPreference)!;
-    photoLayer = new TileLayer({ visible: false });
-    layerRef.value = null;
-    scope.run(() => preference.watchLayerVisibility(layerRef, "Foto"));
-  });
-
-  it("begint met de laag Licht", () => {
-    expect(preference.preferredLayer.value).toBe("Licht");
-  });
-
-  it("kiest een laag zodra die zichtbaar wordt", async () => {
-    layerRef.value = { tileLayer: photoLayer };
-    await nextTick();
-    photoLayer.setVisible(true);
-    expect(preference.preferredLayer.value).toBe("Foto");
-  });
-
-  it("houdt de keuze als de laag weer onzichtbaar wordt", async () => {
-    layerRef.value = { tileLayer: photoLayer };
-    await nextTick();
-    photoLayer.setVisible(true);
-    photoLayer.setVisible(false);
-    expect(preference.preferredLayer.value).toBe("Foto");
-  });
-
-  it("bewaart de keuze in sessionStorage", async () => {
-    layerRef.value = { tileLayer: photoLayer };
-    await nextTick();
-    photoLayer.setVisible(true);
-    await nextTick();
-    expect(sessionStorage.getItem("preferred-map-layer")).toBe("Foto");
-  });
-
-  it("werkt ook met een component dat de laag als `layer` aanbiedt", async () => {
-    layerRef.value = { layer: photoLayer };
-    await nextTick();
-    photoLayer.setVisible(true);
-    expect(preference.preferredLayer.value).toBe("Foto");
-  });
-
-  it("verandert niets als het laagcomponent verdwijnt", async () => {
-    layerRef.value = { tileLayer: photoLayer };
-    await nextTick();
-    layerRef.value = null;
-    await nextTick();
-    expect(preference.preferredLayer.value).toBe("Licht");
   });
 });
 

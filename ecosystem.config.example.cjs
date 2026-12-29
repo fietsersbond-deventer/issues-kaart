@@ -65,6 +65,8 @@ const apps = [
       NUXT_PUBLIC_MAP_INITIAL_ZOOM: "13",
       // Optioneel: zoekgebied voor adressen (minLon,minLat,maxLon,maxLat)
       // NUXT_PUBLIC_MAP_SEARCH_BBOX: "6.0,52.1,6.3,52.4",
+      // Optioneel: eigen kaartlagen in plaats van de standaardlagen (zie README)
+      // NUXT_MAP_LAYERS_PATH: "/var/www/fietsersbond/kaartlagen.deventer.json",
     },
   },
   {

@@ -1,24 +1,28 @@
 // @vitest-environment jsdom
 //
-// Tests voor de achtergrondlagen van de kaart (BaseLayers.vue) en de
-// onthouden laagkeuze (useMapLayerPreference). De component, de
-// vue3-openlayers-componenten, OpenLayers zelf en sessionStorage zijn echt.
+// Tests voor de achtergrondlagen van de kaart (MapBaseLayers.vue) en de
+// onthouden laagkeuze (useMapLayerPreference). De componenten, de
+// vue3-openlayers-componenten, OpenLayers zelf, de standaardlagen en
+// sessionStorage zijn echt.
 //
 // Nep is alleen de kaart: een object dat de toegevoegde lagen in `layers`
-// bijhoudt en removeLayer als mock heeft. De Nuxt-auto-imports `watch`,
-// `useTemplateRef` en `useMapLayerPreference` worden als globals gezet.
+// bijhoudt en removeLayer als mock heeft. De Nuxt-auto-imports worden als
+// globals gezet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
-import { effectScope, nextTick, shallowRef, useTemplateRef, watch } from "vue";
-import { OlTileLayer } from "vue3-openlayers/layers";
-import { OlSourceXYZ, OlSourceWMTS } from "vue3-openlayers/sources";
-import TileLayer from "ol/layer/Tile";
+import { computed, effectScope, nextTick } from "vue";
+import type TileLayer from "ol/layer/Tile";
+import TileWMS from "ol/source/TileWMS";
 import WMTS from "ol/source/WMTS";
 import XYZ from "ol/source/XYZ";
 import type TileSource from "ol/source/Tile";
-import { transform } from "ol/proj";
+import { get as getProjection, transform } from "ol/proj";
 import BaseLayers from "../../../app/components/map/MapBaseLayers.vue";
+import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
 import { useMapLayerPreference } from "../../../app/composables/useMapLayerPreference";
+import { useMapLayers } from "../../../app/composables/useMapLayers";
+import defaultMapLayers from "../../../shared/mapLayers.json";
+import type { MapLayer } from "../../../shared/types/MapLayer";
 
 // ---------------------------------------------------------------------------
 // Testdata
@@ -49,11 +53,7 @@ async function mountLayers() {
   wrapper = mount(BaseLayers, {
     global: {
       provide: { map },
-      components: {
-        "ol-tile-layer": OlTileLayer,
-        "ol-source-xyz": OlSourceXYZ,
-        "ol-source-wmts": OlSourceWMTS,
-      },
+      components: { MapLayerSources },
     },
   });
   await settle();
@@ -65,14 +65,26 @@ async function settle() {
   await nextTick();
 }
 
-function layer(title: string) {
-  const found = layers.find((candidate) => candidate.get("title") === title);
-  if (!found) throw new Error(`Laag ${title} staat niet op de kaart`);
-  return found;
+/** De bronnen van een laag, van onder naar boven. */
+function sourcesOf(label: string) {
+  return layers
+    .filter((candidate) => candidate.get("title") === label)
+    .map((candidate) => candidate.getSource()!);
 }
 
-const sourceOf = <T extends TileSource>(title: string) =>
-  layer(title).getSource() as T;
+/** Stel eigen kaartlagen in, zoals een afdeling dat kan. */
+function configureLayers(mapLayers: MapLayer[]) {
+  vi.stubGlobal("useRuntimeConfig", () => ({
+    public: { map: { layers: mapLayers } },
+  }));
+}
+
+/** De URL waarmee een bron één tegel ophaalt. */
+function tileUrl(source: TileSource) {
+  const projection = source.getProjection() ?? getProjection("EPSG:3857")!;
+  const getUrl = (source as XYZ).getTileUrlFunction();
+  return new URL(getUrl([10, 500, 300], 1, projection)!);
+}
 
 /** De titels van de lagen die nu zichtbaar zijn. */
 function visibleLayers() {
@@ -97,8 +109,9 @@ beforeEach(() => {
   layers.length = 0;
   vi.clearAllMocks();
   sessionStorage.clear();
-  vi.stubGlobal("watch", watch);
-  vi.stubGlobal("useTemplateRef", useTemplateRef);
+  vi.stubGlobal("computed", computed);
+  vi.stubGlobal("useMapLayers", useMapLayers);
+  configureLayers(defaultMapLayers.layers as MapLayer[]);
   vi.stubGlobal("useMapLayerPreference", useMapLayerPreference);
 });
 
@@ -115,22 +128,14 @@ afterEach(() => {
 
 describe("BaseLayers", () => {
   describe("lagen op de kaart", () => {
-    it("voegt de lagen Licht, Fiets, Foto en Straatnamen toe", async () => {
+    it("stapelt de lagen in de volgorde van de config, met twee bronnen voor Foto", async () => {
       await mountLayers();
       expect(layers.map((candidate) => candidate.get("title"))).toEqual([
         "Licht",
         "Fiets",
         "Foto",
-        "Straatnamen",
+        "Foto",
       ]);
-    });
-
-    it("markeert Licht, Fiets en Foto als achtergrond, Straatnamen niet", async () => {
-      await mountLayers();
-      const baseLayers = layers
-        .filter((candidate) => candidate.get("baseLayer"))
-        .map((candidate) => candidate.get("title"));
-      expect(baseLayers).toEqual(["Licht", "Fiets", "Foto"]);
     });
 
     it("toont standaard alleen Licht", async () => {
@@ -150,38 +155,99 @@ describe("BaseLayers", () => {
   describe("bronnen", () => {
     it("haalt Licht als grijze XYZ-tegels van PDOK", async () => {
       await mountLayers();
-      const light = sourceOf<XYZ>("Licht");
+      const [light] = sourcesOf("Licht") as XYZ[];
       expect(light).toBeInstanceOf(XYZ);
-      expect(light.getUrls()![0]).toContain(
+      expect(light!.getUrls()![0]).toContain(
         "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
       );
     });
 
     it("haalt Fiets als XYZ-tegels van CyclOSM", async () => {
       await mountLayers();
-      const cycle = sourceOf<XYZ>("Fiets");
+      const [cycle] = sourcesOf("Fiets") as XYZ[];
       expect(cycle).toBeInstanceOf(XYZ);
-      expect(cycle.getUrls()).toEqual([
+      expect(cycle!.getUrls()).toEqual([
         "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
       ]);
     });
 
-    // Beide lagen komen van PDOK als PNG-tegels in RD.
+    // Een luchtfoto met de straatnamen eroverheen, beide van PDOK in RD.
     it.each([
-      { title: "Foto", wmtsLayer: "Actueel_ortho25" },
-      { title: "Straatnamen", wmtsLayer: "labels" },
+      { index: 0, wmtsLayer: "Actueel_ortho25", format: "image/jpeg" },
+      { index: 1, wmtsLayer: "labels", format: "image/png" },
     ])(
-      "haalt $title als WMTS-laag $wmtsLayer in RD",
-      async ({ title, wmtsLayer }) => {
+      "haalt bron $index van Foto als WMTS-laag $wmtsLayer in RD",
+      async ({ index, wmtsLayer, format }) => {
         await mountLayers();
-        const source = sourceOf<WMTS>(title);
+        const source = sourcesOf("Foto")[index] as WMTS;
         expect(source).toBeInstanceOf(WMTS);
-        expect(source.getLayer()).toBe(wmtsLayer);
         expect(source.getProjection()!.getCode()).toBe(RD);
         expect(source.getProjection()!.getExtent()).toEqual(RD_EXTENT);
-        expect(source.getFormat()).toBe("image/png");
+        const query = Object.fromEntries(tileUrl(source).searchParams);
+        expect(query).toMatchObject({
+          layer: wmtsLayer,
+          style: "default",
+          tilematrixset: RD,
+          TileMatrix: "10",
+          Format: format,
+        });
       },
     );
+
+    it("vraagt van een WMS alle lagen in één verzoek", async () => {
+      configureLayers([
+        {
+          label: "Netwerk",
+          sources: [
+            {
+              type: "TileWMS",
+              options: {
+                url: "https://example.test/wms",
+                params: { LAYERS: "paden,knooppunten", FORMAT: "image/jpeg" },
+              },
+            },
+          ],
+        },
+      ]);
+      await mountLayers();
+      const [source] = sourcesOf("Netwerk");
+      expect(source).toBeInstanceOf(TileWMS);
+      expect(Object.fromEntries(tileUrl(source!).searchParams)).toMatchObject({
+        LAYERS: "paden,knooppunten",
+        STYLES: "",
+        FORMAT: "image/jpeg",
+        CRS: "EPSG:3857",
+      });
+    });
+
+    it("volgt de zoomniveaus en TileMatrix-namen van een WMTS", async () => {
+      configureLayers([
+        {
+          label: "Eigen",
+          sources: [
+            {
+              type: "WMTS",
+              options: {
+                url: "https://example.test/wmts",
+                layer: "kaart",
+                matrixSet: RD,
+                projection: RD,
+                format: "image/png",
+                tileZoomLevel: 14,
+                tileMatrixPrefix: "EPSG:28992:",
+              },
+            },
+          ],
+        },
+      ]);
+      await mountLayers();
+      const source = sourcesOf("Eigen")[0] as WMTS;
+      expect(tileUrl(source).searchParams.get("TileMatrix")).toBe(
+        "EPSG:28992:10",
+      );
+      // Veertien niveaus: 0 tot en met 13.
+      expect(source.getTileGrid()!.getMaxZoom()).toBe(13);
+    });
 
     it("registreert de RD-projectie zodat OpenLayers ernaar kan omrekenen", async () => {
       await mountLayers();
@@ -203,16 +269,16 @@ describe("BaseLayers", () => {
       { title: "Foto", attribution: "Kadaster" },
     ])("vermeldt $attribution bij $title", async ({ title, attribution }) => {
       await mountLayers();
-      expect(attributionOf(sourceOf(title))).toContain(attribution);
+      expect(attributionOf(sourcesOf(title)[0]!)).toContain(attribution);
     });
   });
 
   describe("laagvoorkeur", () => {
-    // Bij Foto horen de straatnamen; bij de andere lagen niet.
+    // Foto heeft twee bronnen, die samen zichtbaar zijn.
     it.each([
       { stored: "Licht", visible: ["Licht"] },
       { stored: "Fiets", visible: ["Fiets"] },
-      { stored: "Foto", visible: ["Foto", "Straatnamen"] },
+      { stored: "Foto", visible: ["Foto", "Foto"] },
     ])("toont de opgeslagen laag $stored", async ({ stored, visible }) => {
       sessionStorage.setItem(PREFERENCE_KEY, stored);
       await mountLayers();
@@ -223,7 +289,7 @@ describe("BaseLayers", () => {
       await mountLayers();
       sharedPreference().preferredLayer.value = "Foto";
       await settle();
-      expect(visibleLayers()).toEqual(["Foto", "Straatnamen"]);
+      expect(visibleLayers()).toEqual(["Foto", "Foto"]);
     });
 
     it("bewaart de keuze in sessionStorage", async () => {
@@ -233,64 +299,11 @@ describe("BaseLayers", () => {
       expect(sessionStorage.getItem(PREFERENCE_KEY)).toBe("Foto");
     });
 
-    it("maakt een laag die op de kaart zichtbaar wordt de voorkeur en verbergt de vorige", async () => {
-      sessionStorage.setItem(PREFERENCE_KEY, "Foto");
+    it("toont de eerste laag als de onthouden laag niet meer bestaat", async () => {
+      sessionStorage.setItem(PREFERENCE_KEY, "Vervallen");
       await mountLayers();
-      const { preferredLayer } = sharedPreference();
-      layer("Fiets").setVisible(true);
-      await settle();
-      expect(preferredLayer.value).toBe("Fiets");
-      expect(visibleLayers()).toEqual(["Fiets"]);
+      expect(sharedPreference().preferredLayer.value).toBe("Licht");
+      expect(visibleLayers()).toEqual(["Licht"]);
     });
-
-    it("toont de straatnamen als Foto op de kaart zichtbaar wordt", async () => {
-      await mountLayers();
-      layer("Foto").setVisible(true);
-      await settle();
-      expect(sharedPreference().preferredLayer.value).toBe("Foto");
-      expect(visibleLayers()).toEqual(["Foto", "Straatnamen"]);
-    });
-  });
-});
-
-describe("watchLayerVisibility", () => {
-  /** Volgt een laagref voor de laag Fiets, zonder component. */
-  function watchFietsRef() {
-    const preference = sharedPreference();
-    const layerRef = shallowRef<{ layer?: TileLayer } | null>(null);
-    preferenceScope.run(() =>
-      preference.watchLayerVisibility(layerRef, "Fiets"),
-    );
-    return { preferredLayer: preference.preferredLayer, layerRef };
-  }
-
-  it("negeert een laagref zonder laag", async () => {
-    const { preferredLayer, layerRef } = watchFietsRef();
-    layerRef.value = {};
-    await settle();
-    layerRef.value = null;
-    await settle();
-    expect(preferredLayer.value).toBe("Licht");
-  });
-
-  it("volgt ook een component die de laag als `layer` aanbiedt", async () => {
-    const { preferredLayer, layerRef } = watchFietsRef();
-    const fiets = new TileLayer({ visible: false });
-    layerRef.value = { layer: fiets };
-    await settle();
-    fiets.setVisible(true);
-    await settle();
-    expect(preferredLayer.value).toBe("Fiets");
-  });
-
-  it("verandert de voorkeur niet als de laag verborgen wordt", async () => {
-    const { preferredLayer, layerRef } = watchFietsRef();
-    const fiets = new TileLayer({ visible: true });
-    layerRef.value = { layer: fiets };
-    await settle();
-    preferredLayer.value = "Foto";
-    fiets.setVisible(false);
-    await settle();
-    expect(preferredLayer.value).toBe("Foto");
   });
 });

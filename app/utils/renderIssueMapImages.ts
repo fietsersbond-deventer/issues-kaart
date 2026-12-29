@@ -48,7 +48,7 @@ export async function renderIssueMapImages(
       new TileLayer({
         // PDOK allows CORS, so the canvas can be exported.
         source: new XYZ({
-          url: pdokBaseMapUrl("standaard"),
+          url: pdokBaseMapUrl,
           crossOrigin: "anonymous",
         }),
       }),
