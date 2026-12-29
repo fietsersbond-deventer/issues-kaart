@@ -46,10 +46,6 @@ function snippetAround(
   };
 }
 
-export function getMatch(string: string, term: string, whitespaces = 4) {
-  return getMatches(string, term, whitespaces)[0];
-}
-
 // Returns a snippet for every (non-overlapping) occurrence of term in string.
 export function getMatches(string: string, term: string, whitespaces = 4) {
   if (!term) return [];

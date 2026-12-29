@@ -92,7 +92,7 @@
 <script setup lang="ts">
 import { refDebounced } from "@vueuse/core";
 import type { Issue } from "~~/shared/types/Issue";
-import type { IssueSearchItem } from "~/types/IssueSearch";
+import type { IssueSearchItem } from "~~/shared/types/IssueSearch";
 
 const { capitalSingular, capitalPlural, plural } = useIssueTerms();
 const { organization } = useRuntimeConfig().public;

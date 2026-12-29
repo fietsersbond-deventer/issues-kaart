@@ -105,7 +105,7 @@ describe("imports over de grens tussen browser, server en gedeelde code", () => 
   // in scripts/ en server/ zijn toegestaan.
   it.each([
     {
-      code: 'import type { Legend } from "~~/server/database/schema";',
+      code: 'import type { User } from "~~/server/database/schema";',
       filePath: "app/utils/example.ts",
     },
     {

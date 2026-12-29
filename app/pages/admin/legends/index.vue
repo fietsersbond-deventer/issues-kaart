@@ -33,7 +33,6 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend as DbLegend } from "~~/server/database/schema";
 import type { Legend } from "~~/shared/types/Legend";
 import type { LegendUsage } from "~/composables/useCategories";
 
@@ -45,7 +44,7 @@ const { categories } = storeToRefs(categoriesStore);
 const legendUsage = ref<LegendUsage>({});
 const dialog = ref(false);
 const dialogDelete = ref(false);
-const itemToDelete = ref<DbLegend | null>(null);
+const itemToDelete = ref<Legend | null>(null);
 const deleteError = ref<string>("");
 const editedLegend = ref<Legend | undefined>();
 
@@ -53,12 +52,12 @@ onMounted(async () => {
   legendUsage.value = await getUsage();
 });
 
-function editItem(item: DbLegend) {
+function editItem(item: Legend) {
   editedLegend.value = item;
   dialog.value = true;
 }
 
-function confirmDelete(item: DbLegend) {
+function confirmDelete(item: Legend) {
   deleteError.value = "";
   itemToDelete.value = item;
   dialogDelete.value = true;

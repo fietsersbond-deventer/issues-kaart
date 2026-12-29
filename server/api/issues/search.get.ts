@@ -3,8 +3,8 @@ import { issueImageUrl } from "~~/server/utils/extractImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 import { getCommentTextsForIssueIds } from "~~/server/utils/comments";
 import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";
-import { getMatches } from "~~/app/utils/getMatch";
-import { parseSearchTerms } from "~~/app/utils/parseSearchTerms";
+import { getMatches } from "~~/shared/utils/getMatches";
+import { parseSearchTerms } from "~~/shared/utils/parseSearchTerms";
 
 /**
  * Search endpoint

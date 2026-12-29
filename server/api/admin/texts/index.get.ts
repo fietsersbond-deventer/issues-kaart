@@ -1,10 +1,6 @@
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
-import type { TextEntry } from "~~/server/database/schema";
+import type { AdminTextEntry } from "~~/shared/types/Text";
 import { getDb } from "~~/server/utils/db";
-
-type AdminTextEntry = TextEntry & {
-  updated_by_name: string | null;
-};
 
 export default defineEventHandler(async (event) => {
   requireSectionAccess(event, "texts");
