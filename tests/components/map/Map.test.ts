@@ -313,6 +313,10 @@ beforeEach(() => {
     preferredLayer,
   }));
   vi.stubGlobal("useMapLayers", () => defaultMapLayers.layers);
+  vi.stubGlobal("useMapOverlays", () => ({
+    overlays: [],
+    activeOverlays: ref([]),
+  }));
   vi.stubGlobal("useVDisplay", () => ({ mobile }));
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
   vi.stubGlobal("useRuntimeConfig", () => ({

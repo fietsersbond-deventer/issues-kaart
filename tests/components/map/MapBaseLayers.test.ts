@@ -21,6 +21,7 @@ import BaseLayers from "../../../app/components/map/MapBaseLayers.vue";
 import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
 import { useMapLayerPreference } from "../../../app/composables/useMapLayerPreference";
 import { useMapLayers } from "../../../app/composables/useMapLayers";
+import { useMapOverlays } from "../../../app/composables/useMapOverlays";
 import defaultMapLayers from "../../../shared/mapLayers.json";
 import type { MapLayer } from "../../../shared/types/MapLayer";
 
@@ -73,9 +74,9 @@ function sourcesOf(label: string) {
 }
 
 /** Stel eigen kaartlagen in, zoals een afdeling dat kan. */
-function configureLayers(mapLayers: MapLayer[]) {
+function configureLayers(mapLayers: MapLayer[], overlays: MapLayer[] = []) {
   vi.stubGlobal("useRuntimeConfig", () => ({
-    public: { map: { layers: mapLayers } },
+    public: { map: { layers: mapLayers, overlays } },
   }));
 }
 
@@ -111,6 +112,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.stubGlobal("computed", computed);
   vi.stubGlobal("useMapLayers", useMapLayers);
+  vi.stubGlobal("useMapOverlays", useMapOverlays);
   configureLayers(defaultMapLayers.layers as MapLayer[]);
   vi.stubGlobal("useMapLayerPreference", useMapLayerPreference);
 });
@@ -304,6 +306,48 @@ describe("BaseLayers", () => {
       await mountLayers();
       expect(sharedPreference().preferredLayer.value).toBe("Licht");
       expect(visibleLayers()).toEqual(["Licht"]);
+    });
+  });
+
+  describe("lagen over de achtergrond", () => {
+    /** De overlays die aan staan, gedeeld met de LayerSwitcher. */
+    function sharedOverlays() {
+      return preferenceScope.run(() => useMapOverlays())!.activeOverlays;
+    }
+
+    beforeEach(() => {
+      const { layers: backgrounds, overlays } = defaultMapLayers;
+      configureLayers(backgrounds as MapLayer[], overlays as MapLayer[]);
+    });
+
+    it("staan boven alle achtergronden en eerst uit", async () => {
+      await mountLayers();
+      expect(layers.map((candidate) => candidate.get("title"))).toEqual([
+        "Licht",
+        "Fiets",
+        "Foto",
+        "Foto",
+        "Fietspaden",
+        "Knooppunten",
+        "Fietsongeval",
+      ]);
+      expect(visibleLayers()).toEqual(["Licht"]);
+    });
+
+    it("blijven aan bij een andere achtergrond", async () => {
+      await mountLayers();
+      sharedOverlays().value = ["Fietspaden"];
+      await settle();
+      expect(visibleLayers()).toEqual(["Licht", "Fietspaden"]);
+      sharedPreference().preferredLayer.value = "Fiets";
+      await settle();
+      expect(visibleLayers()).toEqual(["Fiets", "Fietspaden"]);
+    });
+
+    it("worden onthouden, ook als een ervan niet meer bestaat", async () => {
+      sessionStorage.setItem("map-overlays", '["Vervallen","Knooppunten"]');
+      await mountLayers();
+      expect(visibleLayers()).toEqual(["Licht", "Knooppunten"]);
     });
   });
 });

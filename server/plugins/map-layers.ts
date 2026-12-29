@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import Ajv from "ajv";
-import type { MapLayer } from "~~/shared/types/MapLayer";
+import type { MapLayersConfig } from "~~/shared/types/MapLayer";
 import defaultMapLayers from "~~/shared/mapLayers.json";
 import schema from "~~/shared/mapLayers.schema.json";
 
@@ -10,7 +10,7 @@ export function mapLayersErrors(config: unknown): string[] {
     allErrors: true,
     discriminator: true,
     allowUnionTypes: true,
-  }).compile<{ layers: MapLayer[] }>(schema);
+  }).compile<MapLayersConfig>(schema);
 
   if (!validate(config)) {
     return validate.errors!.map(({ instancePath, message, params }) => {
@@ -19,15 +19,18 @@ export function mapLayersErrors(config: unknown): string[] {
     });
   }
 
-  const labels = config.layers.map(({ label }) => label);
-  return labels
-    .filter((label, index) => labels.indexOf(label) !== index)
-    .map((label) => `/layers label komt vaker voor: ${label}`);
+  const { layers, overlays = [] } = config;
+  return Object.entries({ layers, overlays }).flatMap(([list, items]) => {
+    const labels = items.map(({ label }) => label);
+    return labels
+      .filter((label, index) => labels.indexOf(label) !== index)
+      .map((label) => `/${list} label komt vaker voor: ${label}`);
+  });
 }
 
 /** De lagen uit het bestand van de afdeling; zonder pad de standaardlagen. */
-export function readMapLayers(path?: string): MapLayer[] {
-  if (!path) return defaultMapLayers.layers as MapLayer[];
+export function readMapLayers(path?: string): MapLayersConfig {
+  if (!path) return defaultMapLayers as MapLayersConfig;
 
   let config;
   try {
@@ -39,7 +42,7 @@ export function readMapLayers(path?: string): MapLayer[] {
   if (errors.length) {
     throw new Error(`[kaartlagen] ${path} is ongeldig:\n${errors.join("\n")}`);
   }
-  return config.layers;
+  return config;
 }
 
 /**
@@ -47,8 +50,10 @@ export function readMapLayers(path?: string): MapLayer[] {
  * niet. Elke pagina krijgt de lagen mee in de publieke runtimeconfig.
  */
 export default defineNitroPlugin((nitroApp) => {
-  const layers = readMapLayers(process.env.NUXT_MAP_LAYERS_PATH);
+  const { layers, overlays = [] } = readMapLayers(
+    process.env.NUXT_MAP_LAYERS_PATH,
+  );
   nitroApp.hooks.hook("request", (event) => {
-    useRuntimeConfig(event).public.map.layers = layers;
+    Object.assign(useRuntimeConfig(event).public.map, { layers, overlays });
   });
 });

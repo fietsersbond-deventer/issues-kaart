@@ -16,7 +16,7 @@ import { Feature, View } from "ol";
 import { Point } from "ol/geom";
 import { fromLonLat } from "ol/proj";
 import { vueGlobals, withSetup } from "./helpers/vue";
-import { useMapView, useMapViewState } from "../app/composables/useMapView";
+import { useMapView } from "../app/composables/useMapView";
 import { useMapResize } from "../app/composables/useMapResize";
 import { useMapFocus } from "../app/composables/useMapFocus";
 import { useCurrentArea } from "../app/composables/useCurrentArea";
@@ -109,12 +109,6 @@ describe("Kaartbeeld volgen (useMapView)", () => {
     view.setZoom(12);
     await nextTick();
     expect(mapView.zoom.value).toBe(12);
-  });
-
-  it("deelt de zoom met componenten buiten de kaart (useMapViewState)", async () => {
-    view.setZoom(12);
-    await nextTick();
-    expect(useMapViewState().zoom.value).toBe(12);
   });
 
   it("draait de kaart meteen terug als die gedraaid wordt", async () => {

@@ -788,6 +788,14 @@ describe("Kaartlagen lezen bij de start", () => {
       },
       error: "/layers label komt vaker voor: Licht",
     },
+    {
+      fault: "een dubbel label bij de overlays",
+      config: {
+        ...defaultMapLayers,
+        overlays: [defaultMapLayers.overlays[0], defaultMapLayers.overlays[0]],
+      },
+      error: "/overlays label komt vaker voor: Fietspaden",
+    },
   ])("meldt $fault", async ({ config: mapLayers, error }) => {
     expect(await errors(mapLayers)).toEqual([expect.stringContaining(error)]);
   });
@@ -805,14 +813,14 @@ describe("Kaartlagen lezen bij de start", () => {
     /** Start de plugin en geef de lagen die een bezoeker meekrijgt. */
     async function startWith(path: string) {
       vi.stubEnv("NUXT_MAP_LAYERS_PATH", path);
-      const requestConfig = { public: { map: { layers: [] } } };
+      const requestConfig = { public: { map: {} } };
       vi.stubGlobal("useRuntimeConfig", () => requestConfig);
       const plugin = (await import("../server/plugins/map-layers"))
         .default as unknown as (nitroApp: unknown) => void;
       plugin({
         hooks: { hook: (_name: string, onRequest: () => void) => onRequest() },
       });
-      return requestConfig.public.map.layers;
+      return requestConfig.public.map;
     }
 
     function writeLayers(content: string) {
@@ -822,13 +830,14 @@ describe("Kaartlagen lezen bij de start", () => {
     }
 
     it("geeft zonder pad de standaardlagen mee", async () => {
-      expect(await startWith("")).toEqual(defaultMapLayers.layers);
+      const { layers, overlays } = defaultMapLayers;
+      expect(await startWith("")).toEqual({ layers, overlays });
     });
 
     it("vervangt de standaardlagen door die uit het bestand", async () => {
       const own = withSource("WMTS", wmts);
       const path = writeLayers(JSON.stringify(own));
-      expect(await startWith(path)).toEqual(own.layers);
+      expect(await startWith(path)).toEqual({ ...own, overlays: [] });
     });
 
     // De server start niet; de melding noemt het bestand.

@@ -3,6 +3,7 @@
   "layers": [
     {
       "label": "Licht",
+      "description": "Rustige, grijze achtergrondkaart van het Kadaster.",
       "sources": [
         {
           "type": "XYZ",
@@ -15,6 +16,7 @@
     },
     {
       "label": "Fiets",
+      "description": "Fietskaart van CyclOSM, op basis van OpenStreetMap, met onder meer fietspaden, fietsroutes en knooppunten.",
       "sources": [
         {
           "type": "XYZ",
@@ -27,6 +29,7 @@
     },
     {
       "label": "Foto",
+      "description": "De meest recente landelijke luchtfoto, met straatnamen.",
       "sources": [
         {
           "type": "WMTS",
@@ -47,6 +50,55 @@
             "matrixSet": "EPSG:28992",
             "projection": "EPSG:28992",
             "format": "image/png"
+          }
+        }
+      ]
+    }
+  ],
+  "overlays": [
+    {
+      "label": "Fietspaden",
+      "description": "Fietspaden en andere fietsvoorzieningen uit OpenStreetMap. Zie je niets? Zoom dan verder in.",
+      "sources": [
+        {
+          "type": "XYZ",
+          "options": {
+            "url": "https://a.tile-cyclosm.openstreetmap.fr/cyclosm-lite/{z}/{x}/{y}.png",
+            "maxZoom": 20,
+            "attributions": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors, <a href=\"https://www.cyclosm.org\">CyclOSM</a>"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Knooppunten",
+      "description": "De regionale fietsknooppuntennetwerken, van Stichting Landelijk Fietsplatform.",
+      "sources": [
+        {
+          "type": "TileWMS",
+          "options": {
+            "url": "https://service.pdok.nl/fietsplatform/regionale-fietsnetwerken/wms/v1_0",
+            "params": {
+              "LAYERS": "fietsnetwerken,fietsknooppunten"
+            },
+            "attributions": "&copy; Stichting Landelijk Fietsplatform"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Fietsongeval",
+      "description": "Geregistreerde verkeersongevallen van 2022 tot en met 2024 waarbij een fiets, e-bike, fatbike of speedpedelec betrokken was. Niet elk ongeval wordt geregistreerd: vooral eenzijdige fietsongevallen ontbreken vaak. Bron: Rijkswaterstaat.",
+      "sources": [
+        {
+          "type": "TileWMS",
+          "options": {
+            "url": "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows",
+            "params": {
+              "LAYERS": "ongevallen_2022_2024",
+              "CQL_FILTER": "partij_1_objecttype IN ('Fiets','e-bike') OR partij_2_objecttype IN ('Fiets','e-bike') OR partij_1_objecttype_overig ILIKE '%fat%bike%' OR partij_2_objecttype_overig ILIKE '%fat%bike%' OR partij_1_objecttype_overig ILIKE '%speed%pedelec%' OR partij_2_objecttype_overig ILIKE '%speed%pedelec%'"
+            },
+            "attributions": "&copy; Rijkswaterstaat, geregistreerde ongevallen 2022-2024"
           }
         }
       ]

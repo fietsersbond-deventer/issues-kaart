@@ -92,8 +92,9 @@ export default defineNuxtConfig({
         initialZoom: "",
         searchBbox: "",
         clusteringEnabled: true,
-        // server/plugins/map-layers.ts vult deze bij elk verzoek in.
+        // server/plugins/map-layers.ts vult deze twee bij elk verzoek in.
         layers: [] as MapLayer[],
+        overlays: [] as MapLayer[],
       },
       matomo: {
         siteId: "",

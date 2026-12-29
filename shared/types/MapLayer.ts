@@ -1,5 +1,17 @@
-/** Een achtergrondlaag uit de config; shared/mapLayers.schema.json beschrijft de opties. */
-export type MapLayer = { label: string; sources: MapLayerSource[] };
+/** De kaartlagen uit de config; shared/mapLayers.schema.json beschrijft de opties. */
+export type MapLayersConfig = {
+  /** Achtergronden, waarvan er één zichtbaar is. */
+  layers: MapLayer[];
+  /** Lagen die een bezoeker eroverheen kan zetten. */
+  overlays?: MapLayer[];
+};
+
+export type MapLayer = {
+  label: string;
+  /** Uitleg over de laag, als HTML. */
+  description?: string;
+  sources: MapLayerSource[];
+};
 
 export type MapLayerSource =
   | {

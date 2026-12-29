@@ -18,6 +18,12 @@ export class MapFilters {
       exact: true,
     });
   }
+  overlay(name: string) {
+    return this.page.getByRole("button", {
+      name: `Kaartlaag ${name}`,
+      exact: true,
+    });
+  }
   async open() {
     await this.page
       .getByRole("button", {

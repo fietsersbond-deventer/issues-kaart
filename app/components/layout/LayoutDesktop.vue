@@ -78,16 +78,20 @@ const drawerWidth = computed(() => Math.min(width.value * 0.5, 600));
   background: white;
 }
 
-/* Beperk de hoogte zodat de legenda scrolt in plaats van het paneel te laten groeien */
+/*
+ * Beperk de hoogte zodat de legenda scrolt in plaats van het paneel te laten groeien.
+ * Op een laag scherm past ook dat niet; dan scrolt het paneel zelf.
+ */
 .map-menu-panel-text {
   display: flex;
   flex-direction: column;
   max-height: 60vh;
+  overflow-y: auto;
 }
 
 .map-menu-panel-legend {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 100px;
 }
 
 .map-menu-panel-layers {
