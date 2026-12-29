@@ -3,7 +3,7 @@
     <v-row>
       <v-col cols="12" :md="categoryOptions.length > 1 ? 9 : 12">
         <v-text-field
-          v-model="searchQuery"
+          v-model="searchInput"
           label="Zoek iconen"
           prepend-inner-icon="mdi-magnify"
           clearable
@@ -84,7 +84,8 @@ defineProps<Props>();
 
 const selectedIcon = defineModel<string | undefined>({ required: true });
 
-const searchQuery = ref("");
+const searchInput = ref("");
+const searchQuery = computed(() => searchInput.value?.trim() ?? "");
 const selectedCategory = ref<string | undefined>();
 const currentPage = ref(1);
 const iconsPerPage = 32;
@@ -95,7 +96,7 @@ const remoteIcons = ref<string[]>([]);
 
 // A fully qualified Iconify name typed by the user, e.g. tdesign:traffic-events
 const typedIcon = computed(() => {
-  const query = searchQuery.value?.trim().toLowerCase() ?? "";
+  const query = searchQuery.value.toLowerCase();
   if (!/^[a-z0-9-]+:[a-z0-9-]+$/.test(query)) return undefined;
   return toStoredName(query);
 });
@@ -109,8 +110,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchRequest = 0;
 watch(searchQuery, (query) => {
   clearTimeout(searchTimer);
-  const q = query?.trim() ?? "";
-  if (q.length < 2) {
+  if (query.length < 2) {
     remoteIcons.value = [];
     return;
   }
@@ -119,7 +119,7 @@ watch(searchQuery, (query) => {
     try {
       const result = await $fetch<{ icons: string[] }>(
         "https://api.iconify.design/search",
-        { query: { query: q, limit: 999 } },
+        { query: { query, limit: 999 } },
       );
       if (request === searchRequest) {
         remoteIcons.value = result.icons.map(toStoredName);

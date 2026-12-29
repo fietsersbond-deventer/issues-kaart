@@ -118,7 +118,6 @@ describe("EditorLinkDialog", () => {
   });
 
   it.each([
-    ["12", "12"],
     ["/kaart/12", "/kaart/12"],
     ["https://example.test/a", "https://example.test/a"],
     ["www.example.nl/pad", "https://www.example.nl/pad"],
@@ -137,7 +136,7 @@ describe("EditorLinkDialog", () => {
     );
   });
 
-  it.each(["brug", "de brug", "javascript:alert(1)"])(
+  it.each(["brug", "de brug", "12", "javascript:alert(1)"])(
     "voegt '%s' niet als adres toe",
     async (text) => {
       await openAndType(text);

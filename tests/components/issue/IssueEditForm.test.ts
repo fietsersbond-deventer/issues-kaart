@@ -477,6 +477,31 @@ describe("URL-deel (slug)", () => {
 
       expect(wrapper!.text()).toContain("Slug kon niet gecontroleerd worden.");
     });
+
+    it("controleert na een mislukte controle opnieuw bij het verlaten van het veld", async () => {
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      getUniqueSlug.mockRejectedValueOnce(new Error("offline"));
+      mountEditor(emptyDraft());
+      await titleInput().setValue("De Brink");
+      await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS);
+
+      await slugInput().trigger("blur");
+      await vi.runAllTimersAsync();
+
+      expect(wrapper!.text()).not.toContain("Slug kon niet");
+      expect(getUniqueSlug).toHaveBeenCalledTimes(2);
+    });
+
+    it("controleert een vrij URL-deel niet opnieuw bij het verlaten van het veld", async () => {
+      mountEditor(emptyDraft());
+      await titleInput().setValue("De Brink");
+      await vi.advanceTimersByTimeAsync(TITLE_SETTLE_MS);
+
+      await slugInput().trigger("blur");
+      await vi.runAllTimersAsync();
+
+      expect(getUniqueSlug).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("past een bestaand URL-deel niet aan als de titel verandert", async () => {
