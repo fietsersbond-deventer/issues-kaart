@@ -298,11 +298,3 @@ export function deleteComment(
 
   return true;
 }
-
-export function softDeleteComment(db: DatabaseSync, id: number): boolean {
-  return deleteComment(db, id, { soft: true });
-}
-
-export function hardDeleteComment(db: DatabaseSync, id: number): boolean {
-  return deleteComment(db, id, { soft: false });
-}

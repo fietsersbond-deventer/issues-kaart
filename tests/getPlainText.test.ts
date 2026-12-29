@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  getPlainText,
-  getPlainTextTruncated,
-  removeLineBreaks,
-} from "../shared/utils/getPlainText";
+import { getPlainText, removeLineBreaks } from "../shared/utils/getPlainText";
 
 describe("getPlainText", () => {
   it("returns empty string for null", () => {
@@ -63,36 +59,6 @@ describe("getPlainText", () => {
 
   it("geeft een lege tekst voor lege invoer", () => {
     expect(getPlainText("")).toBe("");
-  });
-});
-
-describe("getPlainTextTruncated", () => {
-  it("returns plain text under maxLength", () => {
-    expect(getPlainTextTruncated("<b>Short</b>", 50)).toBe("Short");
-  });
-
-  it("truncates and adds ellipsis when exceeding maxLength", () => {
-    const result = getPlainTextTruncated(
-      "<p>This is a very long text that should be truncated at the specified length</p>",
-      20,
-    );
-    expect(result).toContain("This is a very long");
-    expect(result.endsWith("...")).toBe(true);
-  });
-
-  it("uses default maxLength of 80", () => {
-    const longText =
-      "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>";
-    const result = getPlainTextTruncated(longText);
-    expect(result.endsWith("...")).toBe(true);
-  });
-
-  it("returns empty string for null input", () => {
-    expect(getPlainTextTruncated(null, 50)).toBe("");
-  });
-
-  it("returns empty string for undefined input", () => {
-    expect(getPlainTextTruncated(undefined, 50)).toBe("");
   });
 });
 

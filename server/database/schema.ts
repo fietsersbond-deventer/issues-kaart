@@ -12,14 +12,6 @@ export type User = {
 /** De ingelogde gebruiker van een request of WebSocket-verbinding. */
 export type SessionUser = Pick<User, "id" | "username" | "name" | "role">;
 
-export type RefreshToken = {
-  id: number;
-  user_id: number;
-  token: string;
-  expires_at: Date;
-  created_at: Date;
-};
-
 export type Legend = {
   id: number;
   name: string;
@@ -54,30 +46,4 @@ export type TextEntry = {
   updated_by_user_id: number | null;
   created_at: string;
   updated_at: string;
-};
-
-export type TagSchema = {
-  id: number;
-  tag: string;
-  label: string | null;
-  description: SanitizedHTML | null;
-  icon: string | null;
-  created_at: Date;
-};
-
-export type IssueTagSchema = {
-  issue_id: number;
-  tag_id: number;
-  created_at: Date;
-};
-
-export type Comment = {
-  id: number;
-  issue_id: number;
-  author_id: number | null;
-  body: string;
-  plain_text: string;
-  created_at: string;
-  updated_at: string | null;
-  deleted_at: string | null;
 };
