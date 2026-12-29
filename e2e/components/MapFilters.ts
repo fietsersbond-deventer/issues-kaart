@@ -24,6 +24,9 @@ export class MapFilters {
       exact: true,
     });
   }
+  get panel() {
+    return this.page.locator(".map-menu-panel");
+  }
   async open() {
     await this.page
       .getByRole("button", {

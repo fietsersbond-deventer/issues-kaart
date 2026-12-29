@@ -46,7 +46,22 @@ for (const viewport of [
       "aria-pressed",
       "true",
     );
-    if (mobile) await app.issueMap.filters.close();
+    if (mobile) {
+      await app.issueMap.filters.close();
+    } else {
+      // The credits of all visible layers stay readable next to the legend.
+      await app.issueMap.filters.overlay("Fietsongeval").click();
+      await expect(app.issueMap.map.attribution).toContainText(
+        "Rijkswaterstaat",
+      );
+      await expect
+        .poll(async () => {
+          const panel = await app.issueMap.filters.panel.boundingBox();
+          const credits = await app.issueMap.map.attribution.boundingBox();
+          return credits!.x - (panel!.x + panel!.width);
+        })
+        .toBeGreaterThanOrEqual(0);
+    }
     await app.issueMap.filters.showAll();
     await expect(app.issueMap.map.canvas).toBeVisible();
     // A missing ID must never leave the previous issue in the details panel.
