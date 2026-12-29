@@ -1,0 +1,163 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Kaartlagen",
+  "description": "De achtergrondlagen van de kaart, in de volgorde van de lagenkiezer. De eerste laag is de standaardlaag.",
+  "type": "object",
+  "required": ["layers"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/layer" }
+    }
+  },
+  "definitions": {
+    "layer": {
+      "type": "object",
+      "required": ["label", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "description": "De naam in de lagenkiezer; elke naam mag één keer voorkomen.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sources": {
+          "description": "De bronnen van deze laag. De eerste ligt onderop, de volgende komen eroverheen.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/source" }
+        }
+      }
+    },
+    "source": {
+      "description": "Een bron van OpenLayers: type is de naam van de klasse in ol/source, options zijn de opties van die klasse.",
+      "type": "object",
+      "required": ["type"],
+      "discriminator": { "propertyName": "type" },
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["options"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "XYZ" },
+            "options": { "$ref": "#/definitions/xyzOptions" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["options"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "TileWMS" },
+            "options": { "$ref": "#/definitions/tileWmsOptions" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["options"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "WMTS" },
+            "options": { "$ref": "#/definitions/wmtsOptions" }
+          }
+        }
+      ]
+    },
+    "xyzOptions": {
+      "description": "https://openlayers.org/en/latest/apidoc/module-ol_source_XYZ-XYZ.html",
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "Tegels in Web Mercator (EPSG:3857), met {z}, {x} en {y} of {-y} in de URL.",
+          "type": "string",
+          "pattern": "^https://(?=.*\\{z\\})(?=.*\\{x\\})(?=.*\\{-?y\\})"
+        },
+        "attributions": { "$ref": "#/definitions/attributions" },
+        "maxZoom": {
+          "description": "Het laatste zoomniveau met tegels; verder ingezoomd vergroot de kaart die tegels.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "tileWmsOptions": {
+      "description": "https://openlayers.org/en/latest/apidoc/module-ol_source_TileWMS-TileWMS.html",
+      "type": "object",
+      "required": ["url", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "$ref": "#/definitions/serviceUrl" },
+        "params": {
+          "description": "Parameters van het WMS-verzoek (GetMap), zoals LAYERS, STYLES, FORMAT en VERSION.",
+          "type": "object",
+          "required": ["LAYERS"],
+          "properties": {
+            "LAYERS": {
+              "description": "Een of meer lagen van de service, gescheiden door komma's.",
+              "type": "string",
+              "minLength": 1
+            },
+            "STYLES": { "type": "string" }
+          },
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        },
+        "projection": { "$ref": "#/definitions/projection" },
+        "attributions": { "$ref": "#/definitions/attributions" }
+      }
+    },
+    "wmtsOptions": {
+      "description": "https://openlayers.org/en/latest/apidoc/module-ol_source_WMTS-WMTS.html",
+      "type": "object",
+      "required": ["url", "layer", "matrixSet", "projection", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "$ref": "#/definitions/serviceUrl" },
+        "layer": { "type": "string", "minLength": 1 },
+        "matrixSet": {
+          "description": "De TileMatrixSet van de service, bijvoorbeeld EPSG:28992.",
+          "type": "string",
+          "minLength": 1
+        },
+        "projection": { "$ref": "#/definitions/projection" },
+        "format": {
+          "description": "Het MIME-type van de tegels, bijvoorbeeld image/png of image/jpeg.",
+          "type": "string",
+          "pattern": "^image/"
+        },
+        "styles": {
+          "description": "De stijl van de laag; standaard default. OpenLayers noemt deze optie style.",
+          "type": "string"
+        },
+        "tileZoomLevel": {
+          "description": "Het aantal zoomniveaus van de service, bijvoorbeeld 19 voor 0 tot en met 18; standaard 30. Verder ingezoomd vergroot de kaart de laatste tegels. Optie van vue3-openlayers.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "tileMatrixPrefix": {
+          "description": "Tekst voor het zoomniveau in de naam van de TileMatrix, bijvoorbeeld EPSG:28992: voor EPSG:28992:10. Optie van vue3-openlayers.",
+          "type": "string"
+        },
+        "attributions": { "$ref": "#/definitions/attributions" }
+      }
+    },
+    "serviceUrl": {
+      "description": "Het adres van de service, zonder parameters.",
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "projection": {
+      "description": "EPSG:3857 is Web Mercator, EPSG:28992 het Rijksdriehoeksstelsel (RD).",
+      "enum": ["EPSG:3857", "EPSG:28992"]
+    },
+    "attributions": {
+      "description": "De bronvermelding op de kaart, als HTML.",
+      "type": "string"
+    }
+  }
+}

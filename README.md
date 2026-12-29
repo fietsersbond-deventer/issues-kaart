@@ -81,6 +81,51 @@ blijven altijd zichtbaar. Schakel clustering uit met
 `NUXT_PUBLIC_MAP_CLUSTERING_ENABLED=false` in de runtimeomgeving. De
 OpenLayers-standaardafstanden zijn 20 en 0 pixels.
 
+### Kaartlagen instellen
+
+`shared/mapLayers.json` bevat de standaardlagen. Een afdeling kan eigen lagen
+gebruiken; die vervangen de standaardlijst helemaal.
+
+1. Kopieer `shared/mapLayers.json` naar de server, bijvoorbeeld als
+   `kaartlagen.kampen.json`, en pas de lagen aan.
+2. Verwijs in het bestand naar het schema. Een editor als VS Code vult dan aan en
+   markeert fouten:
+
+   ```json
+   "$schema": "https://raw.githubusercontent.com/fietsersbond-deventer/issues-kaart/main/shared/mapLayers.schema.json"
+   ```
+
+3. Zet bij de afdeling in `ecosystem.config.cjs`:
+
+   ```js
+   NUXT_MAP_LAYERS_PATH: "/var/www/fietsersbond/kaartlagen.kampen.json",
+   ```
+
+De eerste laag is de standaardlaag. Een laag heeft een of meer bronnen; de
+eerste ligt onderop. `type` is `XYZ`, `TileWMS` of `WMTS`, de naam van de klasse
+in OpenLayers, en `options` zijn de opties van die klasse. Welke opties mogen,
+staat in `shared/mapLayers.schema.json`. Een WMS met twee lagen:
+
+```json
+{
+  "label": "Fietsnetwerk",
+  "sources": [
+    {
+      "type": "TileWMS",
+      "options": {
+        "url": "https://example.com/wms",
+        "params": { "LAYERS": "fietspaden,knooppunten", "FORMAT": "image/png" },
+        "attributions": "&copy; Voorbeeld"
+      }
+    }
+  ]
+}
+```
+
+De server leest en controleert het bestand bij het starten. Bij een fout start
+hij niet en staat in het log wat er mis is. Herstart de app na een wijziging in
+het bestand.
+
 ### Andere handige commando's
 
 ```bash

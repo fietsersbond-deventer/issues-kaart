@@ -236,7 +236,6 @@ beforeEach(() => {
   vi.stubGlobal("useRoute", () => ({ query: FILTER_QUERY }));
   vi.stubGlobal("useMapLayerPreference", () => ({
     preferredLayer: ref("Licht"),
-    watchLayerVisibility: vi.fn(),
   }));
   vi.stubGlobal("useRuntimeConfig", () => ({
     public: { map: { clusteringEnabled: false } },

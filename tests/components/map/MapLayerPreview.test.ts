@@ -7,6 +7,8 @@ import { defineComponent, type Component } from "vue";
 import { vueGlobals } from "../../helpers/vue";
 import { uiStubs } from "../../helpers/ui";
 import LayerPreview from "../../../app/components/map/MapLayerPreview.client.vue";
+import MapLayerSources from "../../../app/components/map/MapLayerSources.vue";
+import defaultMapLayers from "../../../shared/mapLayers.json";
 
 /** Stub voor vue3-openlayers-onderdelen: toont zijn inhoud en onthoudt props. */
 const OlStub = defineComponent({
@@ -22,6 +24,7 @@ const stubs = {
   OlTileLayer: OlStub,
   OlSourceXYZ: OlStub,
   OlSourceTileWMS: OlStub,
+  OlSourceWMTS: OlStub,
 };
 
 const wrappers: Array<{ unmount(): void }> = [];
@@ -55,42 +58,39 @@ describe("Voorvertoning van een achtergrondlaag (LayerPreview)", () => {
     template: "<div />",
   });
   const TileSource = defineComponent({
-    props: ["url", "layers"],
+    props: ["url", "layer"],
     template: "<div />",
   });
 
-  function mountPreview(name: string) {
+  function mountPreview(label: string) {
+    const layer = defaultMapLayers.layers.find((item) => item.label === label);
     return mountComponent(LayerPreview, {
-      props: { name, center: [100, 200], zoom: 10, rotation: 0.5 },
+      props: { layer, center: [100, 200], zoom: 10, rotation: 0.5 },
       global: {
+        components: { MapLayerSources },
         stubs: {
           ...stubs,
           OlView: PreviewView,
           OlSourceXYZ: TileSource,
-          OlSourceTileWMS: TileSource,
+          OlSourceWMTS: TileSource,
         },
       },
     });
   }
 
-  // Elke laag heeft één bron, bij de aanbieder van die laag.
+  // De voorvertoning toont alle bronnen van de laag, van onder naar boven.
   it.each([
     {
-      name: "Licht",
-      provider: "service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs",
+      label: "Licht",
+      urls: ["service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs"],
     },
-    { name: "Fiets", provider: "tile-cyclosm.openstreetmap.fr" },
-    { name: "Foto", provider: "service.pdok.nl" },
-  ])("haalt $name bij $provider", ({ name, provider }) => {
-    const urls = mountPreview(name)
+    { label: "Fiets", urls: ["tile-cyclosm.openstreetmap.fr"] },
+    { label: "Foto", urls: ["luchtfotorgb", "brt-achtergrondkaart"] },
+  ])("toont van $label de bronnen $urls", ({ label, urls }) => {
+    const shown = mountPreview(label)
       .findAllComponents(TileSource)
       .map((source) => source.props("url"));
-    expect(urls).toEqual([expect.stringContaining(provider)]);
-  });
-
-  it("toont van de luchtfoto de laag Actueel_ortho25", () => {
-    const source = mountPreview("Foto").getComponent(TileSource);
-    expect(source.props("layers")).toBe("Actueel_ortho25");
+    expect(shown).toEqual(urls.map((url) => expect.stringContaining(url)));
   });
 
   it("toont dezelfde plek en draaiing als de kaart, 3 zoomniveaus verder uit", () => {
