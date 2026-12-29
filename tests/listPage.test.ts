@@ -33,7 +33,7 @@ import IssueCommentsDialog from "../app/components/issue/IssueCommentsDialog.vue
 import IssueSelectionBar from "../app/components/issue/IssueSelectionBar.vue";
 import { useIssueSelection } from "../app/composables/useIssueSelection";
 import { useFilter } from "../app/composables/useFilter";
-import { parseDbTimestamp } from "../app/utils/parseDbTimestamp";
+import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 import { useFilterQuery } from "../app/composables/useFilterQuery";
 import { useListQuery } from "../app/composables/useListQuery";
 import { parseSearchTerms } from "../app/utils/parseSearchTerms";
@@ -129,7 +129,7 @@ beforeEach(() => {
   }));
   navigateTo.mockReset();
   vi.stubGlobal("navigateTo", navigateTo);
-  vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
+  vi.stubGlobal("formatDbTimestamp", formatDbTimestamp);
   route.query = {};
   router.push.mockClear();
   router.replace.mockClear();

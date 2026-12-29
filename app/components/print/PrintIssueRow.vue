@@ -106,24 +106,16 @@ function isVisible(column: PrintColumn) {
 
 const link = computed(() => `${origin}/kaart/${issue.slug || issue.id}`);
 
-// A fixed time zone keeps server and client rendering the same date.
-const dateFormat = new Intl.DateTimeFormat("nl-NL", {
-  dateStyle: "long",
-  timeZone: "Europe/Amsterdam",
-});
-const changedOn = computed(() => {
-  const date = parseDbTimestamp(issue.updated_at);
-  return date ? dateFormat.format(date) : "";
-});
+const changedOn = computed(() =>
+  formatDbTimestamp(issue.updated_at, { dateStyle: "long" }),
+);
 
 // "Jan, 12 november 2026 · 4 opmerkingen"
 const commentMeta = computed(() => {
   const comment = issue.lastComment;
   if (!comment) return "";
-  const date = parseDbTimestamp(comment.created_at);
-  const writtenBy = [comment.author_name, date && dateFormat.format(date)]
-    .filter(Boolean)
-    .join(", ");
+  const date = formatDbTimestamp(comment.created_at, { dateStyle: "long" });
+  const writtenBy = [comment.author_name, date].filter(Boolean).join(", ");
   const count = `${comment.count} ${comment.count === 1 ? "opmerking" : "opmerkingen"}`;
   return [writtenBy, count].filter(Boolean).join(" · ");
 });

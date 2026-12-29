@@ -78,9 +78,6 @@ function textTypeLabel(type: AdminTextEntry["text_type"]) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("nl-NL", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatDbTimestamp(value, { dateStyle: "short", timeStyle: "short" });
 }
 </script>

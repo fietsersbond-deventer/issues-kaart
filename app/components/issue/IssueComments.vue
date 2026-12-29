@@ -166,14 +166,7 @@ function getInitials(name: string | null): string {
 }
 
 function formatDate(value: string) {
-  try {
-    return new Intl.DateTimeFormat("nl-NL", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date(value));
-  } catch {
-    return value;
-  }
+  return formatDbTimestamp(value, { dateStyle: "short", timeStyle: "short" });
 }
 
 function canManageComment(comment: Comment): boolean {

@@ -16,6 +16,7 @@ import AppIcon from "../../../app/components/AppIcon.vue";
 import CategoryChip from "../../../app/components/category/CategoryChip.vue";
 import IssueDetails from "../../../app/components/issue/IssueDetails.vue";
 import { getContrastColor } from "../../../app/utils/getContrastColor";
+import { formatDbTimestamp } from "../../../app/utils/formatDbTimestamp";
 import { parseDbTimestamp } from "../../../app/utils/parseDbTimestamp";
 import { handleLocalLinks } from "../../../app/utils/handleLocalLinks";
 import { useStreetViewEmbeds } from "../../../app/composables/useStreetViewEmbeds";
@@ -63,6 +64,7 @@ beforeEach(() => {
   vueGlobals();
   loggedIn.value = true;
   vi.stubGlobal("getContrastColor", getContrastColor);
+  vi.stubGlobal("formatDbTimestamp", formatDbTimestamp);
   vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
   vi.stubGlobal("handleLocalLinks", handleLocalLinks);
   vi.stubGlobal("useIssues", () => ({ issues: [] }));

@@ -8,7 +8,7 @@
           :datetime="issueDate.toISOString()"
           class="d-block text-body-2 text-medium-emphasis mb-3"
         >
-          {{ dateFormat.format(issueDate) }}
+          {{ changedOn }}
         </time>
       </div>
       <ShareButton :title="issue.title" class="mt-2" />
@@ -51,14 +51,11 @@ const { issue } = defineProps<{
 
 const { getTag } = useTagsApi();
 
-// A fixed time zone keeps server and client rendering the same date.
-const dateFormat = new Intl.DateTimeFormat("nl-NL", {
-  dateStyle: "long",
-  timeZone: "Europe/Amsterdam",
-});
-
 // Date of the last change (the API falls back to the creation date).
 const issueDate = computed(() => parseDbTimestamp(issue.updated_at));
+const changedOn = computed(() =>
+  formatDbTimestamp(issue.updated_at, { dateStyle: "long" }),
+);
 
 // Referentie naar de container waarin de omschrijving (via v-html) gerenderd
 // wordt. Nodig omdat we daarna handmatig door de resulterende DOM moeten lopen

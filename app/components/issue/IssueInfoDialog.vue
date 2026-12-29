@@ -26,12 +26,9 @@ defineProps<{
 const dialog = defineModel<boolean>({ required: true });
 
 function formatUpdatedAt(value: string | null) {
-  const timestamp = parseDbTimestamp(value);
-  if (!timestamp) return "Datum niet geregistreerd";
-
-  return new Intl.DateTimeFormat("nl-NL", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(timestamp);
+  return (
+    formatDbTimestamp(value, { dateStyle: "medium", timeStyle: "short" }) ||
+    "Datum niet geregistreerd"
+  );
 }
 </script>

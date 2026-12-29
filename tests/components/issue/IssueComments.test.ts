@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // IssueComments: opmerkingen bij een onderwerp. Echt: de component,
-// handleLocalLinks en useStreetViewEmbeds. Nep: Vuetify en de snackbar.
+// handleLocalLinks, formatDbTimestamp en useStreetViewEmbeds. Nep: Vuetify en
+// de snackbar.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,
@@ -14,6 +15,7 @@ import { vueGlobals } from "../../helpers/vue";
 import { Slot, uiStubs } from "../../helpers/ui";
 import IssueComments from "../../../app/components/issue/IssueComments.vue";
 import { handleLocalLinks } from "../../../app/utils/handleLocalLinks";
+import { formatDbTimestamp } from "../../../app/utils/formatDbTimestamp";
 import { useStreetViewEmbeds } from "../../../app/composables/useStreetViewEmbeds";
 import type { Comment } from "../../../shared/types/Comment";
 
@@ -37,6 +39,7 @@ beforeEach(() => {
   vueGlobals();
   loggedIn.value = true;
   vi.stubGlobal("handleLocalLinks", handleLocalLinks);
+  vi.stubGlobal("formatDbTimestamp", formatDbTimestamp);
   vi.stubGlobal("useIssues", () => ({ issues: [] }));
   vi.stubGlobal("useUserSession", () => ({ loggedIn }));
   vi.stubGlobal("useSnackbar", () => ({
@@ -181,6 +184,18 @@ describe("IssueComments", () => {
 
       expect(cardText(0)).toContain("Alice");
     });
+
+    it.each([
+      { season: "winter", created_at: "2026-01-15 10:00:00", shown: "11:00" },
+      { season: "zomer", created_at: "2026-07-15 10:00:00", shown: "12:00" },
+    ])(
+      "toont een UTC-tijd uit de database in de $season als $shown",
+      async ({ created_at, shown }) => {
+        await mountComments([comment({ id: 1, created_at })]);
+
+        expect(cardText(0)).toContain(shown);
+      },
+    );
 
     it("toont de tekst", async () => {
       await mountComments([comment({ id: 1, body: "<p>First comment</p>" })]);
