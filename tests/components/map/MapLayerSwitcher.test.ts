@@ -90,7 +90,6 @@ describe("LayerSwitcher", () => {
       "Kaartlaag Fiets",
       "Kaartlaag Foto",
       "Kaartlaag Fietspaden",
-      "Kaartlaag Knooppunten",
       "Kaartlaag Fietsongeval",
     ]);
   });
@@ -119,12 +118,12 @@ describe("LayerSwitcher", () => {
   it("zet overlays los van elkaar aan en uit", async () => {
     mountSwitcher("Licht");
     await layerButton("Fietspaden").trigger("click");
-    await layerButton("Knooppunten").trigger("click");
-    expect(activeOverlays.value).toEqual(["Fietspaden", "Knooppunten"]);
+    await layerButton("Fietsongeval").trigger("click");
+    expect(activeOverlays.value).toEqual(["Fietspaden", "Fietsongeval"]);
     expect(layerButton("Fietspaden").attributes("aria-pressed")).toBe("true");
 
     await layerButton("Fietspaden").trigger("click");
-    expect(activeOverlays.value).toEqual(["Knooppunten"]);
+    expect(activeOverlays.value).toEqual(["Fietsongeval"]);
     expect(layerButton("Fietspaden").attributes("aria-pressed")).toBe("false");
     expect(chosenLayers()).toEqual([]); // de achtergrond blijft gelijk
   });
@@ -140,14 +139,14 @@ describe("LayerSwitcher", () => {
   });
 
   it("toont uitleg bij een laag zonder die laag aan te zetten", async () => {
-    const [paths, nodes] = overlays;
+    const [paths, accidents] = overlays;
     overlays = [
       { ...paths!, description: "Uit OpenStreetMap" },
-      { ...nodes!, description: undefined },
+      { ...accidents!, description: undefined },
     ];
     mountSwitcher("Licht");
     expect(layerButton("Fietspaden").text()).toContain("Uit OpenStreetMap");
-    expect(layerButton("Knooppunten").find("button").exists()).toBe(false);
+    expect(layerButton("Fietsongeval").find("button").exists()).toBe(false);
 
     await layerButton("Fietspaden").get("button").trigger("click");
     expect(activeOverlays.value).toEqual([]);

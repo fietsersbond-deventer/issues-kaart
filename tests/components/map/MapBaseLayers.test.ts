@@ -328,7 +328,6 @@ describe("BaseLayers", () => {
         "Foto",
         "Foto",
         "Fietspaden",
-        "Knooppunten",
         "Fietsongeval",
       ]);
       expect(visibleLayers()).toEqual(["Licht"]);
@@ -345,9 +344,9 @@ describe("BaseLayers", () => {
     });
 
     it("worden onthouden, ook als een ervan niet meer bestaat", async () => {
-      sessionStorage.setItem("map-overlays", '["Vervallen","Knooppunten"]');
+      sessionStorage.setItem("map-overlays", '["Vervallen","Fietsongeval"]');
       await mountLayers();
-      expect(visibleLayers()).toEqual(["Licht", "Knooppunten"]);
+      expect(visibleLayers()).toEqual(["Licht", "Fietsongeval"]);
     });
   });
 });

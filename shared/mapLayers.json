@@ -71,22 +71,6 @@
       ]
     },
     {
-      "label": "Knooppunten",
-      "description": "De regionale fietsknooppuntennetwerken, van Stichting Landelijk Fietsplatform.",
-      "sources": [
-        {
-          "type": "TileWMS",
-          "options": {
-            "url": "https://service.pdok.nl/fietsplatform/regionale-fietsnetwerken/wms/v1_0",
-            "params": {
-              "LAYERS": "fietsnetwerken,fietsknooppunten"
-            },
-            "attributions": "&copy; Stichting Landelijk Fietsplatform"
-          }
-        }
-      ]
-    },
-    {
       "label": "Fietsongeval",
       "description": "Geregistreerde verkeersongevallen van 2022 tot en met 2024 waarbij een fiets, e-bike, fatbike of speedpedelec betrokken was. Niet elk ongeval wordt geregistreerd: vooral eenzijdige fietsongevallen ontbreken vaak. Bron: Rijkswaterstaat.",
       "sources": [
