@@ -10,7 +10,9 @@ import { ADMIN_SECTION_MENU } from "~/utils/adminSectionMenu";
 export default defineNuxtRouteMiddleware((to) => {
   const { isAdmin } = useRoles();
   if (isAdmin.value) {
-    return to.path === "/admin" ? ADMIN_SECTION_MENU.legends.path : undefined;
+    return to.path === "/admin"
+      ? ADMIN_SECTION_MENU.categories.path
+      : undefined;
   }
 
   const section = ADMIN_SECTIONS.find(

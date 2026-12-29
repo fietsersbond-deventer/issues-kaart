@@ -209,7 +209,7 @@ async function waitUntilReady(url, child, timeoutMs = 60_000) {
     if (child.exitCode !== null)
       throw new Error(`Instantie ${url} is gestopt (code ${child.exitCode}).`);
     try {
-      const response = await fetch(`${url}/api/legends`, {
+      const response = await fetch(`${url}/api/categories`, {
         signal: AbortSignal.timeout(2000),
       });
       if (response.ok) return;

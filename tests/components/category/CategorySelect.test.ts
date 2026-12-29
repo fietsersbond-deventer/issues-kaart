@@ -18,7 +18,7 @@ vi.mock("vuetify/components/VSelect", () => ({ VSelect: { name: "VSelect" } }));
 // Testdata
 // ---------------------------------------------------------------------------
 
-const legend = {
+const category = {
   id: 1,
   name: "Fietspad",
   description: "Routes voor fietsers",
@@ -47,7 +47,7 @@ let wrapper: VueWrapper;
 
 function mountSelect() {
   wrapper = mount(CategorySelect, {
-    props: { modelValue: legend.id, legends: [legend] },
+    props: { modelValue: category.id, categories: [category] },
     global: {
       stubs: {
         VSelect: SelectStub,
@@ -57,8 +57,8 @@ function mountSelect() {
             '<div><span>{{ subtitle }}</span><slot name="prepend" /></div>',
         }),
         CategoryIndicator: defineComponent({
-          props: ["legend"],
-          template: '<span class="indicator">{{ legend.name }}</span>',
+          props: ["category"],
+          template: '<span class="indicator">{{ category.name }}</span>',
         }),
       },
     },
@@ -76,32 +76,32 @@ describe("categorieselectie", () => {
   it("toont de naam van de gekozen categorie", () => {
     mountSelect();
 
-    expect(wrapper.get(".selection").text()).toContain(legend.name);
+    expect(wrapper.get(".selection").text()).toContain(category.name);
   });
 
   it("toont de beschrijving als ondertitel in de lijst", () => {
     mountSelect();
 
-    expect(wrapper.get(".item").text()).toContain(legend.description);
+    expect(wrapper.get(".item").text()).toContain(category.description);
   });
 
   it("toont de kleurindicator in de lijst", () => {
     mountSelect();
 
-    expect(wrapper.get(".item .indicator").text()).toBe(legend.name);
+    expect(wrapper.get(".item .indicator").text()).toBe(category.name);
   });
 
   it("geeft de beschikbare categorieën door aan de keuzelijst", () => {
     mountSelect();
 
-    expect(wrapper.getComponent(SelectStub).props("items")).toEqual([legend]);
+    expect(wrapper.getComponent(SelectStub).props("items")).toEqual([category]);
   });
 
   it("geeft de gekozen categorie door aan de keuzelijst", () => {
     mountSelect();
 
     expect(wrapper.getComponent(SelectStub).props("modelValue")).toBe(
-      legend.id,
+      category.id,
     );
   });
 });

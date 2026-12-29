@@ -1,6 +1,6 @@
 import type { SanitizedHTML } from "./SanitizedHTML";
 
-export type Legend = {
+export type Category = {
   id: number;
   name: string;
   color: string;
@@ -11,8 +11,8 @@ export type Legend = {
 };
 
 /** Een wijziging van een categorie: `null` wist het icoon, weglaten behoudt het. */
-export type LegendUpdate = Partial<
-  Pick<Legend, "name" | "description" | "color">
+export type CategoryUpdate = Partial<
+  Pick<Category, "name" | "description" | "color">
 > & {
   icon?: string | null;
   icon_data_url?: string | null;

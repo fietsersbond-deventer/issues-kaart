@@ -18,7 +18,7 @@ import { defineComponent, h, ref, shallowRef } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Field, Slot, uiStubs } from "./helpers/ui";
 import TagsPage from "../app/pages/admin/tags/index.vue";
-import CategoriesPage from "../app/pages/admin/legends/index.vue";
+import CategoriesPage from "../app/pages/admin/categories/index.vue";
 import UsersPage from "../app/pages/admin/users/index.vue";
 import TextsPage from "../app/pages/admin/texts/index.vue";
 import ImportPage from "../app/pages/admin/import/index.vue";
@@ -62,21 +62,21 @@ function childStub(name: string) {
     props: [
       "modelValue",
       "entry",
-      "legend",
-      "legends",
+      "category",
+      "categories",
       "error",
       "usage",
       "user",
       "loading",
     ],
     emits: ["save", "saved", "submit", "cancel", "confirm", "edit", "delete"],
-    template: "<div>{{ legends?.length }}</div>",
+    template: "<div>{{ categories?.length }}</div>",
   });
 }
 const UserFormStub = childStub("UserForm");
-const LegendTableStub = childStub("CategoryTable");
-const LegendDialogStub = childStub("CategoryDialog");
-const LegendDeleteDialogStub = childStub("CategoryDeleteDialog");
+const CategoryTableStub = childStub("CategoryTable");
+const CategoryDialogStub = childStub("CategoryDialog");
+const CategoryDeleteDialogStub = childStub("CategoryDeleteDialog");
 const TextEditorStub = childStub("TextEditorDialog");
 
 const TagEditorStub = defineComponent({
@@ -99,9 +99,9 @@ const stubs = {
   IconSelector: Field,
   AppIcon: true,
   UserForm: UserFormStub,
-  CategoryTable: LegendTableStub,
-  CategoryDialog: LegendDialogStub,
-  CategoryDeleteDialog: LegendDeleteDialogStub,
+  CategoryTable: CategoryTableStub,
+  CategoryDialog: CategoryDialogStub,
+  CategoryDeleteDialog: CategoryDeleteDialogStub,
   TextEditorDialog: TextEditorStub,
   TagEditor: TagEditorStub,
 };
@@ -225,7 +225,7 @@ describe("categoriebeheer", () => {
   it("maakt een nieuwe categorie aan met de gegevens uit het venster", async () => {
     const data = { name: "Other", color: "#fff", description: "" };
 
-    await emitFrom(LegendDialogStub, "save", data);
+    await emitFrom(CategoryDialogStub, "save", data);
 
     expect(create).toHaveBeenCalledWith(data);
   });
@@ -236,9 +236,9 @@ describe("categoriebeheer", () => {
       categories.value = [...categories.value, { id: 3, name: "Other" }];
     });
 
-    await emitFrom(LegendDialogStub, "save", { name: "Other" });
+    await emitFrom(CategoryDialogStub, "save", { name: "Other" });
 
-    expect(wrapper.getComponent(LegendTableStub).text()).toBe("3");
+    expect(wrapper.getComponent(CategoryTableStub).text()).toBe("3");
   });
 
   it("slaat een bewerkte categorie op onder haar id", async () => {
@@ -247,17 +247,17 @@ describe("categoriebeheer", () => {
       icon: "mdi-bike",
       icon_data_url: "data:x",
     };
-    await emitFrom(LegendTableStub, "edit", routes);
+    await emitFrom(CategoryTableStub, "edit", routes);
 
-    await emitFrom(LegendDialogStub, "save", changes);
+    await emitFrom(CategoryDialogStub, "save", changes);
 
     expect(update).toHaveBeenCalledWith(routes.id, changes);
   });
 
   it("wist het icoon met null als het in het venster is weggehaald", async () => {
-    await emitFrom(LegendTableStub, "edit", routes);
+    await emitFrom(CategoryTableStub, "edit", routes);
 
-    await emitFrom(LegendDialogStub, "save", {
+    await emitFrom(CategoryDialogStub, "save", {
       name: "Routes",
       icon: undefined,
       icon_data_url: undefined,
@@ -271,22 +271,22 @@ describe("categoriebeheer", () => {
   });
 
   describe("verwijderen", () => {
-    beforeEach(() => emitFrom(LegendTableStub, "delete", routes));
+    beforeEach(() => emitFrom(CategoryTableStub, "delete", routes));
 
     it("toont de foutmelding van de server als verwijderen geweigerd wordt", async () => {
       remove.mockRejectedValueOnce({ data: { message: "In use" } });
 
-      await emitFrom(LegendDeleteDialogStub, "confirm");
+      await emitFrom(CategoryDeleteDialogStub, "confirm");
 
-      expect(wrapper.getComponent(LegendDeleteDialogStub).props("error")).toBe(
-        "In use",
-      );
+      expect(
+        wrapper.getComponent(CategoryDeleteDialogStub).props("error"),
+      ).toBe("In use");
     });
 
     it("houdt een geweigerde categorie in de lijst", async () => {
       remove.mockRejectedValueOnce({ data: { message: "In use" } });
 
-      await emitFrom(LegendDeleteDialogStub, "confirm");
+      await emitFrom(CategoryDeleteDialogStub, "confirm");
 
       expect(categories.value).toEqual([routes, newCategory]);
     });
@@ -294,7 +294,7 @@ describe("categoriebeheer", () => {
     it("haalt een verwijderde categorie uit de lijst", async () => {
       remove.mockResolvedValueOnce({ success: true });
 
-      await emitFrom(LegendDeleteDialogStub, "confirm");
+      await emitFrom(CategoryDeleteDialogStub, "confirm");
 
       expect(categories.value).toEqual([newCategory]);
     });
@@ -592,11 +592,11 @@ describe("toegang", () => {
     emits: ["update:modelValue"],
     template: "<label>{{ label }}</label>",
   });
-  const openToUsers = ref(["legends", "tags", "texts"]);
+  const openToUsers = ref(["categories", "tags", "texts"]);
   const setOpenToUsers = vi.fn();
 
   beforeEach(() => {
-    openToUsers.value = ["legends", "tags", "texts"];
+    openToUsers.value = ["categories", "tags", "texts"];
     setOpenToUsers.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal("useAdminSections", () => ({ openToUsers, setOpenToUsers }));
     wrapper = mount(AccessPage, { global: { stubs: { ...stubs, VSwitch } } });
@@ -626,7 +626,7 @@ describe("toegang", () => {
     await flushPromises();
 
     expect(setOpenToUsers).toHaveBeenCalledWith([
-      "legends",
+      "categories",
       "tags",
       "texts",
       "import",
@@ -637,7 +637,7 @@ describe("toegang", () => {
     toggle("Tags").vm.$emit("update:modelValue", false);
     await flushPromises();
 
-    expect(setOpenToUsers).toHaveBeenCalledWith(["legends", "texts"]);
+    expect(setOpenToUsers).toHaveBeenCalledWith(["categories", "texts"]);
   });
 
   it("zet de schakelaars uit zolang het opslaan loopt", async () => {
@@ -798,7 +798,7 @@ describe("importwizard", () => {
   /** Wat de nep-server na een geslaagde import teruggeeft. */
   const importResult = {
     issues: 2,
-    legends: 1,
+    categories: 1,
     tag: IMPORT_TAG,
     issuesWithImage: 1,
     images: 1,
@@ -1278,7 +1278,7 @@ describe("importwizard", () => {
     it("stuurt de gekozen categorie per waarde mee", () => {
       expect(importRequest().mappings).toEqual({
         Knelpunten: { name: "Knelpunten", color: PALETTE_PURPLE },
-        Routes: { legend_id: 1 },
+        Routes: { category_id: 1 },
       });
     });
 

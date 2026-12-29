@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { toLegendType, toTagType } from "../server/utils/typeConversions";
+import { toCategoryType, toTagType } from "../server/utils/typeConversions";
 
-describe("toLegendType", () => {
-  it("converts legend row to Legend with SanitizedHTML description", () => {
+describe("toCategoryType", () => {
+  it("converts category row to Category with SanitizedHTML description", () => {
     const row = {
       id: 1,
-      name: "Test Legend",
+      name: "Test Category",
       description: "<b>Bold text</b>",
       color: "#FF0000",
       icon: "mdi-circle",
@@ -13,10 +13,10 @@ describe("toLegendType", () => {
       created_at: "2024-01-01T00:00:00Z",
     };
 
-    const result = toLegendType(row);
+    const result = toCategoryType(row);
 
     expect(result.id).toBe(1);
-    expect(result.name).toBe("Test Legend");
+    expect(result.name).toBe("Test Category");
     expect(result.color).toBe("#FF0000");
     expect(result.icon).toBe("mdi-circle");
     expect(result.icon_data_url).toBeNull();
@@ -35,7 +35,7 @@ describe("toLegendType", () => {
       created_at: "2024-01-02T00:00:00Z",
     };
 
-    const result = toLegendType(row);
+    const result = toCategoryType(row);
 
     expect(result.description).toBe("");
   });
@@ -49,7 +49,7 @@ describe("toLegendType", () => {
       created_at: "2024-01-03T00:00:00Z",
     };
 
-    const result = toLegendType(row);
+    const result = toCategoryType(row);
 
     expect(result.description).toContain("<b>Safe</b>");
     expect(result.description).not.toContain("script");

@@ -62,8 +62,8 @@ function issue(id = 1, geometry = point): MapIssue {
     geometry,
     tags: [],
     imageUrl: null,
-    legend_id: 1,
-    legend: {
+    category_id: 1,
+    category: {
       id: 1,
       name: "Categorie",
       color: CATEGORY_COLOR,
@@ -435,7 +435,7 @@ describe("Kaart: stijl van onderwerpen", () => {
 
   it("gebruikt het huidige zoomniveau", () => {
     const item = issue();
-    item.legend.icon = "mdi-bike"; // icoon zonder afbeelding: cirkel van 3–7px
+    item.category.icon = "mdi-bike"; // icoon zonder afbeelding: cirkel van 3–7px
     selectedIssues.value = [item];
     mountMap();
     const radius = () =>

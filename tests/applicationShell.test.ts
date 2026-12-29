@@ -210,7 +210,7 @@ beforeEach(() => {
   vi.stubGlobal("isExistingIssue", isExistingIssue);
   vi.stubGlobal("useRoles", () => ({ isAdmin: ref(true) }));
   vi.stubGlobal("useAdminSections", () => ({
-    available: ref(["legends", "tags", "texts", "import"]),
+    available: ref(["categories", "tags", "texts", "import"]),
     hasAdminAccess: ref(true),
   }));
 });
@@ -991,27 +991,27 @@ describe("beheerpagina", () => {
   }
 
   it.each([
-    { path: "/admin/legends", title: "Categorieën" },
+    { path: "/admin/categories", title: "Categorieën" },
     { path: "/admin/tags", title: "Tags" },
     { path: "/admin/texts", title: "Teksten" },
     { path: "/admin/import", title: "Importeren" },
   ])(
     "toont de link naar $title als je dat mag gebruiken",
     ({ path, title }) => {
-      mountForUser(["legends", "tags", "texts", "import"]);
+      mountForUser(["categories", "tags", "texts", "import"]);
 
       expect(wrapper.get(`a[href="${path}"]`).text()).toBe(title);
     },
   );
 
   it("toont geen link naar een onderdeel dat je niet mag gebruiken", () => {
-    mountForUser(["legends"]);
+    mountForUser(["categories"]);
 
     expect(hasLink("/admin/tags")).toBe(false);
   });
 
   it("toont een gewone gebruiker geen gebruikersbeheer", () => {
-    mountForUser(["legends"]);
+    mountForUser(["categories"]);
 
     expect(hasLink("/admin/users")).toBe(false);
   });
@@ -1198,7 +1198,7 @@ describe("toegang tot beheeronderdelen", () => {
 
   it.each([
     { path: "/admin", open: ["tags", "texts"], to: "/admin/tags" },
-    { path: "/admin/legends", open: ["tags"], to: "/admin/tags" },
+    { path: "/admin/categories", open: ["tags"], to: "/admin/tags" },
     { path: "/admin/users", open: ["texts"], to: "/admin/texts" },
     { path: "/admin/tags", open: [], to: "/" },
   ])(
@@ -1215,7 +1215,7 @@ describe("toegang tot beheeronderdelen", () => {
   it("stuurt een admin van /admin naar categorieën en laat hem verder door", async () => {
     const run = await middleware("admin-section");
 
-    expect(await run({ path: "/admin" })).toBe("/admin/legends");
+    expect(await run({ path: "/admin" })).toBe("/admin/categories");
     expect(await run({ path: "/admin/import" })).toBeUndefined();
   });
 

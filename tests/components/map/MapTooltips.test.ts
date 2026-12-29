@@ -49,7 +49,7 @@ function clusterMember(title: string) {
     title,
     imageUrl: "",
     tags: [],
-    legend: { name: "Fietsroutes" },
+    category: { name: "Fietsroutes" },
   });
 }
 

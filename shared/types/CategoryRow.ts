@@ -1,8 +1,8 @@
 /**
- * Database row type for legend queries
+ * Database row type for category queries
  */
 
-export interface LegendRow {
+export interface CategoryRow {
   id: number;
   name: string;
   description: string;

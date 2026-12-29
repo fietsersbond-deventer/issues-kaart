@@ -77,6 +77,8 @@ beforeEach(() => {
   vi.stubGlobal("storeToRefs", (value: unknown) => value);
   vi.stubGlobal("useCategories", () => ({
     categories,
+    getCategory: (id?: number) =>
+      categories.value.find((category) => category.id === id),
     refresh: refreshCategories,
   }));
   vi.stubGlobal("useTagsApi", () => ({ tags, refreshTags: refreshTagList }));
@@ -160,13 +162,13 @@ describe("onderwerpen laden", () => {
   });
 
   it("voegt de categorie toe zodra de categorieën binnen zijn", async () => {
-    data.value = [{ ...issueRecord(1), legend_id: 2 }];
+    data.value = [{ ...issueRecord(1), category_id: 2 }];
     const store = issuesStore();
 
     categories.value = [{ id: 2, name: "Routes" }];
     await nextTick();
 
-    expect(store.issues[0]!.legend).toMatchObject({ name: "Routes" });
+    expect(store.issues[0]!.category).toMatchObject({ name: "Routes" });
   });
 
   it("is leeg als de opgehaalde gegevens verdwijnen", async () => {

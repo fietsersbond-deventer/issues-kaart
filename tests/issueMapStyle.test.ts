@@ -52,7 +52,7 @@ function issue({
     title: "Onderwerp",
     description: "",
     tags: [],
-    legend: {
+    category: {
       id: 1,
       name: "Categorie",
       description: "",
@@ -376,7 +376,7 @@ describe("renderIssueMapImages", () => {
       ...issue(),
       id,
       slug: `issue-${id}`,
-      legend_id: 1,
+      category_id: 1,
       imageUrl: null,
       geometry: { type: "Point" as const, coordinates: [6.16, 52.25] },
     };

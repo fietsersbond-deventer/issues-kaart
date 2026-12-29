@@ -42,9 +42,9 @@ function issue(
     geometry,
     title: `Onderwerp ${id}`,
     tags: ["veilig"],
-    legend_id: categoryId,
+    category_id: categoryId,
     imageUrl: null,
-    legend: {
+    category: {
       id: categoryId,
       name: "Categorie",
       color: "red",

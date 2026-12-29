@@ -36,7 +36,7 @@
           <td class="text-right">{{ row.count }}</td>
           <td class="py-2">
             <v-select
-              v-model="row.legendId"
+              v-model="row.categoryId"
               :items="categoryItems"
               :disabled="!row.selected"
               :aria-label="`Categorie voor ${label(row.value)}`"
@@ -45,7 +45,7 @@
               hide-details
             />
             <div
-              v-if="row.selected && row.legendId === 'new'"
+              v-if="row.selected && row.categoryId === 'new'"
               class="d-flex ga-2 mt-2"
             >
               <v-text-field
@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
+import type { Category } from "~~/shared/types/Category";
 import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
 import type { ImportTagRow } from "~/types/ImportTagRow";
 import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
@@ -109,7 +109,7 @@ const {
 } = defineProps<{
   categoryField?: string;
   tagField?: string;
-  categories?: Pick<Legend, "id" | "name">[];
+  categories?: Pick<Category, "id" | "name">[];
 }>();
 const rows = defineModel<ImportCategoryRow[]>("rows", { required: true });
 const tagRows = defineModel<ImportTagRow[]>("tagRows", { default: () => [] });
@@ -133,10 +133,10 @@ const problem = computed(() => {
     categories.map(({ name }) => name.trim().toLowerCase()),
   );
   for (const row of selected) {
-    if (row.legendId === undefined) {
+    if (row.categoryId === undefined) {
       return `Kies een categorie voor "${label(row.value)}".`;
     }
-    if (row.legendId !== "new") continue;
+    if (row.categoryId !== "new") continue;
     const name = row.newName.trim();
     if (!name)
       return `Geef de nieuwe categorie voor "${label(row.value)}" een naam.`;

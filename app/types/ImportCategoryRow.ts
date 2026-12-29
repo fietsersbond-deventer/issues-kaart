@@ -7,7 +7,7 @@ export type ImportCategoryRow = {
    * Existing category id, "new" for a new category, `undefined` when nothing
    * is chosen yet. Categories are never chosen automatically.
    */
-  legendId?: number | "new";
+  categoryId?: number | "new";
   newName: string;
   newColor: string;
   /** Most common color of these features in the file, if any. */

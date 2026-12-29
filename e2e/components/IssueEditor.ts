@@ -79,7 +79,7 @@ export class IssueEditor {
       id: number;
       title: string;
       geometry: string;
-      legend_id: number;
+      category_id: number;
       tags: string[];
     } = await saved.json();
     await expect(

@@ -51,8 +51,8 @@ export default defineEventHandler(async (event) => {
   const orderFields: Record<string, string> = {
     id: "i.id",
     title: "i.title",
-    legend_id: "i.legend_id",
-    legend: "l.name",
+    category_id: "i.category_id",
+    category: "cat.name",
     created_at: "i.created_at",
     updated_at: "i.updated_at",
   };
@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
   const whereParams: (string | number)[] = [];
   if (searchTerms.length) {
     // The list also searches the category name and, when logged in, comments.
-    const extraConditions = [contains("l.name")];
+    const extraConditions = [contains("cat.name")];
     if (isAuthenticated) {
       extraConditions.push(`EXISTS (
         SELECT 1 FROM comments c
@@ -111,7 +111,7 @@ export default defineEventHandler(async (event) => {
   }
   if (categoryIds.length) {
     conditions.push(
-      `i.legend_id IN (${categoryIds.map(() => "?").join(", ")})`,
+      `i.category_id IN (${categoryIds.map(() => "?").join(", ")})`,
     );
     whereParams.push(...categoryIds);
   }
@@ -135,7 +135,7 @@ export default defineEventHandler(async (event) => {
       .prepare(
         `SELECT i.id
          FROM issues i
-         LEFT JOIN legend l ON l.id = i.legend_id
+         LEFT JOIN categories cat ON cat.id = i.category_id
          ${whereClause}
          ${orderClause}`,
       )
@@ -147,22 +147,22 @@ export default defineEventHandler(async (event) => {
     .prepare(
       `SELECT COUNT(*) AS total
        FROM issues i
-       LEFT JOIN legend l ON l.id = i.legend_id
+       LEFT JOIN categories cat ON cat.id = i.category_id
        ${whereClause}`,
     )
     .get(...whereParams) as { total: number };
 
   const offset = (page - 1) * itemsPerPage;
   // Not the description: it holds the images and is not needed for searching.
-  const sqlStatement = `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.legend_id, i.created_at, i.updated_at,
-      l.name AS legend_name${
+  const sqlStatement = `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.category_id, i.created_at, i.updated_at,
+      cat.name AS category_name${
         isAuthenticated
           ? `,
       (SELECT COUNT(*) FROM comments c WHERE c.issue_id = i.id AND c.deleted_at IS NULL) AS comment_count`
           : ""
       }
      FROM issues i
-     LEFT JOIN legend l ON l.id = i.legend_id
+     LEFT JOIN categories cat ON cat.id = i.category_id
      ${whereClause}
      ${orderClause}
      LIMIT ? OFFSET ?
@@ -183,7 +183,7 @@ export default defineEventHandler(async (event) => {
     : new Map<number, string[]>();
 
   const items = rows.map((issue) => {
-    const { image_version, plain_text, legend_name, ...issueFields } = issue;
+    const { image_version, plain_text, category_name, ...issueFields } = issue;
     const plainTextDescription =
       typeof plain_text === "string" ? plain_text : "";
     const commentSnippets = (

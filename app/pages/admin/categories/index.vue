@@ -12,52 +12,52 @@
     <v-row>
       <v-col cols="12">
         <CategoryTable
-          :legends="categories || []"
-          :usage="legendUsage"
+          :categories="categories || []"
+          :usage="categoryUsage"
           @edit="editItem"
           @delete="confirmDelete"
         />
       </v-col>
     </v-row>
 
-    <CategoryDialog v-model="dialog" :legend="editedLegend" @save="save" />
+    <CategoryDialog v-model="dialog" :category="editedCategory" @save="save" />
 
     <CategoryDeleteDialog
       v-model="dialogDelete"
-      :legend="itemToDelete"
+      :category="itemToDelete"
       :error="deleteError"
-      :usage="legendUsage"
+      :usage="categoryUsage"
       @confirm="deleteItem"
     />
   </v-container>
 </template>
 
 <script setup lang="ts">
-import type { Legend } from "~~/shared/types/Legend";
-import type { LegendUsage } from "~/composables/useCategories";
+import type { Category } from "~~/shared/types/Category";
+import type { CategoryUsage } from "~/composables/useCategories";
 
 useTitle("Categorieën");
 
 const categoriesStore = useCategories();
 const { getUsage, create, update, remove } = categoriesStore;
 const { categories } = storeToRefs(categoriesStore);
-const legendUsage = ref<LegendUsage>({});
+const categoryUsage = ref<CategoryUsage>({});
 const dialog = ref(false);
 const dialogDelete = ref(false);
-const itemToDelete = ref<Legend | null>(null);
+const itemToDelete = ref<Category | null>(null);
 const deleteError = ref<string>("");
-const editedLegend = ref<Legend | undefined>();
+const editedCategory = ref<Category | undefined>();
 
 onMounted(async () => {
-  legendUsage.value = await getUsage();
+  categoryUsage.value = await getUsage();
 });
 
-function editItem(item: Legend) {
-  editedLegend.value = item;
+function editItem(item: Category) {
+  editedCategory.value = item;
   dialog.value = true;
 }
 
-function confirmDelete(item: Legend) {
+function confirmDelete(item: Category) {
   deleteError.value = "";
   itemToDelete.value = item;
   dialogDelete.value = true;
@@ -79,33 +79,33 @@ async function deleteItem() {
   } catch (error: unknown) {
     const e = error as { data?: { message?: string } };
     deleteError.value =
-      e.data?.message || "Het verwijderen van het legenda item is mislukt";
+      e.data?.message || "Het verwijderen van de categorie is mislukt";
   }
 }
 
 async function save(
-  legendItem: Pick<Legend, "name" | "description" | "color"> & {
+  categoryItem: Pick<Category, "name" | "description" | "color"> & {
     icon?: string;
     icon_data_url?: string;
   },
 ) {
   try {
-    if (editedLegend.value) {
+    if (editedCategory.value) {
       // Updating
       // undefined valt weg uit de JSON; alleen null wist een weggehaald icoon.
-      await update(editedLegend.value.id, {
-        ...legendItem,
-        icon: legendItem.icon ?? null,
-        icon_data_url: legendItem.icon_data_url ?? null,
+      await update(editedCategory.value.id, {
+        ...categoryItem,
+        icon: categoryItem.icon ?? null,
+        icon_data_url: categoryItem.icon_data_url ?? null,
       });
     } else {
       // Creating
-      await create(legendItem);
+      await create(categoryItem);
     }
     dialog.value = false;
-    editedLegend.value = undefined;
+    editedCategory.value = undefined;
   } catch (error) {
-    console.error("Failed to save legend item:", error);
+    console.error("Failed to save category:", error);
   }
 }
 </script>

@@ -18,14 +18,14 @@ export default defineEventHandler(async (event) => {
     title,
     slug,
     description,
-    legend_id,
+    category_id,
     geometry,
     tags,
   }: {
     title: string;
     slug?: string;
     description: string;
-    legend_id: number;
+    category_id: number;
     geometry: Geometry;
     tags?: unknown;
   } = await readBody(event);
@@ -72,7 +72,7 @@ export default defineEventHandler(async (event) => {
   requireTagCreation(event, db, tags);
   const updatedByUserId = event.context.user?.id ?? null;
   const insertStmt = db.prepare(
-    "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+    "INSERT INTO issues (title, slug, description, plain_text, image_version, category_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
   const { issueId, normalizedTags, createsTags } = withTransaction(db, () => {
     const uniqueSlug = createUniqueIssueSlug(db, slug?.trim() || title);
@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
       prepared.description,
       prepared.plain_text,
       prepared.image_version,
-      legend_id,
+      category_id,
       JSON.stringify(geometry),
       updatedByUserId,
     );
@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
   });
 
   const selectStmt = db.prepare(
-    "SELECT id, slug, title, description, legend_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
+    "SELECT id, slug, title, description, category_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
   );
   const row = selectStmt.get(issueId) as
     Omit<IssueRecord, "imageUrl" | "tags"> | undefined;

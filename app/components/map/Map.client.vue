@@ -189,7 +189,7 @@ const isMapSmall = computed(() => {
 function style(feature: FeatureLike) {
   const members: Feature[] | undefined = feature.get("features");
   if (members && members.length > 1) {
-    const color: string = members[0]?.get("legend")?.color || "#2196F3";
+    const color: string = members[0]?.get("category")?.color || "#2196F3";
     return getClusterMapStyle(members.length, color);
   }
   // A one-feature cluster keeps its original icon and selection styling.

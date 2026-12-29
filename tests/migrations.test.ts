@@ -174,8 +174,8 @@ describe("migratierunner", () => {
           .all(),
       ),
     ).toEqual([
+      { section: "categories", open_to_users: 1 },
       { section: "import", open_to_users: 0 },
-      { section: "legends", open_to_users: 1 },
       { section: "tags", open_to_users: 1 },
       { section: "texts", open_to_users: 1 },
     ]);
@@ -186,7 +186,7 @@ describe("migratierunner", () => {
 
     expect(readDatabase(indexNames)).toEqual(
       expect.arrayContaining([
-        "idx_issues_legend_id",
+        "idx_issues_category_id",
         "idx_issues_updated_by_user_id",
         "idx_text_updated_by_user_id",
       ]),
@@ -304,8 +304,8 @@ describe("migratierunner", () => {
     await runMigrations();
     readDatabase((db) =>
       db.exec(`
-        INSERT INTO legend (id, name, color) VALUES (1, 'Routes', '#0177A9');
-        INSERT INTO issues (id, title, slug, description, geometry, legend_id)
+        INSERT INTO categories (id, name, color) VALUES (1, 'Routes', '#0177A9');
+        INSERT INTO issues (id, title, slug, description, geometry, category_id)
           VALUES (1, 'Brink', 'brink', 'tekst', '{}', 1);
         INSERT INTO comments (issue_id, body) VALUES (1, 'Reactie');
       `),
@@ -322,6 +322,44 @@ describe("migratierunner", () => {
     expect(
       readDatabase((db) => db.prepare("SELECT body FROM comments").all()),
     ).toEqual([{ body: "Reactie" }]);
+  });
+
+  it("behoudt categorieën, hun onderwerpen en de toegang bij het hernoemen van legend", async () => {
+    vi.spyOn(fs, "readdirSync").mockReturnValueOnce(
+      migrationFiles.filter((file) => file < "0029") as never,
+    );
+    await runMigrations();
+    readDatabase((db) =>
+      db.exec(`
+        INSERT INTO legend (id, name, color) VALUES (7, 'Routes', '#0177A9');
+        INSERT INTO issues (id, title, slug, description, geometry, legend_id)
+          VALUES (1, 'Brink', 'brink', 'tekst', '{}', 7);
+        UPDATE admin_sections SET open_to_users = 0 WHERE section = 'legends';
+      `),
+    );
+
+    await runMigrations();
+
+    readDatabase((db) => {
+      expect(
+        db
+          .prepare(
+            "SELECT i.title, cat.name FROM issues i JOIN categories cat ON cat.id = i.category_id",
+          )
+          .all(),
+      ).toEqual([{ title: "Brink", name: "Routes" }]);
+      expect(
+        db
+          .prepare(
+            "SELECT open_to_users FROM admin_sections WHERE section = 'categories'",
+          )
+          .get(),
+      ).toEqual({ open_to_users: 0 });
+      // Een gebruikte categorie blijft beschermd tegen verwijderen.
+      expect(() => db.exec("DELETE FROM categories WHERE id = 7")).toThrow(
+        "FOREIGN KEY constraint failed",
+      );
+    });
   });
 
   it("behoudt de tags van onderwerpen uit een database van vóór migratie 0017", async () => {

@@ -73,13 +73,13 @@ scenarios:
       - get:
           url: "{{ baseUrl }}/kaart"
       - get:
-          url: "{{ baseUrl }}/api/legends"
+          url: "{{ baseUrl }}/api/categories"
       - get:
           url: "{{ baseUrl }}/api/texts"
       - think: 3
       - loop:
           - get:
-              url: "{{ baseUrl }}/api/issues?fields=id,slug,title,legend_id,geometry,imageUrl,tags"
+              url: "{{ baseUrl }}/api/issues?fields=id,slug,title,category_id,geometry,imageUrl,tags"
               afterResponse: pickIssue
           - get:
               url: "{{ baseUrl }}/api/issues/{{ issueId }}"

@@ -47,7 +47,7 @@ const DEFAULT_PAGE_SIZE = 10;
 const crossing = {
   id: 1,
   title: "Safe crossing",
-  legend_id: 1,
+  category_id: 1,
   tags: ["bike"],
   snippets: [{ text: "Safe crossing", source: "description" }],
   imageUrl: "/api/issues/1/image",
@@ -58,7 +58,7 @@ const crossing = {
 const parking = {
   id: 2,
   title: "Parking",
-  legend_id: 99,
+  category_id: 99,
   tags: [],
   snippets: [],
   imageUrl: null,
@@ -255,7 +255,10 @@ function stubListServices() {
   );
   vi.stubGlobal("useIssuesMethods", () => issuesMethods);
   vi.stubGlobal("useSnackbar", () => ({ showError }));
-  vi.stubGlobal("useCategories", () => ({ categories: ref(CATEGORIES) }));
+  vi.stubGlobal("useCategories", () => ({
+    getCategory: (id: number) =>
+      CATEGORIES.find((category) => category.id === id),
+  }));
   vi.stubGlobal("useFilter", useFilter);
   vi.stubGlobal("useMatomoTracking", () => ({ trackSiteSearch: vi.fn() }));
 }
@@ -412,10 +415,10 @@ describe("lijst: resultaten", () => {
 
   it("vult bij elk onderwerp de categorie in, als die bestaat", async () => {
     await mountList();
-    const legends = table()
+    const categories = table()
       .props("items")
-      .map((item: { legend?: { name: string } }) => item.legend?.name);
-    expect(legends).toEqual(["Routes", undefined]);
+      .map((item: { category?: { name: string } }) => item.category?.name);
+    expect(categories).toEqual(["Routes", undefined]);
   });
 
   it("toont een miniatuur van 300×300 alleen bij onderwerpen met een afbeelding", async () => {

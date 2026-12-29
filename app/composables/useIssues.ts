@@ -19,7 +19,7 @@ export const useIssues = defineStore("issues", () => {
   const { tags } = storeToRefs(tagsApi);
 
   const fetchOptions = {
-    query: { fields: "id,slug,title,legend_id,geometry,imageUrl,tags" },
+    query: { fields: "id,slug,title,category_id,geometry,imageUrl,tags" },
   };
   // Store creation can happen from several components. Keep the initial request
   // explicit so the kaart page can await it during SSR before Pinia is serialized.
@@ -40,16 +40,8 @@ export const useIssues = defineStore("issues", () => {
       issue.geometry = JSON.parse(issue.geometry);
     }
 
-    // Enrich with legend data if legend_id exists
-    if ("legend_id" in issue && issue.legend_id && categories.value) {
-      const legend = categories.value.find((l) => l.id === issue.legend_id);
-      if (legend) {
-        // Add the full legend object to the issue
-        const enrichedIssue = issue;
-        enrichedIssue.legend = legend;
-        return enrichedIssue;
-      }
-    }
+    const category = categoryStore.getCategory(issue.category_id);
+    if (category) issue.category = category;
 
     return issue;
   }

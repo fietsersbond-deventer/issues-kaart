@@ -23,7 +23,7 @@ type PrintIssueRow = {
   title: string;
   image_version: string | null;
   plain_text: string;
-  legend_id: number;
+  category_id: number;
   geometry: string;
   updated_at: string;
 };
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.legend_id, i.geometry,
+      `SELECT i.id, i.slug, i.title, i.image_version, i.plain_text, i.category_id, i.geometry,
          COALESCE(i.updated_at, i.created_at) AS updated_at
        FROM issues i
        WHERE i.id IN (${ids.map(() => "?").join(", ")})

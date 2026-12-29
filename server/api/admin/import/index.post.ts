@@ -149,18 +149,18 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     badRequest("Koppel minstens één waarde aan een categorie");
 
   const db = getDb();
-  const legendExists = db.prepare("SELECT 1 FROM legend WHERE id = ?");
-  const legendNamed = db.prepare(
-    "SELECT 1 FROM legend WHERE lower(name) = lower(?)",
+  const categoryExists = db.prepare("SELECT 1 FROM categories WHERE id = ?");
+  const categoryNamed = db.prepare(
+    "SELECT 1 FROM categories WHERE lower(name) = lower(?)",
   );
   const newNames = new Set<string>();
   for (const [value, target] of entries) {
     if (!values.has(value))
       badRequest(`Waarde "${value}" komt niet voor in het bestand`);
-    if (target && "legend_id" in target) {
+    if (target && "category_id" in target) {
       if (
-        !Number.isInteger(target.legend_id) ||
-        !legendExists.get(target.legend_id)
+        !Number.isInteger(target.category_id) ||
+        !categoryExists.get(target.category_id)
       ) {
         badRequest(`Categorie voor "${value}" bestaat niet`);
       }
@@ -173,7 +173,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         );
       }
       target.color = color;
-      if (legendNamed.get(name)) {
+      if (categoryNamed.get(name)) {
         badRequest(
           `Categorie "${name}" bestaat al; kies de bestaande categorie`,
         );
@@ -240,11 +240,11 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     dateStyle: "short",
     timeStyle: "short",
   });
-  const insertLegend = db.prepare(
-    "INSERT INTO legend (name, color) VALUES (?, ?)",
+  const insertCategory = db.prepare(
+    "INSERT INTO categories (name, color) VALUES (?, ?)",
   );
   const insertIssue = db.prepare(
-    "INSERT INTO issues (title, slug, description, plain_text, image_version, legend_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+    "INSERT INTO issues (title, slug, description, plain_text, image_version, category_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
   const report = { issuesWithImage: 0, images: 0, removedImages: 0 };
   const tag = withTransaction(db, () => {
@@ -257,23 +257,23 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
       },
       importedAt,
     );
-    const legendIds = new Map<string, number>();
-    const createdLegends = new Map<string, number>();
+    const categoryIds = new Map<string, number>();
+    const createdCategories = new Map<string, number>();
     for (const [value, target] of entries) {
-      if ("legend_id" in target) {
-        legendIds.set(value, target.legend_id);
+      if ("category_id" in target) {
+        categoryIds.set(value, target.category_id);
         continue;
       }
       // Several values may share one new category name.
       const key = target.name.trim().toLowerCase();
-      let id = createdLegends.get(key);
+      let id = createdCategories.get(key);
       if (id === undefined) {
         id = Number(
-          insertLegend.run(target.name.trim(), target.color).lastInsertRowid,
+          insertCategory.run(target.name.trim(), target.color).lastInsertRowid,
         );
-        createdLegends.set(key, id);
+        createdCategories.set(key, id);
       }
-      legendIds.set(value, id);
+      categoryIds.set(value, id);
     }
     for (const issue of issues) {
       // Images are added one issue at a time to keep memory use low.
@@ -290,7 +290,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         prepared.description,
         prepared.plain_text,
         prepared.image_version,
-        legendIds.get(issue.categoryValue)!,
+        categoryIds.get(issue.categoryValue)!,
         JSON.stringify(issue.geometry),
         user?.id ?? null,
       );
@@ -315,7 +315,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
   });
   return {
     issues: issues.length,
-    legends: newNames.size,
+    categories: newNames.size,
     tag,
     ...report,
     newTags: newTags.size,

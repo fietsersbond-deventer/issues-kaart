@@ -48,7 +48,7 @@ describe("Legenda (Legend)", () => {
   // Rijen: 0 = Routes, 1 = Parking, 2 = bike, 3 = safe.
   const toggleCategoryVisibility = vi.fn();
   const toggleTag = vi.fn();
-  const selectedIssues = ref<{ legend_id: number; tags: string[] }[]>([]);
+  const selectedIssues = ref<{ category_id: number; tags: string[] }[]>([]);
   let wrapper: VueWrapper;
 
   const rows = () => wrapper.findAll("tr");
@@ -64,7 +64,7 @@ describe("Legenda (Legend)", () => {
   beforeEach(() => {
     toggleCategoryVisibility.mockClear();
     toggleTag.mockClear();
-    selectedIssues.value = [{ legend_id: 1, tags: ["bike"] }];
+    selectedIssues.value = [{ category_id: 1, tags: ["bike"] }];
     vi.stubGlobal("useCategoryFilters", () => ({
       usedCategories: ref([
         { id: 1, name: "Routes", description: "Roads" },

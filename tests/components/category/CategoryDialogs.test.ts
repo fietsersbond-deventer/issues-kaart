@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Beheer van categorieën (legenda): het bewerkvenster (CategoryDialog), de
+// Beheer van categorieën: het bewerkvenster (CategoryDialog), de
 // tabel (CategoryTable) en het verwijdervenster (CategoryDeleteDialog).
 //
 // Echt: de drie componenten en CategoryColorPicker. Nep: Vuetify (eenvoudige stubs;
@@ -16,7 +16,7 @@ import CategoryTable from "../../../app/components/category/CategoryTable.vue";
 import { DEFAULT_CATEGORY_COLOR } from "../../../shared/utils/categoryColors";
 import { vueGlobals } from "../../helpers/vue";
 import { Field, Slot, uiStubs } from "../../helpers/ui";
-import type { Legend } from "../../../shared/types/Legend";
+import type { Category } from "../../../shared/types/Category";
 
 const canvas = vi.hoisted(() => ({
   createIconCanvasDataUrl: vi.fn(),
@@ -38,8 +38,8 @@ const usedCategory = {
   description: "Safe routes",
   color: "#123456",
   icon: "mdi-bike",
-} as Legend;
-const unusedCategory = { ...usedCategory, id: 2, name: "Unused" } as Legend;
+} as Category;
+const unusedCategory = { ...usedCategory, id: 2, name: "Unused" } as Category;
 const usage = {
   [usedCategory.id]: {
     usage_count: 1,
@@ -100,9 +100,9 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("categorievenster", () => {
-  async function mountDialog(legend?: Legend) {
+  async function mountDialog(category?: Category) {
     wrapper = mount(CategoryDialog, {
-      props: { modelValue: true, legend },
+      props: { modelValue: true, category },
       global: { stubs },
     });
     await flushPromises();
@@ -160,7 +160,7 @@ describe("categorievenster", () => {
   it("maakt het formulier leeg als de categorie wordt weggehaald", async () => {
     await mountDialog(usedCategory);
 
-    await wrapper.setProps({ legend: undefined });
+    await wrapper.setProps({ category: undefined });
 
     expect(nameInput().element.value).toBe("");
   });
@@ -169,7 +169,7 @@ describe("categorievenster", () => {
 describe("categorietabel", () => {
   beforeEach(() => {
     wrapper = mount(CategoryTable, {
-      props: { legends: [usedCategory, unusedCategory], usage },
+      props: { categories: [usedCategory, unusedCategory], usage },
       global: { stubs },
     });
   });
@@ -196,7 +196,7 @@ describe("categorietabel", () => {
 
   it("legt in een tooltip uit dat de categorie in gebruik is", () => {
     expect(
-      wrapper.find('[data-tooltip="Dit legenda item wordt gebruikt"]').exists(),
+      wrapper.find('[data-tooltip="Deze categorie wordt gebruikt"]').exists(),
     ).toBe(true);
   });
 
@@ -212,7 +212,7 @@ describe("categorietabel", () => {
 describe("verwijdervenster", () => {
   function mountDialog(error = "") {
     wrapper = mount(CategoryDeleteDialog, {
-      props: { modelValue: true, legend: usedCategory, usage, error },
+      props: { modelValue: true, category: usedCategory, usage, error },
       global: { stubs },
     });
   }

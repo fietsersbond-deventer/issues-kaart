@@ -8,7 +8,7 @@ type IssueRow = {
   title?: string;
   description?: string;
   image_version?: string | null;
-  legend_id?: number;
+  category_id?: number;
   geometry?: string;
   created_at?: string;
 };
@@ -21,7 +21,7 @@ type IssueRow = {
  *
  * Examples:
  * - /api/issues?fields=id,title,color,geometry (for map view)
- * - /api/issues?fields=id,title,legend_id,legend_name,created_at (for admin list)
+ * - /api/issues?fields=id,title,category_id,category_name,created_at (for admin list)
  * - /api/issues (all fields except description)
  */
 export default defineEventHandler(async (event) => {
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     slug: "i.slug",
     title: "i.title",
     description: "i.description",
-    legend_id: "i.legend_id",
+    category_id: "i.category_id",
     geometry: "i.geometry",
     created_at: "i.created_at",
     imageUrl: "i.image_version", // Special field - will be processed
@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
     includeGeometry = validFields.includes("geometry");
   } else {
     // Zonder description: daarin staan afbeeldingen als base64, dus die is groot.
-    selectFields = `i.id, i.slug, i.title, i.image_version, i.legend_id, i.geometry, i.created_at`;
+    selectFields = `i.id, i.slug, i.title, i.image_version, i.category_id, i.geometry, i.created_at`;
     includeImageUrl = true; // Include imageUrl processing for full data
     includeTags = true;
   }

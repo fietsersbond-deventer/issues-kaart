@@ -17,7 +17,7 @@
           <CategoryChip
             v-for="category in usedCategories"
             :key="category.id"
-            :legend="category"
+            :category="category"
           />
         </div>
         <template v-if="usedTags.length">

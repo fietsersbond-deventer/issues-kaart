@@ -8,7 +8,7 @@
 // onderwerp 2 een vast kaartje maakt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { computed, defineComponent, reactive, ref, type Ref } from "vue";
+import { computed, defineComponent, reactive, type Ref } from "vue";
 import { vueGlobals } from "./helpers/vue";
 import { Slot, uiStubs } from "./helpers/ui";
 import PrintToolbar from "../app/components/print/PrintToolbar.vue";
@@ -79,7 +79,7 @@ describe("afdrukpagina", () => {
     id: 2,
     slug: "parking",
     title: "Parking",
-    legend_id: 1,
+    category_id: 1,
     // "bike" heeft een eigen label en icoon, "cafe" geen van beide.
     tags: ["bike", "cafe"],
     imageUrl: "/api/issues/2/image?v=1",
@@ -98,7 +98,7 @@ describe("afdrukpagina", () => {
     id: 1,
     slug: "",
     title: "Safe crossing",
-    legend_id: 9,
+    category_id: 9,
     tags: [],
     imageUrl: null,
     updated_at: "invalid",
@@ -152,9 +152,10 @@ describe("afdrukpagina", () => {
           : { tag, label: "", icon: null },
     }));
     vi.stubGlobal("useCategories", () => ({
-      categories: ref([
-        { id: 1, name: "Routes", color: "#ffffff", icon: "mdi-road" },
-      ]),
+      getCategory: (id: number) =>
+        id === 1
+          ? { id: 1, name: "Routes", color: "#ffffff", icon: "mdi-road" }
+          : undefined,
     }));
     vi.stubGlobal("useRuntimeConfig", () => ({
       public: { organization: { name: "Fietsersbond Deventer" } },

@@ -358,12 +358,12 @@ onUnmounted(
 );
 onUnmounted(realtime.onReconnect(() => refreshResults()));
 
-const { categories } = storeToRefs(useCategories());
+const { getCategory } = useCategories();
 const issues = computed(() =>
   (searchResponse.value?.items ?? []).map((issue) => ({
     ...issue,
     ...issueLocks.getEditAvailability(issue.id),
-    legend: categories.value?.find((legend) => legend.id === issue.legend_id),
+    category: getCategory(issue.category_id),
   })),
 );
 const totalItems = computed(() => searchResponse.value?.total ?? 0);

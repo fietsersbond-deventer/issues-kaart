@@ -1,4 +1,4 @@
-// Beheerroutes: gebruikers, categorieën (legenda), tags en teksten.
+// Beheerroutes: gebruikers, categorieën, tags en teksten.
 //
 // Echt: de route-handlers, de SQL en een gemigreerde in-memory database met
 // een superadmin, een beheerder, een gewone gebruiker en twee categorieën (1 "Routes" met de
@@ -120,9 +120,9 @@ describe("toegang", () => {
 
   // De sessiecontrole komt vóór elke databasequery.
   it.each([
-    { route: "legends/index.post" },
-    { route: "legends/[id].patch" },
-    { route: "legends/[id].delete" },
+    { route: "categories/index.post" },
+    { route: "categories/[id].patch" },
+    { route: "categories/[id].delete" },
     { route: "texts/[key].patch" },
     { route: "tags/index.post" },
     { route: "tags/[id].patch" },
@@ -152,8 +152,8 @@ describe("toegang tot beheeronderdelen", () => {
 
   // Per onderdeel een route die een gewone gebruiker standaard mag gebruiken.
   it.each([
-    { section: "legends", route: "legends/index.post" },
-    { section: "legends", route: "admin/legends/usage.get" },
+    { section: "categories", route: "categories/index.post" },
+    { section: "categories", route: "admin/categories/usage.get" },
     { section: "tags", route: "tags/index.post" },
     { section: "texts", route: "admin/texts/index.get" },
     { section: "texts", route: "texts/[key].patch" },
@@ -182,7 +182,11 @@ describe("toegang tot beheeronderdelen", () => {
   it("geeft de onderdelen die open staan voor gebruikers", async () => {
     harness.event.context.user = member;
 
-    expect(await call(`${SECTIONS}.get`)).toEqual(["legends", "tags", "texts"]);
+    expect(await call(`${SECTIONS}.get`)).toEqual([
+      "categories",
+      "tags",
+      "texts",
+    ]);
   });
 
   it("laat een superadmin instellen welke onderdelen open staan", async () => {
@@ -673,7 +677,7 @@ describe("categorieën", () => {
   type Category = { id: number; color: string };
 
   async function createCategory() {
-    const category = await callWith<Category>("legends/index.post", {
+    const category = await callWith<Category>("categories/index.post", {
       name: "Lighting",
       description: "Night routes",
       color: PALETTE_BLUE.toLowerCase(),
@@ -693,7 +697,7 @@ describe("categorieën", () => {
   it("toont een nieuwe categorie in de lijst zoals die is aangemaakt", async () => {
     const category = await createCategory();
 
-    expect(await call("legends/index.get")).toContainEqual(
+    expect(await call("categories/index.get")).toContainEqual(
       expect.objectContaining(category),
     );
   });
@@ -702,7 +706,7 @@ describe("categorieën", () => {
     await createCategory();
 
     // De twee categorieën uit de seed, plus de nieuwe.
-    expect(await call("legends/index.get")).toHaveLength(3);
+    expect(await call("categories/index.get")).toHaveLength(3);
   });
 
   it("wijzigt alle gegevens van een categorie", async () => {
@@ -715,7 +719,7 @@ describe("categorieën", () => {
       icon_data_url: "data:x",
     };
 
-    expect(await callWith("legends/[id].patch", changes)).toMatchObject(
+    expect(await callWith("categories/[id].patch", changes)).toMatchObject(
       changes,
     );
   });
@@ -724,7 +728,7 @@ describe("categorieën", () => {
     await createCategory();
 
     expect(
-      await callWith("legends/[id].patch", { name: "Minimal" }),
+      await callWith("categories/[id].patch", { name: "Minimal" }),
     ).toMatchObject({
       name: "Minimal",
       icon: "mdi-bike",
@@ -736,7 +740,10 @@ describe("categorieën", () => {
     await createCategory();
 
     expect(
-      await callWith("legends/[id].patch", { icon: null, icon_data_url: null }),
+      await callWith("categories/[id].patch", {
+        icon: null,
+        icon_data_url: null,
+      }),
     ).toMatchObject({ name: "Lighting", icon: null, icon_data_url: null });
   });
 
@@ -744,16 +751,16 @@ describe("categorieën", () => {
     await createCategory();
 
     await expect(
-      callWith("legends/[id].patch", { usage_count: 1 }),
+      callWith("categories/[id].patch", { usage_count: 1 }),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it("verwijdert een ongebruikte categorie", async () => {
     const { id } = await createCategory();
 
-    expect(await call("legends/[id].delete")).toEqual({ success: true });
+    expect(await call("categories/[id].delete")).toEqual({ success: true });
 
-    expect(await call("legends/index.get")).not.toContainEqual(
+    expect(await call("categories/index.get")).not.toContainEqual(
       expect.objectContaining({ id }),
     );
   });
@@ -762,14 +769,14 @@ describe("categorieën", () => {
     const changed = countEvents("categories:changed");
 
     await createCategory();
-    await callWith("legends/[id].patch", { name: "Updated" });
-    await call("legends/[id].delete");
+    await callWith("categories/[id].patch", { name: "Updated" });
+    await call("categories/[id].delete");
 
     expect(changed).toHaveBeenCalledTimes(3);
   });
 
   it("weigert een nieuwe categorie zonder gegevens met 400", async () => {
-    await expect(call("legends/index.post")).rejects.toMatchObject({
+    await expect(call("categories/index.post")).rejects.toMatchObject({
       statusCode: 400,
     });
   });
@@ -777,14 +784,14 @@ describe("categorieën", () => {
   it("weigert een wijziging zonder velden met 400", async () => {
     harness.input.params.id = "1";
 
-    await expect(call("legends/[id].patch")).rejects.toMatchObject({
+    await expect(call("categories/[id].patch")).rejects.toMatchObject({
       statusCode: 400,
     });
   });
 
   const routesWithId = [
-    { route: "legends/[id].patch" },
-    { route: "legends/[id].delete" },
+    { route: "categories/[id].patch" },
+    { route: "categories/[id].delete" },
   ];
 
   it.each(routesWithId)(
@@ -808,12 +815,12 @@ describe("categorieën", () => {
   describe("gebruik", () => {
     beforeEach(() => {
       db.prepare(
-        "INSERT INTO issues (title, slug, description, geometry, legend_id) VALUES ('Linked', 'linked', 'text', '{}', 1)",
+        "INSERT INTO issues (title, slug, description, geometry, category_id) VALUES ('Linked', 'linked', 'text', '{}', 1)",
       ).run();
     });
 
     it("telt per categorie welke onderwerpen haar gebruiken", async () => {
-      expect(await call("admin/legends/usage.get")).toEqual({
+      expect(await call("admin/categories/usage.get")).toEqual({
         1: {
           usage_count: 1,
           used_by_issues: [{ id: 1, slug: "linked", title: "Linked" }],
@@ -825,7 +832,7 @@ describe("categorieën", () => {
     it("weigert een gebruikte categorie te verwijderen en noemt de onderwerpen", async () => {
       harness.input.params.id = "1";
 
-      await expect(call("legends/[id].delete")).rejects.toMatchObject({
+      await expect(call("categories/[id].delete")).rejects.toMatchObject({
         statusCode: 400,
         data: { issues: [{ id: 1, title: "Linked" }] },
       });
@@ -835,7 +842,10 @@ describe("categorieën", () => {
   describe("kleurenpalet", () => {
     it("weigert een nieuwe categorie met een kleur buiten het palet", async () => {
       await expect(
-        callWith("legends/index.post", { name: "Lighting", color: "#123456" }),
+        callWith("categories/index.post", {
+          name: "Lighting",
+          color: "#123456",
+        }),
       ).rejects.toMatchObject({
         statusCode: 400,
         message: expect.stringContaining("category palette"),
@@ -846,7 +856,10 @@ describe("categorieën", () => {
       harness.input.params.id = "1";
 
       await expect(
-        callWith("legends/[id].patch", { name: "Renamed", color: OLD_COLOR }),
+        callWith("categories/[id].patch", {
+          name: "Renamed",
+          color: OLD_COLOR,
+        }),
       ).resolves.toMatchObject({ name: "Renamed", color: OLD_COLOR });
     });
 
@@ -854,7 +867,10 @@ describe("categorieën", () => {
       harness.input.params.id = "1";
 
       await expect(
-        callWith("legends/[id].patch", { name: "Renamed", color: "#00ff00" }),
+        callWith("categories/[id].patch", {
+          name: "Renamed",
+          color: "#00ff00",
+        }),
       ).rejects.toMatchObject({ statusCode: 400 });
     });
 
@@ -862,7 +878,10 @@ describe("categorieën", () => {
       harness.input.params.id = "1";
 
       await expect(
-        callWith("legends/[id].patch", { name: "Renamed", color: "#ffd503ff" }),
+        callWith("categories/[id].patch", {
+          name: "Renamed",
+          color: "#ffd503ff",
+        }),
       ).resolves.toMatchObject({ color: PALETTE_YELLOW });
     });
   });
@@ -885,7 +904,7 @@ describe("tags", () => {
 
   function linkTagToNewIssue(tag: string) {
     db.exec(
-      `INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', 'x', '{}', 1);
+      `INSERT INTO issues (id, title, description, geometry, category_id) VALUES (1, 'x', 'x', '{}', 1);
        INSERT INTO issue_tags (issue_id, tag_id) SELECT 1, id FROM tags WHERE tag = '${tag}'`,
     );
   }

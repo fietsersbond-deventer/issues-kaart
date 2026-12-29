@@ -20,7 +20,7 @@ export type ImportSettings = {
 };
 
 export type CategoryTarget =
-  { legend_id: number } | { name: string; color: string };
+  { category_id: number } | { name: string; color: string };
 
 /**
  * Category per category value. Values without an entry are not imported.
@@ -45,7 +45,7 @@ export type ImportRequest = {
 
 export type ImportResult = {
   issues: number;
-  legends: number;
+  categories: number;
   /** Tag that marks all issues of this import. */
   tag: string;
   /** Saved issues with at least one image. */

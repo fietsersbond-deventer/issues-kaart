@@ -44,7 +44,7 @@ const draft = (): NewIssue => ({
   slug: "draft",
   description: "text",
   tags: [],
-  legend_id: 1,
+  category_id: 1,
   geometry: { type: "Point", coordinates: [6, 52] },
 });
 

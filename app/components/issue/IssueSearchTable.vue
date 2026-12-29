@@ -62,10 +62,10 @@
           </component>
         </template>
 
-        <template #item.legend="{ item }">
+        <template #item.category="{ item }">
           <component :is="linkComponent" v-bind="linkAttrs(item)">
-            <div class="legend-grid">
-              <CategoryChip v-if="item.legend" :legend="item.legend" />
+            <div class="category-grid">
+              <CategoryChip v-if="item.category" :category="item.category" />
               <Tag v-for="tag in item.tags" :key="tag" :tag="getTag(tag)" />
             </div>
           </component>
@@ -223,7 +223,7 @@ const headers = computed(() => {
   const columns = [
     { title: "", value: "imageUrl", sortable: false, minWidth: 150 },
     { title: "", value: "title", sortable: false },
-    { title: "", value: "legend", sortable: false, width: "20em" },
+    { title: "", value: "category", sortable: false, width: "20em" },
   ];
   if (loggedIn.value && !selectable) {
     columns.push({
@@ -258,7 +258,7 @@ function onRowClick(event: Event, { item }: { item: IssueSearchItem }) {
   text-align: center;
 }
 
-.legend-grid {
+.category-grid {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

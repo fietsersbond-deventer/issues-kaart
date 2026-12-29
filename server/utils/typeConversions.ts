@@ -2,11 +2,11 @@ import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
 
 /**
- * Converts a database legend row to a Legend object with SanitizedHTML description.
+ * Converts a database category row to a Category object with SanitizedHTML description.
  * Re-sanitizes the description to ensure it's always safe, even if old data was stored
  * before sanitization rules were in place.
  */
-export function toLegendType(row: {
+export function toCategoryType(row: {
   id: number;
   name: string;
   description: string;

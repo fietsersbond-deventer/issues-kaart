@@ -115,14 +115,14 @@ afterEach(() => {
 
 function insertIssue(title: string, slug: string) {
   db.prepare(
-    "INSERT INTO issues (title, slug, description, geometry, legend_id) VALUES (?, ?, '', '{}', 1)",
+    "INSERT INTO issues (title, slug, description, geometry, category_id) VALUES (?, ?, '', '{}', 1)",
   ).run(title, slug);
 }
 
 /** Maakt issue 1 aan, of werkt de beschrijving bij als het al bestaat. */
 function setIssueDescription(description: string) {
   db.prepare(
-    "INSERT INTO issues (id, title, description, geometry, legend_id) VALUES (1, 'x', ?, '{}', 1) " +
+    "INSERT INTO issues (id, title, description, geometry, category_id) VALUES (1, 'x', ?, '{}', 1) " +
       "ON CONFLICT(id) DO UPDATE SET description = excluded.description",
   ).run(description);
 }
@@ -258,7 +258,7 @@ describe("cachesleutel voor afbeeldingen", () => {
 
   function setImageVersion(version: string) {
     db.prepare(
-      "INSERT INTO issues (id, title, description, geometry, legend_id, image_version) VALUES (2, 'x', '', '{}', 1, ?) " +
+      "INSERT INTO issues (id, title, description, geometry, category_id, image_version) VALUES (2, 'x', '', '{}', 1, ?) " +
         "ON CONFLICT(id) DO UPDATE SET image_version = excluded.image_version",
     ).run(version);
   }

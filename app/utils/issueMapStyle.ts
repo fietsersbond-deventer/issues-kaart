@@ -45,12 +45,12 @@ function createPointStyle(
   selected: boolean,
   zoom: number,
 ): Style | Style[] {
-  const issueColor = issue.legend?.color;
+  const issueColor = issue.category?.color;
   const zIndex = selected ? 1000 : 1;
 
   // If the issue has an icon, use it with black circle when selected
-  if (issue.legend?.icon) {
-    if (issue.legend?.icon_data_url) {
+  if (issue.category?.icon) {
+    if (issue.category?.icon_data_url) {
       const minScale = 0.2; // Small when zoomed out (low zoom values)
       const maxScale = 0.7; // larger when zoomed in (high zoom values)
       const finalScale = minScale + ((zoom - 10) / 8) * (maxScale - minScale);
@@ -59,7 +59,7 @@ function createPointStyle(
 
       const iconStyle = new Style({
         image: new Icon({
-          src: issue.legend.icon_data_url,
+          src: issue.category.icon_data_url,
           scale: clampedScale,
           anchor: [0.5, 0.5],
         }),
@@ -96,7 +96,7 @@ function createPointStyle(
     const circleStyle = new Style({
       image: new Circle({
         radius: clampedRadius,
-        fill: new Fill({ color: issue.legend?.color || "#2196F3" }),
+        fill: new Fill({ color: issue.category?.color || "#2196F3" }),
         stroke: new Stroke({
           color: "white",
           width: Math.max(1, clampedRadius / 6),
@@ -140,7 +140,7 @@ function createLineStyle(
   issue: MapIssue | NewIssue,
   selected: boolean,
 ): Style | Style[] {
-  const issueColor = issue.legend?.color;
+  const issueColor = issue.category?.color;
   const zIndex = selected ? 1000 : 1;
 
   const lineWidth = 3;
@@ -180,7 +180,7 @@ function createPolygonStyle(
   issue: MapIssue | NewIssue,
   selected: boolean,
 ): Style {
-  const issueColor = issue.legend?.color;
+  const issueColor = issue.category?.color;
   const zIndex = selected ? 1000 : 1;
 
   return new Style({
@@ -196,6 +196,6 @@ function createPolygonStyle(
 }
 
 function getPolygonFillColor(issue: MapIssue | NewIssue) {
-  const color = new Color(issue.legend?.color || "#000000");
+  const color = new Color(issue.category?.color || "#000000");
   return color.fade(0.5);
 }

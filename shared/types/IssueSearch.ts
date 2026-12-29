@@ -1,4 +1,4 @@
-import type { Legend } from "./Legend";
+import type { Category } from "./Category";
 
 export type IssueSnippet = {
   text: string;
@@ -9,11 +9,11 @@ export type IssueSearchItem = {
   id: number;
   slug: string;
   title: string;
-  legend_id: number;
+  category_id: number;
   created_at: string;
   imageUrl: string | null;
   snippets: IssueSnippet[];
-  legend?: Legend;
+  category?: Category;
   tags: string[];
   comment_count?: number;
 };

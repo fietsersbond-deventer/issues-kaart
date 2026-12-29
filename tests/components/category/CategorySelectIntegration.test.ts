@@ -33,13 +33,13 @@ let wrapper: VueWrapper;
 
 async function mountSelect() {
   wrapper = mount(CategorySelect, {
-    props: { modelValue: cyclePath.id, legends: [cyclePath] },
+    props: { modelValue: cyclePath.id, categories: [cyclePath] },
     global: {
       plugins: [createVuetify({ components: { VListItem } })],
       stubs: {
         CategoryIndicator: defineComponent({
-          props: ["legend"],
-          template: '<span class="indicator">{{ legend.name }}</span>',
+          props: ["category"],
+          template: '<span class="indicator">{{ category.name }}</span>',
         }),
       },
     },
@@ -89,7 +89,7 @@ describe("categorieselectie met echte Vuetify", () => {
     await mountSelect();
 
     await wrapper.setProps({
-      legends: [cyclePath, parking],
+      categories: [cyclePath, parking],
       modelValue: parking.id,
     });
     await flushPromises();

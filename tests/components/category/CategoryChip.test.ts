@@ -42,7 +42,7 @@ const stubs = {
   AppIcon,
 };
 
-const legend = {
+const category = {
   id: 1,
   name: "Routes",
   description: "Safe routes",
@@ -92,10 +92,10 @@ describe("categorie- en tagchips", () => {
 
   const ChipsInLink = defineComponent({
     components: { CategoryChip, Tag },
-    props: ["legend", "tag", "filterable"],
+    props: ["category", "tag", "filterable"],
     setup: () => ({ parentClick }),
     template:
-      '<a @click="parentClick"><CategoryChip :legend="legend" /><Tag :tag="tag" :filterable="filterable" /></a>',
+      '<a @click="parentClick"><CategoryChip :category="category" /><Tag :tag="tag" :filterable="filterable" /></a>',
   });
 
   beforeEach(() => {
@@ -117,7 +117,7 @@ describe("categorie- en tagchips", () => {
 
   function mountChips(props: { tag?: object; filterable?: boolean } = {}) {
     wrapper = mount(ChipsInLink, {
-      props: { legend, tag: bikeTag, ...props },
+      props: { category, tag: bikeTag, ...props },
       global: { stubs, mocks: { getContrastColor } },
     });
   }
@@ -175,7 +175,7 @@ describe("categorie- en tagchips", () => {
 
       await categoryChip().trigger("click");
 
-      expect(toggleCategoryVisibility).toHaveBeenCalledWith(legend.id);
+      expect(toggleCategoryVisibility).toHaveBeenCalledWith(category.id);
     });
 
     it("geeft de klik niet door aan de omringende link", async () => {

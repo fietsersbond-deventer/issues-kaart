@@ -23,7 +23,7 @@ test("9 — admin manages users, categories, tags and texts; validation and role
   await app.categories.create();
   const invalid = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/legends") &&
+      response.url().endsWith("/api/categories") &&
       response.request().method() === "POST",
   );
   await app.categories.submit();
@@ -35,7 +35,7 @@ test("9 — admin manages users, categories, tags and texts; validation and role
   await page.reload();
   await expect(app.categories.cell("E2E Nieuwe categorie")).toBeVisible();
   const headers = await apiHeaders(request, "admin@example.test");
-  const inUse = await request.delete("/api/legends/101", { headers });
+  const inUse = await request.delete("/api/categories/101", { headers });
   expect(inUse.status()).toBe(400);
   expect((await inUse.json()).message).toContain("in gebruik");
 
@@ -68,7 +68,7 @@ test("9 — admin manages users, categories, tags and texts; validation and role
   await app.header.logout();
   await app.loginPage.login();
   await app.users.goto();
-  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(page).toHaveURL(/\/admin\/categories$/);
   await expect(app.users.createButton).toHaveCount(0);
   await app.tags.goto();
   await expect(page).toHaveURL(/\/admin\/tags$/);
@@ -167,7 +167,7 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
   const tag = await page.locator(".v-alert strong").textContent();
   expect(tag).toMatch(/^import-\d{8}-\d{4}/);
 
-  const categories = await (await request.get("/api/legends")).json();
+  const categories = await (await request.get("/api/categories")).json();
   const created = categories.find(
     (category: { name: string }) => category.name === "E2E Knelpunten",
   );
@@ -175,7 +175,9 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
     (category: { name: string }) => category.name === "E2E Verkeer",
   );
   const rows = await (
-    await request.get("/api/issues?fields=id,title,legend_id,description,tags")
+    await request.get(
+      "/api/issues?fields=id,title,category_id,description,tags",
+    )
   ).json();
   const crossing = rows.find(
     (row: { title: string }) => row.title === "E2E Kruising",
@@ -183,9 +185,9 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
   const roundabout = rows.find(
     (row: { title: string }) => row.title === "E2E Rotonde",
   );
-  expect(crossing.legend_id).toBe(created.id);
+  expect(crossing.category_id).toBe(created.id);
   expect(crossing.description).toContain('src="data:image/jpeg;base64,');
-  expect(roundabout.legend_id).toBe(existing.id);
+  expect(roundabout.category_id).toBe(existing.id);
   expect(crossing.tags).toEqual(expect.arrayContaining(["e2e-urgent"]));
   // Both issues carry the import tag, so the import can be found afterwards.
   const tagged = await (
@@ -212,11 +214,11 @@ test("superadmin sluit Tags voor gewone gebruikers; de server dwingt het af", as
   await app.header.logout();
   await app.loginPage.login();
   await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(page).toHaveURL(/\/admin\/categories$/);
   await expect(app.access.menuLink("Categorieën")).toBeVisible();
   await expect(app.access.menuLink("Tags")).toHaveCount(0);
   await app.tags.goto();
-  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(page).toHaveURL(/\/admin\/categories$/);
 
   const headers = await apiHeaders(request);
   expect(
@@ -239,7 +241,7 @@ test("superadmin sluit Tags voor gewone gebruikers; de server dwingt het af", as
   await app.header.logout();
   await app.loginPage.login("admin@example.test");
   await app.access.goto();
-  await expect(page).toHaveURL(/\/admin\/legends$/);
+  await expect(page).toHaveURL(/\/admin\/categories$/);
   await expect(app.access.menuLink("Tags")).toBeVisible();
 });
 
@@ -290,7 +292,7 @@ test("iconenkiezer: iconen blijven staan en zijn te kiezen voor een categorie", 
   await app.categories.iconButton("mdi-bike").click();
   await app.categories.submit();
   await expect(app.categories.cell("E2E Met icoon")).toBeVisible();
-  const categories = await (await request.get("/api/legends")).json();
+  const categories = await (await request.get("/api/categories")).json();
   expect(
     categories.find(
       (category: { name: string }) => category.name === "E2E Met icoon",

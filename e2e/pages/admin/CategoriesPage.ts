@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 export class CategoriesPage {
   constructor(readonly page: Page) {}
   async goto() {
-    await this.page.goto("/admin/legends");
+    await this.page.goto("/admin/categories");
   }
   get dialog() {
     return this.page.getByRole("dialog");
