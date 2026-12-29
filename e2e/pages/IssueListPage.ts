@@ -14,4 +14,21 @@ export class IssueListPage {
   get empty() {
     return this.page.getByText("Geen gegevens beschikbaar", { exact: true });
   }
+  /** Rijen met een onderwerp, dus zonder de koprij. */
+  get rows() {
+    return this.page.locator("tbody tr");
+  }
+  button(name: string) {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+  dialog(text: string) {
+    return this.page.getByRole("dialog").filter({ hasText: text });
+  }
+  /** De bovenste paginering; onder de tabel staat dezelfde nog eens. */
+  pageButton(page: number) {
+    return this.page
+      .getByRole("navigation", { name: "Paginering" })
+      .first()
+      .getByRole("button", { name: `Ga naar pagina ${page}`, exact: true });
+  }
 }
