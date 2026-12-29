@@ -786,7 +786,7 @@ describe("Kaartlagen lezen bij de start", () => {
       config: {
         layers: [...defaultMapLayers.layers, defaultMapLayers.layers[0]],
       },
-      error: "/layers label komt vaker voor: Licht",
+      error: "label komt vaker voor: Licht",
     },
     {
       fault: "een dubbel label bij de overlays",
@@ -794,7 +794,15 @@ describe("Kaartlagen lezen bij de start", () => {
         ...defaultMapLayers,
         overlays: [defaultMapLayers.overlays[0], defaultMapLayers.overlays[0]],
       },
-      error: "/overlays label komt vaker voor: Fietspaden",
+      error: "label komt vaker voor: Fietspaden",
+    },
+    {
+      fault: "een overlay met de naam van een achtergrond",
+      config: {
+        ...defaultMapLayers,
+        overlays: [{ ...defaultMapLayers.overlays[0], label: "Licht" }],
+      },
+      error: "label komt vaker voor: Licht",
     },
   ])("meldt $fault", async ({ config: mapLayers, error }) => {
     expect(await errors(mapLayers)).toEqual([expect.stringContaining(error)]);
