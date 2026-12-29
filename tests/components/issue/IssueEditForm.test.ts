@@ -10,7 +10,7 @@
 // - useIssuesMethods: create/update/remove onthouden alleen de aanroep;
 //   getUniqueSlug geeft standaard de gevraagde slug terug (die is vrij);
 // - verbinding en locks: verbonden zolang `connected` waar is, nooit gelockt;
-// - navigateTo, useMatomoTracking en $fetch onthouden alleen de aanroep;
+// - navigateTo, useMatomoTracking, showError en $fetch onthouden alleen de aanroep;
 // - de pagina draait op https://issues.example.test, route /kaart/draft;
 // - ingelogd als "Tester".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +78,7 @@ const remove = vi.fn();
 const getUniqueSlug = vi.fn();
 const navigate = vi.fn();
 const trackEvent = vi.fn();
+const showError = vi.fn();
 const fetch = vi.fn();
 const refreshLock = vi.fn();
 const editing = ref(true);
@@ -107,6 +108,7 @@ beforeEach(() => {
   vi.stubGlobal("useIsEditing", () => ({ isEditing: editing }));
   vi.stubGlobal("useConnectionStatus", () => ({ isConnected: connected }));
   vi.stubGlobal("useMatomoTracking", () => ({ trackEvent }));
+  vi.stubGlobal("useSnackbar", () => ({ showError }));
   vi.stubGlobal("useUserSession", () => ({ user: ref({ name: "Tester" }) }));
   vi.stubGlobal("useTagsApi", () => ({ refreshTags: vi.fn() }));
   vi.stubGlobal("navigateTo", navigate);
@@ -128,10 +130,7 @@ afterEach(() => {
 
 let wrapper: VueWrapper | undefined;
 
-function mountEditor(
-  issue: Issue | NewIssue = draft(),
-  errorHandler?: () => void,
-) {
+function mountEditor(issue: Issue | NewIssue = draft()) {
   wrapper = mount(IssueEditForm, {
     // IssueEditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
     props: { modelValue: reactive(issue), dialog: true },
@@ -142,7 +141,6 @@ function mountEditor(
         CategorySelect: true,
         TagSelect: true,
       },
-      config: errorHandler ? { errorHandler } : {},
     },
   });
   return wrapper;
@@ -240,6 +238,43 @@ describe("nieuw onderwerp opslaan", () => {
       expect.stringContaining("#5"),
     );
   });
+
+  it("maakt bij twee keer snel opslaan één onderwerp aan", async () => {
+    mountEditor();
+    await titleInput().setValue("Changed");
+
+    const form = wrapper!.get("form");
+    await Promise.all([form.trigger("submit"), form.trigger("submit")]);
+    await flushPromises();
+
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("schakelt Opslaan uit zolang het opslaan loopt", async () => {
+    create.mockReturnValueOnce(new Promise(() => {}));
+    mountEditor();
+    await titleInput().setValue("Changed");
+
+    await submit();
+
+    expect(button("Opslaan").attributes("disabled")).toBeDefined();
+  });
+
+  it("kan na een mislukte poging opnieuw opslaan", async () => {
+    create.mockRejectedValueOnce(new Error("offline"));
+    mountEditor();
+    await titleInput().setValue("Changed");
+
+    await submit();
+    expect(showError).toHaveBeenCalledWith(
+      "Onderwerp kon niet worden opgeslagen",
+    );
+    expect(navigate).not.toHaveBeenCalled();
+
+    await submit();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith("/kaart/draft");
+  });
 });
 
 describe("bestaand onderwerp opslaan", () => {
@@ -266,14 +301,15 @@ describe("bestaand onderwerp opslaan", () => {
   });
 
   it("houdt de editor open met de wijzigingen als opslaan mislukt", async () => {
-    const errorHandler = vi.fn();
     update.mockRejectedValueOnce(new Error("offline"));
-    mountEditor(existingIssue(), errorHandler);
+    mountEditor(existingIssue());
 
     await titleInput().setValue("Keep me");
     await submit();
 
-    expect(errorHandler).toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      "Onderwerp kon niet worden opgeslagen",
+    );
     expect(editing.value).toBe(true);
     expect(wrapper!.emitted("update:dialog")).toBeUndefined();
     expect(titleInput().element.value).toBe("Keep me");
@@ -319,6 +355,19 @@ describe("verwijderen", () => {
 
     expect(remove).toHaveBeenCalledWith(EXISTING_ID);
     expect(navigate).toHaveBeenCalledWith("/kaart");
+  });
+
+  it("meldt dat verwijderen mislukt en blijft op de pagina", async () => {
+    remove.mockRejectedValueOnce(new Error("offline"));
+    mountEditor(existingIssue());
+
+    await dialogButton("Verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith(
+      "Onderwerp kon niet worden verwijderd",
+    );
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
 

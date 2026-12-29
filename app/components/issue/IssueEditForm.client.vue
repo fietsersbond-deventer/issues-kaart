@@ -157,6 +157,7 @@ const requestURL = useRequestURL();
 const isSlugValid = ref(true);
 const showDeleteDialog = ref(false);
 const deleting = ref(false);
+const isSaving = ref(false);
 useIssueEditLock(
   computed(() => (issue.value && "id" in issue.value ? issue.value.id : null)),
 );
@@ -196,7 +197,8 @@ const canSubmit = computed(() => {
     isModified.value &&
     isConnected.value &&
     isSlugValid.value &&
-    canEditByLock.value
+    canEditByLock.value &&
+    !isSaving.value
   );
 });
 
@@ -214,8 +216,20 @@ const { isConnected } = useConnectionStatus();
 const { trackEvent } = useMatomoTracking();
 const { user } = useUserSession();
 const { refreshTags } = useTagsApi();
+const { showError } = useSnackbar();
 
 async function onSubmit() {
+  if (isSaving.value) return;
+
+  isSaving.value = true;
+  try {
+    await saveIssue();
+  } finally {
+    isSaving.value = false;
+  }
+}
+
+async function saveIssue() {
   // Prevent submission if connection is lost or lock is lost
   if (!isConnected.value || !isSlugValid.value || !canEditByLock.value) {
     return;
@@ -224,7 +238,10 @@ async function onSubmit() {
   if (issue.value && valid.value) {
     const username = user.value?.name || "anonymous";
     if (isExistingIssue(issue.value)) {
-      const updatedIssue = await update(issue.value.id, issue.value);
+      const updatedIssue = await update(issue.value.id, issue.value).catch(
+        showSaveError,
+      );
+      if (!updatedIssue) return;
       await refreshTags();
       // Track issue modification in Matomo
       trackEvent(
@@ -246,7 +263,8 @@ async function onSubmit() {
         });
       }
     } else {
-      const result = await create(issue.value);
+      const result = await create(issue.value).catch(showSaveError);
+      if (!result) return;
       await refreshTags();
       if (isExistingIssue(result)) {
         // Track issue creation in Matomo
@@ -262,6 +280,11 @@ async function onSubmit() {
   }
   isEditing.value = false;
   showDialog.value = false;
+}
+
+function showSaveError(error: unknown) {
+  console.error("Error saving issue:", error);
+  showError("Onderwerp kon niet worden opgeslagen");
 }
 
 function onCancel() {
@@ -292,6 +315,9 @@ async function confirmDelete() {
     showDeleteDialog.value = false;
     showDialog.value = false;
     return navigateTo("/kaart");
+  } catch (error) {
+    console.error("Error deleting issue:", error);
+    showError("Onderwerp kon niet worden verwijderd");
   } finally {
     deleting.value = false;
   }
