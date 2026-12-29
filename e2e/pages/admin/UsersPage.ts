@@ -33,4 +33,10 @@ export class UsersPage {
       .getByRole("button", { name: "Opslaan", exact: true })
       .click();
   }
+  rowButton(username: string, name: string) {
+    return this.row(username).getByRole("button", { name, exact: true });
+  }
+  dialog(title: string) {
+    return this.page.getByRole("dialog").filter({ hasText: title });
+  }
 }

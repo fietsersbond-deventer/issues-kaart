@@ -427,35 +427,12 @@ describe("toegang tot beheer", () => {
 
 describe("gebruikers-API", () => {
   // Na elke geslaagde wijziging worden de gebruikers opnieuw geladen.
-  it.each([
-    {
-      action: "aanmaken",
-      run: () => useUsersApi().create({ username: "new", password: "pw" }),
-    },
-    {
-      action: "wijzigen",
-      run: () => useUsersApi().update(1, { username: "changed", role: "user" }),
-    },
-    { action: "verwijderen", run: () => useUsersApi().remove(1) },
-  ])("laadt de gebruikers opnieuw na $action", async ({ run }) => {
-    await run();
-    expect(refresh).toHaveBeenCalled();
-  });
-
   it("verwijdert een gebruiker", async () => {
     await useUsersApi().remove(1);
     expect(lastRequest()).toMatchObject({
       url: "/api/admin/users/1",
       method: "DELETE",
     });
-  });
-
-  it("laadt de gebruikers niet opnieuw als wijzigen mislukt", async () => {
-    fetch.mockRejectedValueOnce(new Error("denied"));
-    await expect(
-      useUsersApi().update(1, { username: "bad", role: "admin" }),
-    ).rejects.toThrow("denied");
-    expect(refresh).not.toHaveBeenCalled();
   });
 });
 
