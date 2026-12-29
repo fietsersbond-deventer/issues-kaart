@@ -402,6 +402,72 @@ describe("live-updates van het geselecteerde onderwerp", () => {
     expect(store.issue).toBeNull();
   });
 
+  it("toont het geopende onderwerp als het vorige tijdens het laden wijzigt", async () => {
+    const opening = deferNextFetch();
+    await setRouteId("ander-onderwerp");
+    const refreshOfPrevious = deferNextFetch();
+    receive(modifiedMessage());
+
+    opening.resolve({ ...loadedIssue, id: 2, title: "Ander onderwerp" });
+    await flushPromises();
+    refreshOfPrevious.resolve(loadedIssue);
+    await flushPromises();
+
+    expect(store.issue?.title).toBe("Ander onderwerp");
+  });
+
+  it("haalt het onderwerp opnieuw op als het tijdens het laden wijzigt", async () => {
+    const opening = deferNextFetch();
+    await setRouteId("ander-onderwerp");
+    receive(modifiedMessage(2));
+    fetchMock().mockResolvedValueOnce({
+      ...loadedIssue,
+      id: 2,
+      title: "Van een ander",
+    });
+
+    opening.resolve({ ...loadedIssue, id: 2, title: "Oude versie" });
+    await flushPromises();
+
+    expect(store.issue?.title).toBe("Van een ander");
+    expect(store.isOutdated).toBe(false);
+  });
+
+  it("is verouderd tot de nieuwe versie binnen is", async () => {
+    const refresh = deferNextFetch();
+    receive(modifiedMessage());
+    expect(store.isOutdated).toBe(true);
+
+    refresh.resolve(loadedIssue);
+    await flushPromises();
+
+    expect(store.isOutdated).toBe(false);
+  });
+
+  it("blijft verouderd als het ophalen mislukt, tot een nieuwe poging lukt", async () => {
+    fetchMock().mockRejectedValueOnce(new Error("offline"));
+    receive(modifiedMessage());
+    await flushPromises();
+    expect(store.isOutdated).toBe(true);
+    expect(store.refreshFailed).toBe(true);
+
+    await store.refreshIssue();
+
+    expect(store.isOutdated).toBe(false);
+    expect(store.refreshFailed).toBe(false);
+  });
+
+  it("is niet verouderd na het openen van een ander onderwerp", async () => {
+    fetchMock().mockRejectedValueOnce(new Error("offline"));
+    receive(modifiedMessage());
+    await flushPromises();
+
+    await openRoute("ander-onderwerp");
+
+    expect(store.isOutdated).toBe(false);
+    expect(store.refreshFailed).toBe(false);
+  });
+
   it("zoekt de categorie op", async () => {
     categories.value = [CYCLE_ROUTE];
     fetchMock().mockResolvedValueOnce({

@@ -16,11 +16,15 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
   const issue = ref<Issue | NewIssue | null>(null);
   const loadError = ref("");
-  // Het onderwerp is gewijzigd terwijl het bewerkt werd. Pas als het bewerken
-  // stopt, wordt het opnieuw opgehaald. Zo verdwijnt getypte tekst niet.
-  let isOutdated = false;
+  // Op de server staat een nieuwere versie dan hier. Begin dan niet met bewerken:
+  // opslaan zou de wijziging van een ander overschrijven.
+  const isOutdated = ref(false);
+  const refreshFailed = ref(false);
   // Alleen het laatste verzoek om het onderwerp te verversen telt.
   let latestRefresh = 0;
+  // Onderwerpen die wijzigden terwijl er een onderwerp laadde. Het antwoord kan
+  // dan nog de oude versie zijn.
+  const modifiedWhileLoading = new Set<number>();
 
   // Receive live updates for the selected issue
   const ws = useRealtime();
@@ -60,23 +64,39 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
    */
   async function refreshIssue() {
     const refresh = ++latestRefresh;
+    refreshFailed.value = false;
     const refreshed = await $fetch<Issue>(
       `/api/issues/${selectedId.value}`,
     ).catch(() => null);
-    if (!refreshed || refresh !== latestRefresh) return;
-    if (isEditing.value) isOutdated = true;
-    else issue.value = enrichIssueWithLegend(refreshed);
+    // Tijdens het bewerken blijft het onderwerp verouderd, zodat getypte tekst
+    // niet verdwijnt. Als het bewerken stopt, wordt het opnieuw opgehaald.
+    if (refresh !== latestRefresh || isEditing.value) return;
+    if (!refreshed) {
+      refreshFailed.value = true;
+      return;
+    }
+    issue.value = enrichIssueWithLegend(refreshed);
+    isOutdated.value = false;
+  }
+
+  /** Laat een lopend verzoek om te verversen vervallen: er komt een ander onderwerp. */
+  function resetRefresh() {
+    latestRefresh++;
+    modifiedWhileLoading.clear();
+    isOutdated.value = false;
+    refreshFailed.value = false;
   }
 
   // Subscribe to WebSocket messages
   const unsubscribe = ws.subscribe((parsed) => {
-    if (!selectedId.value) return;
-
     if (parsed.type === "issue-modified") {
-      // Only update if this is the issue we're viewing
-      if (parsed.payload.id === selectedId.value) {
-        if (isEditing.value) isOutdated = true;
-        else void refreshIssue();
+      // Only update the issue we're viewing. While another issue is loading,
+      // selectedId can still be the previous one, but issue is empty.
+      if (!issue.value) {
+        modifiedWhileLoading.add(parsed.payload.id);
+      } else if (parsed.payload.id === issue.value.id) {
+        isOutdated.value = true;
+        if (!isEditing.value) void refreshIssue();
       }
     } else if (parsed.type === "issue-deleted") {
       const deletedId = (
@@ -96,9 +116,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   });
 
   watch(isEditing, (editing) => {
-    if (editing || !isOutdated) return;
-    isOutdated = false;
-    void refreshIssue();
+    if (!editing && isOutdated.value) void refreshIssue();
   });
 
   // Cleanup subscription when the store is disposed. Not onUnmounted: in a
@@ -128,8 +146,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
       current = false;
     });
     loadError.value = "";
-    isOutdated = false;
-    latestRefresh++;
+    resetRefresh();
     if (newId === "new") {
       // The page may already have started the draft; keep what is typed.
       if (selectedId.value !== null || !isNewDraft()) startNewIssue();
@@ -158,6 +175,10 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
         if (current) {
           selectedId.value = loadedIssue.id;
           issue.value = enrichIssueWithLegend(loadedIssue);
+          if (modifiedWhileLoading.has(loadedIssue.id)) {
+            isOutdated.value = true;
+            void refreshIssue();
+          }
 
           // Redirect numeric IDs to slugs
           if (
@@ -224,8 +245,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
    */
   function startNewIssue() {
     selectedId.value = null;
-    isOutdated = false;
-    latestRefresh++;
+    resetRefresh();
     issue.value = createNewIssue();
     isEditing.value = true;
   }
@@ -244,6 +264,9 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     selectedId,
     issue,
     loadError,
+    isOutdated,
+    refreshFailed,
+    refreshIssue,
     startNewIssue,
   };
 });

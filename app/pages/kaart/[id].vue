@@ -28,6 +28,7 @@
             icon="mdi-pencil"
             variant="text"
             aria-label="Bewerken"
+            :disabled="isOutdated"
             @click="safeToggleEditing()"
           />
         </template>
@@ -51,6 +52,10 @@
     <v-alert v-if="loadError" type="error" class="ma-4">{{
       loadError
     }}</v-alert>
+    <v-alert v-if="refreshFailed" type="warning" class="ma-4">
+      De nieuwste versie kon niet worden geladen
+      <v-btn variant="text" @click="refreshIssue()">Opnieuw proberen</v-btn>
+    </v-alert>
     <div v-if="issue && isExistingIssue(issue)" class="pa-4">
       <IssueEditForm
         v-if="isEditing"
@@ -81,15 +86,18 @@ const { id } = route.params;
 const { loggedIn } = useUserSession();
 const showEditDialog = ref(false);
 const { isEditing, setEditing, toggleEditing } = useIsEditing();
-const { issue, loadError } = storeToRefs(useSelectedIssue());
+const selectedIssue = useSelectedIssue();
+const { issue, loadError, isOutdated, refreshFailed } =
+  storeToRefs(selectedIssue);
+const { refreshIssue } = selectedIssue;
 const { isConnected, isLockedByOther, canEdit } = useIssueEditAvailability(
   computed(() => (isExistingIssue(issue.value) ? issue.value.id : null)),
 );
 
 // Safe toggle function that checks connection
 function safeToggleEditing() {
-  // Prevent starting edit mode when connection is unsafe
-  if (!isEditing.value && !canEdit.value) {
+  // Prevent starting edit mode when connection is unsafe or the issue is outdated
+  if (!isEditing.value && (!canEdit.value || isOutdated.value)) {
     return;
   }
   toggleEditing();
