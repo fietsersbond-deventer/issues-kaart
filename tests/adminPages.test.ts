@@ -4,7 +4,8 @@
 // importwizard.
 //
 // Echt: de pagina's, en bij de importwizard ook de vier stapcomponenten,
-// readImportFile en useImportImages, en bij gebruikers useRoles. Nep: Vuetify (eenvoudige stubs), de
+// readImportFile en useImportImages, bij gebruikers useRoles en bij teksten
+// formatDbTimestamp. Nep: Vuetify (eenvoudige stubs), de
 // stores en API's (useTagsApi, useCategories, useUsersApi, useAdminTexts,
 // useImportApi, useAdminSections; create/update/remove zijn gedeelde mocks) en de
 // onderdelen van een pagina die elders getest worden (UserForm, de
@@ -29,6 +30,7 @@ import ImportConfirmStep from "../app/components/import/ImportConfirmStep.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
 import { useRoles } from "../app/composables/useRoles";
+import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 
 // ---------------------------------------------------------------------------
 // Nep-onderdelen
@@ -680,13 +682,16 @@ describe("tekstbeheer", () => {
     { key: "2", text: `<p>${longText}</p>`, text_type: "url" },
   ].map((entry) => ({
     ...entry,
-    updated_at: "2026-01-01",
+    // UTC, zoals SQLite de tijd bewaart; tekst 1 is in de zomer gewijzigd.
+    updated_at:
+      entry.key === "1" ? "2026-07-15 10:00:00" : "2026-01-15 10:00:00",
     updated_by_name: null,
   }));
 
   beforeEach(() => {
     refresh.mockReset();
     vi.stubGlobal("useAdminTexts", () => ({ data: ref(texts), refresh }));
+    vi.stubGlobal("formatDbTimestamp", formatDbTimestamp);
     wrapper = mount(TextsPage, {
       global: { stubs, directives: { tooltip: () => {} } },
     });
@@ -707,6 +712,16 @@ describe("tekstbeheer", () => {
   ])("toont het type van tekst $key als '$label'", ({ key, label }) => {
     expect(row(key).text()).toContain(label);
   });
+
+  it.each([
+    { season: "winter", key: "0", shown: "11:00" },
+    { season: "zomer", key: "1", shown: "12:00" },
+  ])(
+    "toont een wijziging om 10:00 UTC in de $season als $shown",
+    ({ key, shown }) => {
+      expect(row(key).text()).toContain(shown);
+    },
+  );
 
   it("toont een korte tekst zonder HTML als voorbeeld", () => {
     expect(row("0").text()).toContain(shortText);

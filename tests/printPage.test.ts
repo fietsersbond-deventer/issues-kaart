@@ -22,7 +22,7 @@ import { usePrintOrientation } from "../app/composables/usePrintOrientation";
 import PrintPage from "../app/pages/lijst/afdrukken.vue";
 import QrCode from "../app/components/QrCode.vue";
 import { getContrastColor } from "../app/utils/getContrastColor";
-import { parseDbTimestamp } from "../app/utils/parseDbTimestamp";
+import { formatDbTimestamp } from "../app/utils/formatDbTimestamp";
 import { useFilterQuery } from "../app/composables/useFilterQuery";
 import { useListQuery } from "../app/composables/useListQuery";
 
@@ -46,7 +46,7 @@ beforeEach(() => {
   vi.stubGlobal("useRuntimeConfig", () => ({
     public: { organization: { name: ORGANIZATION_NAME } },
   }));
-  vi.stubGlobal("parseDbTimestamp", parseDbTimestamp);
+  vi.stubGlobal("formatDbTimestamp", formatDbTimestamp);
   route.query = {};
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useFilterQuery", useFilterQuery);
