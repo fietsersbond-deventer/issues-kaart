@@ -478,8 +478,8 @@ describe("categorieën", () => {
     expect(getCategory(undefined)).toBeUndefined();
   });
 
-  it("vraagt op welke onderwerpen elke categorie gebruiken", async () => {
-    await (await categoriesApi()).getUsage();
+  it("vraagt op welke categorieën in gebruik zijn", async () => {
+    await (await categoriesApi()).getUsedIds();
     expect(lastRequest()).toMatchObject({
       url: "/api/admin/categories/usage",
     });

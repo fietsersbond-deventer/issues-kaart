@@ -5,28 +5,9 @@
         >{{ category?.name }} verwijderen?</v-card-title
       >
       <v-card-text v-if="error">
-        <v-alert density="compact" type="error" variant="outlined" class="mb-3">
+        <v-alert density="compact" type="error" variant="outlined">
           {{ error }}
         </v-alert>
-        <div
-          v-if="
-            category && (usage[category.id]?.used_by_issues.length ?? 0) > 0
-          "
-        >
-          <div class="text-subtitle-1 mb-2">
-            Deze categorie wordt gebruikt door de volgende meldingen:
-          </div>
-          <v-list density="compact">
-            <v-list-item
-              v-for="issue in usage[category.id]?.used_by_issues || []"
-              :key="issue.id"
-              :to="`/kaart/${issue.slug || issue.id}`"
-              class="px-0"
-            >
-              <v-list-item-title>{{ issue.title }}</v-list-item-title>
-            </v-list-item>
-          </v-list>
-        </div>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -49,14 +30,12 @@
 
 <script setup lang="ts">
 import type { Category } from "~~/shared/types/Category";
-import type { CategoryUsage } from "~/composables/useCategories";
 
 const modelValue = defineModel<boolean>("modelValue");
 
 defineProps<{
   category: Category | null;
   error: string;
-  usage: CategoryUsage;
 }>();
 
 const emit = defineEmits<{

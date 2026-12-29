@@ -28,16 +28,18 @@
           <v-btn icon variant="text" size="small" @click="emit('edit', item)">
             <v-icon>mdi-pencil</v-icon>
           </v-btn>
-          <v-tooltip :text="getUsageText(item)">
+          <v-tooltip
+            :text="isUsed(item) ? 'Deze categorie wordt gebruikt' : ''"
+          >
             <template #activator="{ props: tooltipProps }">
               <v-btn
                 icon
                 variant="text"
                 size="small"
                 color="error"
-                :class="hasUsage(item) ? 'disabled' : ''"
+                :class="isUsed(item) ? 'disabled' : ''"
                 v-bind="tooltipProps"
-                @click="if (!hasUsage(item)) emit('delete', item);"
+                @click="if (!isUsed(item)) emit('delete', item);"
               >
                 <v-icon>mdi-delete</v-icon>
               </v-btn>
@@ -51,27 +53,19 @@
 
 <script setup lang="ts">
 import type { Category } from "~~/shared/types/Category";
-import type { CategoryUsage } from "~/composables/useCategories";
 
-const { usage } = defineProps<{
+const { usedIds } = defineProps<{
   categories: Category[];
-  usage: CategoryUsage;
+  /** Categorieën die in gebruik zijn en dus niet verwijderd kunnen worden. */
+  usedIds: number[];
 }>();
 
 const emit = defineEmits<{
   (e: "edit" | "delete", category: Category): void;
 }>();
 
-function hasUsage(item: Category) {
-  if (!item?.id) return false;
-  return (usage?.[item.id]?.usage_count ?? 0) > 0;
-}
-
-function getUsageText(item: Category) {
-  if (!item?.id) return "";
-  const count = usage?.[item.id]?.usage_count;
-  if (!count) return "";
-  return `Deze categorie wordt gebruikt`;
+function isUsed(item: Category) {
+  return usedIds.includes(item.id);
 }
 </script>
 

@@ -13,7 +13,7 @@
       <v-col cols="12">
         <CategoryTable
           :categories="categories || []"
-          :usage="categoryUsage"
+          :used-ids="usedIds"
           @edit="editItem"
           @delete="confirmDelete"
         />
@@ -26,7 +26,6 @@
       v-model="dialogDelete"
       :category="itemToDelete"
       :error="deleteError"
-      :usage="categoryUsage"
       @confirm="deleteItem"
     />
   </v-container>
@@ -34,14 +33,13 @@
 
 <script setup lang="ts">
 import type { Category } from "~~/shared/types/Category";
-import type { CategoryUsage } from "~/composables/useCategories";
 
 useTitle("Categorieën");
 
 const categoriesStore = useCategories();
-const { getUsage, create, update, remove } = categoriesStore;
+const { getUsedIds, create, update, remove } = categoriesStore;
 const { categories } = storeToRefs(categoriesStore);
-const categoryUsage = ref<CategoryUsage>({});
+const usedIds = ref<number[]>([]);
 const dialog = ref(false);
 const dialogDelete = ref(false);
 const itemToDelete = ref<Category | null>(null);
@@ -49,7 +47,7 @@ const deleteError = ref<string>("");
 const editedCategory = ref<Category | undefined>();
 
 onMounted(async () => {
-  categoryUsage.value = await getUsage();
+  usedIds.value = await getUsedIds();
 });
 
 function editItem(item: Category) {
