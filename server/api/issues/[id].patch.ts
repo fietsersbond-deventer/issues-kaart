@@ -99,11 +99,6 @@ export default defineEventHandler(async (event) => {
     updateFields.push(`slug = ?`);
     values.push("");
   }
-  if (updates.description !== undefined) {
-    // De waarden volgen in de transactie, samen met het opslaan van de foto's.
-    updateFields.push("description = ?", "plain_text = ?", "image_version = ?");
-    values.push("", "", null);
-  }
   if (updates.category_id !== undefined) {
     updateFields.push(`category_id = ?`);
     values.push(updates.category_id);
@@ -117,9 +112,6 @@ export default defineEventHandler(async (event) => {
   updateFields.push("updated_by_user_id = ?");
   values.push(event.context.user?.id ?? null);
   updateFields.push("updated_at = CURRENT_TIMESTAMP");
-
-  // Add the ID as the last parameter
-  values.push(issueId);
 
   requireTagCreation(event, db, updates.tags);
   const { changes, normalizedTags, createsTags } = withTransaction(db, () => {
@@ -144,9 +136,12 @@ export default defineEventHandler(async (event) => {
         ? null
         : prepareIssueDescription(db, updates.description);
     if (prepared) {
-      values.splice(
-        updateFields.indexOf("description = ?"),
-        3,
+      updateFields.push(
+        "description = ?",
+        "plain_text = ?",
+        "image_version = ?",
+      );
+      values.push(
         prepared.description,
         prepared.plain_text,
         prepared.image_version,
@@ -155,7 +150,7 @@ export default defineEventHandler(async (event) => {
 
     const { changes } = db
       .prepare(`UPDATE issues SET ${updateFields.join(", ")} WHERE id = ?`)
-      .run(...values);
+      .run(...values, issueId);
     if (prepared && changes > 0) {
       linkImagesToIssue(db, issueId, prepared.description);
     }

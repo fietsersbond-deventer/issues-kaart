@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { H3Event } from "h3";
 import { getDb } from "./db";
+import { ATTRIBUTION_VERSION } from "./googleAttribution";
 import { parseImageVariant } from "~~/shared/utils/imageVariants";
 
 /**
@@ -34,5 +35,5 @@ export function imageCacheKey(event: H3Event): string {
     .get(id) as { image_version: string | null } | undefined;
   const version = row?.image_version ?? "none";
 
-  return `image_${readableHost}_${hash(host).slice(0, 8)}_${hash(`${id}:${variant}:${version}`)}`;
+  return `image_${readableHost}_${hash(host).slice(0, 8)}_${hash(`${id}:${variant}:${version}:${ATTRIBUTION_VERSION}`)}`;
 }

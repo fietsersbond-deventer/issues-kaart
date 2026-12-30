@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { getDb } from "~~/server/utils/db";
+import { ATTRIBUTION_VERSION } from "~~/server/utils/googleAttribution";
 import { readImage } from "~~/server/utils/readImage";
 import { imageCacheKey } from "~~/server/utils/imageCacheKey";
 import {
@@ -72,7 +73,9 @@ export default defineCachedEventHandler(
 
     // De ETag omvat de bron en de uitvoerinstellingen.
     const etag = `"${createHash("sha256")
-      .update(`jpeg-inside-${width}x${height}-${maxBytes ?? ""}-v1:`)
+      .update(
+        `jpeg-inside-${width}x${height}-${maxBytes ?? ""}-v${ATTRIBUTION_VERSION}:`,
+      )
       .update(hash)
       .digest("hex")}"`;
     setResponseHeader(event, "ETag", etag);
