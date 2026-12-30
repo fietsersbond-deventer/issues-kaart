@@ -529,7 +529,7 @@ describe("foto op zijn eigen adres", () => {
     expect(await requestStoredImage(hash)).toEqual(Buffer.from("hello"));
     expect(responseHeader("Content-Type")).toBe("image/png");
     expect(responseHeader("Cache-Control")).toBe(
-      "public, max-age=31536000, immutable",
+      "private, max-age=31536000, immutable",
     );
   });
 
@@ -582,7 +582,7 @@ describe("bronvermelding in Street View-foto's", () => {
       150,
     );
     expect(responseHeader("Content-Type")).toBe("image/jpeg");
-    expect(responseHeader("Cache-Control")).toBe("public, max-age=86400");
+    expect(responseHeader("Cache-Control")).toBe("private, max-age=86400");
   });
 
   it.each([

@@ -11,12 +11,14 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Content-Type", image.mimeType);
   // Het adres is de hash van de opgeslagen foto, dus die verandert nooit. De
   // vermelding in een Street View-foto kan wel veranderen.
+  // private: bij het antwoord kan een sessiecookie zitten, en die mag niet in
+  // een gedeelde cache komen.
   setResponseHeader(
     event,
     "Cache-Control",
     image.isStreetView
-      ? "public, max-age=86400"
-      : "public, max-age=31536000, immutable",
+      ? "private, max-age=86400"
+      : "private, max-age=31536000, immutable",
   );
   return image.data;
 });
