@@ -14,6 +14,9 @@ export class CategoriesPage {
   get name() {
     return this.dialog.getByLabel("Naam", { exact: true });
   }
+  get iconSearch() {
+    return this.dialog.getByLabel("Zoek iconen", { exact: true });
+  }
   /** Knop van een icoon in de iconenkiezer. */
   iconButton(icon: string) {
     return this.dialog.getByRole("button", { name: icon, exact: true });

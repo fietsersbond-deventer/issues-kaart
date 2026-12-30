@@ -143,3 +143,23 @@ test("3 — mobile editor remains usable", async ({ app, page }) => {
   await collapse.click();
   await expect(handle).toBeVisible();
 });
+
+test("de browser vraagt iconen nooit bij Iconify, ook niet als de eigen server uitvalt", async ({
+  app,
+  page,
+}) => {
+  const iconifyRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("iconify.design"))
+      iconifyRequests.push(request.url());
+  });
+  await page.route("**/api/_nuxt_icon/**", (route) => route.abort());
+  const failedIcons = page.waitForRequest("**/api/_nuxt_icon/**");
+
+  await app.issueMap.goto(101);
+  await failedIcons;
+  // Iconify probeert na 750 ms de volgende server; wacht ruim langer.
+  await page.waitForTimeout(2_000);
+
+  expect(iconifyRequests).toEqual([]);
+});

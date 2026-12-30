@@ -7,7 +7,7 @@
 // - streetViewEmbedBlot: leert Quill het Street View-blok kennen.
 //
 // Nep zijn:
-// - fetch (MDI-metadata) en $fetch (zoeken bij Iconify);
+// - $fetch: de lijst met MDI-iconen van de eigen server en zoeken bij Iconify;
 // - @iconify/vue loadIcon: geeft een icoon van 32 bij 16;
 // - canvas en Image: de canvas onthoudt de getekende cirkels, Image laadt
 //   meteen (of faalt meteen);
@@ -81,28 +81,26 @@ describe("IconSelector", () => {
     template: '<div><slot name="activator" :props="{}" /><slot /></div>',
   });
 
-  const iconifySearch = vi.fn();
+  const fetchMock = vi.fn();
   let wrapper: VueWrapper;
 
   /**
-   * De MDI-metadata bevat 40 iconen mdi-bike-0 … mdi-bike-39. Iconify vindt
+   * De MDI-lijst bevat 40 iconen mdi-bike-0 … mdi-bike-39. Iconify vindt
    * bij elke zoekvraag mdi:bike-1 en tabler:bike.
    */
   async function mountSelector(modelValue?: string) {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        json: async () =>
-          Array.from({ length: ICON_COUNT }, (_, index) => ({
-            name: `bike-${index}`,
-            tags: [index % 2 ? "bike" : "transport"],
-            aliases: ["cycle"],
-          })),
-      }),
+    const mdiIcons = Array.from({ length: ICON_COUNT }, (_, index) => ({
+      name: `mdi-bike-${index}`,
+      tags: [index % 2 ? "bike" : "transport"],
+      aliases: ["cycle"],
+    }));
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (url: string) =>
+      url === "/api/icons/mdi"
+        ? mdiIcons
+        : { icons: ["mdi:bike-1", "tabler:bike"] },
     );
-    iconifySearch.mockReset();
-    iconifySearch.mockResolvedValue({ icons: ["mdi:bike-1", "tabler:bike"] });
-    vi.stubGlobal("$fetch", iconifySearch);
+    vi.stubGlobal("$fetch", fetchMock);
     wrapper = mount(IconSelector, {
       props: { modelValue },
       global: {
@@ -156,7 +154,7 @@ describe("IconSelector", () => {
   it("toont een getypte Iconify-naam en de zoekresultaten van Iconify", async () => {
     await mountSelector();
     await search("tabler:bike");
-    expect(iconifySearch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       "https://api.iconify.design/search",
       { query: { query: "tabler:bike", limit: 999 } },
     );

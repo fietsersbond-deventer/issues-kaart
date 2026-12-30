@@ -310,20 +310,15 @@ test("iconenkiezer: iconen blijven staan en zijn te kiezen voor een categorie", 
   page,
   request,
 }) => {
-  // De lijst met MDI-iconen komt van GitHub; hier vervangen door drie iconen.
-  await page.route("https://raw.githubusercontent.com/**", (route) =>
-    route.fulfill({
-      json: [{ name: "bike" }, { name: "car" }, { name: "tree" }],
-    }),
-  );
   await app.loginPage.login("admin@example.test");
   await app.categories.goto();
   await app.categories.create();
   await app.categories.name.fill("E2E Met icoon");
-  await expect(app.categories.iconButton("mdi-tree")).toBeVisible();
+  await app.categories.iconSearch.fill("mdi-bike");
+  await expect(app.categories.iconButton("mdi-bike-fast")).toBeVisible();
   // Iconen verdwenen eerder pas kort nadat ze getoond werden.
   await page.waitForTimeout(1_000);
-  for (const icon of ["mdi-bike", "mdi-car", "mdi-tree"])
+  for (const icon of ["mdi-bike", "mdi-bike-fast"])
     await expect(
       app.categories.iconButton(icon).locator(".iconify"),
     ).toBeVisible();
