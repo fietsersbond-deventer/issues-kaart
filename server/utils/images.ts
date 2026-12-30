@@ -65,6 +65,57 @@ export function linkImagesToIssue(
   for (const hash of findImageHashes(description)) linkImage.run(issueId, hash);
 }
 
+/** De hashes van alle foto's die in een tekst op de site staan. */
+function getUsedHashes(db: DatabaseSync): Set<string> {
+  const texts = db
+    .prepare(
+      `SELECT description AS html FROM issues
+       UNION ALL SELECT body FROM comments WHERE deleted_at IS NULL
+       UNION ALL SELECT text FROM text`,
+    )
+    .all() as { html: string | null }[];
+  return new Set(texts.flatMap(({ html }) => findImageHashes(html ?? "")));
+}
+
+/** De hashes van bewaarde foto's die uit de tekst van dit onderwerp zijn gehaald. */
+export function getRemovedImages(db: DatabaseSync, issueId: number): string[] {
+  const linked = db
+    .prepare(
+      `SELECT image_hash AS hash, description FROM issue_images
+       JOIN issues ON issues.id = issue_id
+       WHERE issue_id = ? ORDER BY issue_images.rowid`,
+    )
+    .all(issueId) as { hash: string; description: string | null }[];
+  const shown = findImageHashes(linked[0]?.description ?? "");
+  return linked.map(({ hash }) => hash).filter((hash) => !shown.includes(hash));
+}
+
+/**
+ * Haalt een weggehaalde foto definitief weg bij dit onderwerp. De foto zelf
+ * blijft bestaan zolang een ander onderwerp of een andere tekst hem nodig heeft.
+ * Geeft false als de foto niet bij de weggehaalde foto's van dit onderwerp hoort.
+ */
+export function deleteRemovedImage(
+  db: DatabaseSync,
+  issueId: number,
+  hash: string,
+): boolean {
+  return withTransaction(db, () => {
+    if (!getRemovedImages(db, issueId).includes(hash)) return false;
+
+    db.prepare(
+      "DELETE FROM issue_images WHERE issue_id = ? AND image_hash = ?",
+    ).run(issueId, hash);
+    if (!getUsedHashes(db).has(hash)) {
+      db.prepare(
+        `DELETE FROM images WHERE hash = ?
+         AND NOT EXISTS (SELECT 1 FROM issue_images WHERE image_hash = hash)`,
+      ).run(hash);
+    }
+    return true;
+  });
+}
+
 /**
  * Zoekt in alle teksten welke foto's nog gebruikt worden, houdt bij sinds
  * wanneer een foto ongebruikt is en verwijdert hem na 90 dagen.
@@ -74,17 +125,7 @@ export function cleanUpImages(db: DatabaseSync, now = new Date()) {
   keepSince.setUTCDate(keepSince.getUTCDate() - KEEP_UNUSED_DAYS);
 
   withTransaction(db, () => {
-    const texts = db
-      .prepare(
-        `SELECT description AS html FROM issues
-         UNION ALL SELECT body FROM comments WHERE deleted_at IS NULL
-         UNION ALL SELECT text FROM text`,
-      )
-      .all() as { html: string | null }[];
-    const used = new Set(
-      texts.flatMap(({ html }) => findImageHashes(html ?? "")),
-    );
-
+    const used = getUsedHashes(db);
     const markUsed = db.prepare(
       "UPDATE images SET unused_since = NULL WHERE hash = ?",
     );

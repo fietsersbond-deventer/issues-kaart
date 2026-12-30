@@ -87,6 +87,8 @@ let routes: {
   searchLocations: typeof import("../server/api/issues/search-locations.get").default;
   print: typeof import("../server/api/issues/print.get").default;
   updatedBy: typeof import("../server/api/issues/[id]/updated-by.get").default;
+  removedImages: typeof import("../server/api/issues/[id]/removed-images/index.get").default;
+  deleteRemovedImage: typeof import("../server/api/issues/[id]/removed-images/[hash].delete").default;
 };
 let commentRoutes: {
   create: typeof import("../server/api/issues/[id]/comments/index.post").default;
@@ -136,6 +138,12 @@ beforeEach(async () => {
     print: (await import("../server/api/issues/print.get")).default,
     updatedBy: (await import("../server/api/issues/[id]/updated-by.get"))
       .default,
+    removedImages: (
+      await import("../server/api/issues/[id]/removed-images/index.get")
+    ).default,
+    deleteRemovedImage: (
+      await import("../server/api/issues/[id]/removed-images/[hash].delete")
+    ).default,
   };
   commentRoutes = {
     create: (await import("../server/api/issues/[id]/comments/index.post"))
@@ -1009,6 +1017,121 @@ describe("opgeslagen foto's", () => {
 
     expect(updated.body).toBe(STORED_PHOTO);
     expect(storedPhotos()).toEqual(["hello"]);
+  });
+
+  describe("verwijderde foto's van een onderwerp", () => {
+    /** Slaat een onderwerp op met de foto en daarna zonder. */
+    async function createIssueWithRemovedPhoto() {
+      const issue = await createIssueWith(PHOTO);
+      await updateIssue({ description: NO_PHOTO });
+      return issue;
+    }
+
+    function removedPhotos() {
+      return routes.removedImages(harness.event);
+    }
+
+    /** Verwijdert de foto "hello" definitief bij het onderwerp in de route-URL. */
+    function deletePhoto() {
+      harness.input.params.hash = imageVersion(IMAGE_DATA_URL);
+      return routes.deleteRemovedImage(harness.event);
+    }
+
+    it("toont een foto die uit de tekst is gehaald", async () => {
+      await createIssueWithRemovedPhoto();
+
+      expect(await removedPhotos()).toEqual([imageVersion(IMAGE_DATA_URL)]);
+    });
+
+    it("toont alleen wat niet meer in de tekst staat", async () => {
+      await createIssueWith(`${PHOTO}<img src="${OTHER_IMAGE_DATA_URL}">`);
+
+      await updateIssue({ description: STORED_PHOTO });
+
+      expect(await removedPhotos()).toEqual([
+        imageVersion(OTHER_IMAGE_DATA_URL),
+      ]);
+    });
+
+    it("toont een teruggezette foto niet meer", async () => {
+      await createIssueWithRemovedPhoto();
+
+      await updateIssue({ description: STORED_PHOTO });
+
+      expect(await removedPhotos()).toEqual([]);
+    });
+
+    it("toont geen foto's van een ander onderwerp", async () => {
+      await createIssueWithRemovedPhoto();
+      await createIssueWith(NO_PHOTO);
+
+      expect(await removedPhotos()).toEqual([]);
+    });
+
+    it("verwijdert een foto definitief", async () => {
+      await createIssueWithRemovedPhoto();
+
+      await deletePhoto();
+
+      expect(await removedPhotos()).toEqual([]);
+      expect(storedPhotos()).toEqual([]);
+    });
+
+    it("bewaart de foto als die nog in een ander onderwerp staat", async () => {
+      const other = await createIssueWith(PHOTO);
+      await createIssueWithRemovedPhoto();
+
+      await deletePhoto();
+
+      expect(await removedPhotos()).toEqual([]);
+      expect(storedPhotos()).toEqual(["hello"]);
+      expect(linkedIssueIds()).toEqual([other.id]);
+    });
+
+    it("bewaart de foto als die ook bij een ander onderwerp is weggehaald", async () => {
+      const other = await createIssueWithRemovedPhoto();
+      await createIssueWithRemovedPhoto();
+
+      await deletePhoto();
+
+      setId(other.id);
+      expect(await removedPhotos()).toEqual([imageVersion(IMAGE_DATA_URL)]);
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("bewaart de foto als die nog in een opmerking staat", async () => {
+      const issue = await createIssueWithRemovedPhoto();
+      await addComment(issue.id!, PHOTO);
+
+      await deletePhoto();
+
+      expect(await removedPhotos()).toEqual([]);
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("weigert een foto te verwijderen die nog in de tekst staat", async () => {
+      const issue = await createIssueWith(PHOTO);
+
+      await expect(deletePhoto()).rejects.toMatchObject({ statusCode: 404 });
+
+      expect(storedPhotos()).toEqual(["hello"]);
+      expect(linkedIssueIds()).toEqual([issue.id]);
+    });
+
+    it("weigert het tonen door een bezoeker met 401", async () => {
+      await createIssueWithRemovedPhoto();
+      setUser(null);
+
+      await expect(removedPhotos()).rejects.toMatchObject({ statusCode: 401 });
+    });
+
+    it("weigert het verwijderen door een bezoeker met 401", async () => {
+      await createIssueWithRemovedPhoto();
+      setUser(null);
+
+      await expect(deletePhoto()).rejects.toMatchObject({ statusCode: 401 });
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
   });
 
   describe("opruimen", () => {
