@@ -35,8 +35,6 @@
 <script setup lang="ts">
 import { QuillEditor } from "@vueup/vue-quill";
 import "@vueup/vue-quill/dist/vue-quill.snow.css";
-import EditorLinkDialog from "~/components/editor/EditorLinkDialog.vue";
-import EditorStreetViewDialog from "~/components/editor/EditorStreetViewDialog.vue";
 import {
   ensureStreetViewEmbedBlotRegistered,
   insertStreetViewIntoQuill,

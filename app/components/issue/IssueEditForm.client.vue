@@ -140,8 +140,6 @@
 <script setup lang="ts">
 // .client: quill-image-compress (via quillConfig) kan niet op de server laden. Zonder
 // .client geeft /kaart/new bij rechtstreeks openen een fout 500.
-import Editor from "~/components/editor/Editor.vue";
-import IssueDeleteDialog from "~/components/issue/IssueDeleteDialog.vue";
 import {
   isExistingIssue,
   type Issue,

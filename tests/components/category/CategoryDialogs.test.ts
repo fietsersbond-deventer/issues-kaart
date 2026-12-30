@@ -13,6 +13,7 @@ import { defineComponent } from "vue";
 import CategoryDialog from "../../../app/components/category/CategoryDialog.vue";
 import CategoryDeleteDialog from "../../../app/components/category/CategoryDeleteDialog.vue";
 import CategoryTable from "../../../app/components/category/CategoryTable.vue";
+import CategoryColorPicker from "../../../app/components/category/CategoryColorPicker.vue";
 import { DEFAULT_CATEGORY_COLOR } from "../../../shared/utils/categoryColors";
 import { vueGlobals } from "../../helpers/vue";
 import { Field, Slot, uiStubs } from "../../helpers/ui";
@@ -97,7 +98,7 @@ describe("categorievenster", () => {
   async function mountDialog(category?: Category) {
     wrapper = mount(CategoryDialog, {
       props: { modelValue: true, category },
-      global: { stubs },
+      global: { components: { CategoryColorPicker }, stubs },
     });
     await flushPromises();
   }

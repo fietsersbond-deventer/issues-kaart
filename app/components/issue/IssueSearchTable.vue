@@ -188,7 +188,6 @@
 <script setup lang="ts">
 import { useMediaQuery } from "@vueuse/core";
 import { NuxtLink } from "#components";
-import CategoryChip from "~/components/category/CategoryChip.vue";
 import type { IssueEditAvailability } from "~/composables/useIssueLocks";
 import type { IssueSearchItem } from "~~/shared/types/IssueSearch";
 import { thumbnailUrl } from "~/utils/thumbnailUrl";

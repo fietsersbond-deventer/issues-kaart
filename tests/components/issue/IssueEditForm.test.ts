@@ -18,8 +18,10 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, reactive, ref } from "vue";
 import { vueGlobals } from "../../helpers/vue";
 import { Field, Form, uiStubs } from "../../helpers/ui";
+import { editorComponents } from "../../helpers/editor";
 import type { Issue, NewIssue } from "../../../shared/types/Issue";
 import IssueEditForm from "../../../app/components/issue/IssueEditForm.client.vue";
+import IssueDeleteDialog from "../../../app/components/issue/IssueDeleteDialog.vue";
 import EditorStreetViewDialog from "../../../app/components/editor/EditorStreetViewDialog.vue";
 import SlugInput from "../../../app/components/SlugInput.vue";
 
@@ -138,6 +140,10 @@ function mountEditor(issue: Issue | NewIssue = draft(), props = {}) {
     // IssueEditForm wijzigt velden van het model zelf, zoals de parent met een reactief object.
     props: { modelValue: reactive(issue), dialog: true, ...props },
     global: {
+      components: {
+        IssueDeleteDialog,
+        ...editorComponents,
+      },
       stubs: {
         ...uiStubs,
         SlugInput,

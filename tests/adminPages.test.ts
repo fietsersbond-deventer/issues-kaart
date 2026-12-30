@@ -31,6 +31,9 @@ import ImportSourceStep from "../app/components/import/ImportSourceStep.vue";
 import ImportSettingsStep from "../app/components/import/ImportSettingsStep.vue";
 import ImportCategoryStep from "../app/components/import/ImportCategoryStep.vue";
 import ImportConfirmStep from "../app/components/import/ImportConfirmStep.vue";
+import ImportTagTable from "../app/components/import/ImportTagTable.vue";
+import ImportValueLabel from "../app/components/import/ImportValueLabel.vue";
+import CategoryColorPicker from "../app/components/category/CategoryColorPicker.vue";
 import { readImportFile } from "../app/utils/readImportFile";
 import { useImportImages } from "../app/composables/useImportImages";
 import { useImportMappings } from "../app/composables/useImportMappings";
@@ -917,6 +920,9 @@ describe("importwizard", () => {
     ImportSettingsStep,
     ImportCategoryStep,
     ImportConfirmStep,
+    ImportTagTable,
+    ImportValueLabel,
+    CategoryColorPicker,
   };
   const navigate = vi.fn();
   const downloadImage = vi.fn();

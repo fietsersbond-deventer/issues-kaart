@@ -98,9 +98,6 @@
 import type { Category } from "~~/shared/types/Category";
 import type { ImportCategoryRow } from "~/types/ImportCategoryRow";
 import type { ImportTagRow } from "~/types/ImportTagRow";
-import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
-import ImportTagTable from "~/components/import/ImportTagTable.vue";
-import ImportValueLabel from "~/components/import/ImportValueLabel.vue";
 
 const {
   categoryField,

@@ -83,9 +83,7 @@ import {
   sanitizeDescriptionHtml,
   sanitizeDescriptionOptions,
 } from "~~/shared/utils/sanitizeDescriptionOptions";
-import Editor from "~/components/editor/Editor.vue";
 import { descriptionToolbar } from "~/utils/descriptionToolbar";
-import CategoryColorPicker from "~/components/category/CategoryColorPicker.vue";
 import { DEFAULT_CATEGORY_COLOR } from "~~/shared/utils/categoryColors";
 import {
   createIconCanvasDataUrl,

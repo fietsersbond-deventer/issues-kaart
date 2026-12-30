@@ -12,6 +12,7 @@ import {
 import { defineComponent, ref } from "vue";
 import { vueGlobals } from "../../helpers/vue";
 import { uiStubs } from "../../helpers/ui";
+import { editorComponents } from "../../helpers/editor";
 import IssueCommentEditor from "../../../app/components/issue/IssueCommentEditor.client.vue";
 
 vi.mock("@vueup/vue-quill", () => ({
@@ -66,6 +67,7 @@ describe("IssueCommentEditor", () => {
     wrapper = mount(IssueCommentEditor, {
       props: { modelValue: "", ...props },
       global: {
+        components: editorComponents,
         stubs: {
           ...stubs,
           QuillEditor: defineComponent({

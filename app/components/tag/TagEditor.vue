@@ -86,7 +86,6 @@
 import type { Tag } from "~~/shared/types/Tag";
 import { sanitizeDescriptionOptions } from "~~/shared/utils/sanitizeDescriptionOptions";
 import { normalizeTagSlug } from "~~/shared/utils/slug";
-import Editor from "~/components/editor/Editor.vue";
 import { descriptionToolbar } from "~/utils/descriptionToolbar";
 
 type TagForm = {
