@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 //
 // Tests voor het bewerkformulier van een onderwerp (IssueEditForm.client.vue) met
-// de echte SlugInput, EditorStreetViewDialog en IssueDeleteDialog.
+// de echte SlugInput, EditorStreetViewDialog, IssueDeleteDialog en
+// IssueRemovedImages.
 //
 // Nep zijn:
 // - de Vuetify-componenten: eenvoudige HTML-stubs uit helpers/ui; dialogen
 //   zijn daardoor altijd zichtbaar (de bevestigknop staat onderaan de pagina);
 // - de Quill-editor en de tag- en categoriekeuze: lege stubs;
 // - useIssuesMethods: create/update/remove onthouden alleen de aanroep;
-//   getUniqueSlug geeft standaard de gevraagde slug terug (die is vrij);
+//   getUniqueSlug geeft standaard de gevraagde slug terug (die is vrij) en
+//   getRemovedImages een lege lijst;
+// - confirm: de gebruiker kiest standaard OK;
 // - verbinding en locks: verbonden zolang `connected` waar is, nooit gelockt;
 // - navigateTo, useMatomoTracking, showError en $fetch onthouden alleen de aanroep;
 // - de pagina draait op https://issues.example.test, route /kaart/draft;
@@ -22,6 +25,7 @@ import { editorComponents } from "../../helpers/editor";
 import type { Issue, NewIssue } from "../../../shared/types/Issue";
 import IssueEditForm from "../../../app/components/issue/IssueEditForm.client.vue";
 import IssueDeleteDialog from "../../../app/components/issue/IssueDeleteDialog.vue";
+import IssueRemovedImages from "../../../app/components/issue/IssueRemovedImages.vue";
 import EditorStreetViewDialog from "../../../app/components/editor/EditorStreetViewDialog.vue";
 import SlugInput from "../../../app/components/SlugInput.vue";
 
@@ -78,6 +82,9 @@ const update = vi.fn();
 const create = vi.fn();
 const remove = vi.fn();
 const getUniqueSlug = vi.fn();
+const getRemovedImages = vi.fn();
+const deleteRemovedImage = vi.fn();
+const confirmDelete = vi.fn();
 const navigate = vi.fn();
 const trackEvent = vi.fn();
 const showError = vi.fn();
@@ -91,6 +98,10 @@ beforeEach(() => {
   vueGlobals();
   vi.clearAllMocks();
   getUniqueSlug.mockImplementation(async (slug: string) => ({ slug }));
+  getRemovedImages.mockReset().mockResolvedValue([]);
+  deleteRemovedImage.mockReset();
+  confirmDelete.mockReset().mockReturnValue(true);
+  vi.stubGlobal("confirm", confirmDelete);
   editing.value = true;
   connected.value = true;
   currentRoute.value = { path: "/kaart/draft" };
@@ -100,6 +111,8 @@ beforeEach(() => {
     create,
     getUniqueSlug,
     remove,
+    getRemovedImages,
+    deleteRemovedImage,
   }));
   vi.stubGlobal("useIssueEditLock", vi.fn());
   vi.stubGlobal("useIssueLocks", () => ({ refreshLock }));
@@ -142,6 +155,7 @@ function mountEditor(issue: Issue | NewIssue = draft(), props = {}) {
     global: {
       components: {
         IssueDeleteDialog,
+        IssueRemovedImages,
         ...editorComponents,
       },
       stubs: {
@@ -606,5 +620,106 @@ describe("Street View toevoegen", () => {
       'class="streetview-embed"',
     );
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("verwijderde foto's", () => {
+  const PHOTO = "/api/images/aaa";
+  const OTHER_PHOTO = "/api/images/bbb";
+
+  /** Opent een bestaand onderwerp waaruit de foto's aaa en bbb zijn gehaald. */
+  async function openIssueWithRemovedPhotos() {
+    getRemovedImages.mockResolvedValue(["aaa", "bbb"]);
+    const issue = reactive(existingIssue());
+    mountEditor(issue);
+    await flushPromises();
+    return issue;
+  }
+
+  function shownPhotos() {
+    return wrapper!.findAll("img").map((img) => img.attributes("src"));
+  }
+
+  it("toont de foto's die uit het onderwerp zijn gehaald", async () => {
+    await openIssueWithRemovedPhotos();
+
+    expect(getRemovedImages).toHaveBeenCalledWith(EXISTING_ID);
+    expect(shownPhotos()).toEqual([PHOTO, OTHER_PHOTO]);
+  });
+
+  it("toont niets als er geen foto's zijn weggehaald", async () => {
+    mountEditor(existingIssue());
+    await flushPromises();
+
+    expect(wrapper!.text()).not.toContain("Verwijderde foto's");
+  });
+
+  it("zoekt bij een nieuw onderwerp niet naar verwijderde foto's", async () => {
+    mountEditor(draft());
+    await flushPromises();
+
+    expect(getRemovedImages).not.toHaveBeenCalled();
+  });
+
+  it("zet een foto terug onderaan de beschrijving", async () => {
+    const issue = await openIssueWithRemovedPhotos();
+
+    await button("Terugzetten").trigger("click");
+
+    expect(issue.description).toBe(`text<p><img src="${PHOTO}"></p>`);
+    expect(shownPhotos()).toEqual([OTHER_PHOTO]);
+  });
+
+  it("kan een teruggezette foto opslaan", async () => {
+    await openIssueWithRemovedPhotos();
+    expect(button("Opslaan").attributes("disabled")).toBeDefined();
+
+    await button("Terugzetten").trigger("click");
+
+    expect(button("Opslaan").attributes("disabled")).toBeUndefined();
+  });
+
+  it("verwijdert een foto definitief na bevestiging", async () => {
+    await openIssueWithRemovedPhotos();
+
+    await button("Definitief verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(deleteRemovedImage).toHaveBeenCalledWith(EXISTING_ID, "aaa");
+    expect(shownPhotos()).toEqual([OTHER_PHOTO]);
+  });
+
+  it("verwijdert niets zonder bevestiging", async () => {
+    confirmDelete.mockReturnValue(false);
+    await openIssueWithRemovedPhotos();
+
+    await button("Definitief verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(deleteRemovedImage).not.toHaveBeenCalled();
+    expect(shownPhotos()).toEqual([PHOTO, OTHER_PHOTO]);
+  });
+
+  it("houdt de foto in de lijst en meldt het als verwijderen mislukt", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    deleteRemovedImage.mockRejectedValue(new Error("offline"));
+    await openIssueWithRemovedPhotos();
+
+    await button("Definitief verwijderen").trigger("click");
+    await flushPromises();
+
+    expect(shownPhotos()).toEqual([PHOTO, OTHER_PHOTO]);
+    expect(showError).toHaveBeenCalledWith("Foto kon niet worden verwijderd");
+  });
+
+  it("meldt dat de foto's niet geladen konden worden", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    getRemovedImages.mockRejectedValue(new Error("offline"));
+    mountEditor(existingIssue());
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith(
+      "Verwijderde foto's konden niet worden geladen",
+    );
   });
 });

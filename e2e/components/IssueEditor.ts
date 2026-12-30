@@ -8,6 +8,9 @@ export class IssueEditor {
   get description() {
     return this.page.locator(".edit-form .ql-editor");
   }
+  get removedPhotos() {
+    return this.page.getByRole("region", { name: "Verwijderde foto's" });
+  }
   get requiredTitle() {
     return this.page.getByText("Titel is verplicht", { exact: true });
   }

@@ -147,6 +147,19 @@ describe("onderwerpen-API", () => {
     });
   });
 
+  it("haalt de verwijderde foto's van een onderwerp op", async () => {
+    await useIssuesMethods().getRemovedImages(1);
+    expect(fetch).toHaveBeenLastCalledWith("/api/issues/1/removed-images");
+  });
+
+  it("verwijdert een foto van een onderwerp definitief", async () => {
+    await useIssuesMethods().deleteRemovedImage(1, "abc");
+    expect(lastRequest()).toMatchObject({
+      url: "/api/issues/1/removed-images/abc",
+      method: "DELETE",
+    });
+  });
+
   it("geeft de URL van de afbeelding van een onderwerp", () => {
     expect(useIssuesMethods().getImageUrl(4)).toBe("/api/issues/4/image");
   });

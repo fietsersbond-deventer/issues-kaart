@@ -70,6 +70,11 @@
                 >
                   Beschrijving is verplicht
                 </div>
+                <IssueRemovedImages
+                  v-if="isExistingIssue(issue)"
+                  v-model:description="issue.description"
+                  :issue-id="issue.id"
+                />
               </div>
             </v-col>
 

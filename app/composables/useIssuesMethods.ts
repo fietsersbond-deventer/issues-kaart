@@ -58,6 +58,17 @@ export function useIssuesMethods() {
     });
   }
 
+  /** De hashes van de foto's die uit de opgeslagen tekst zijn gehaald. */
+  function getRemovedImages(id: number) {
+    return $fetch<string[]>(`/api/issues/${id}/removed-images`);
+  }
+
+  async function deleteRemovedImage(id: number, hash: string) {
+    await $fetch(`/api/issues/${id}/removed-images/${hash}`, {
+      method: "DELETE",
+    });
+  }
+
   function getImageUrl(id: number): string {
     return `/api/issues/${id}/image`;
   }
@@ -70,6 +81,8 @@ export function useIssuesMethods() {
     getUniqueSlug,
     remove,
     removeMany,
+    getRemovedImages,
+    deleteRemovedImage,
     getImageUrl,
   };
 }
