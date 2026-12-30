@@ -36,9 +36,8 @@ import {
   fakeLookup,
 } from "../../helpers/importData";
 
-vi.mock("../../../server/utils/db", () => ({ getDb: () => db }));
-
 let db: DatabaseSync;
+vi.mock("../../../server/utils/db", () => ({ getDb: () => db }));
 vi.mock("node:dns/promises", () => ({
   lookup: (host: string) => fakeLookup(host),
 }));
