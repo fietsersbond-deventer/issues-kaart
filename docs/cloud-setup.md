@@ -63,8 +63,11 @@ en bewaart dat resultaat in de Nitro-cache. Browsers bewaren zo'n foto een dag.
 
 Migratie `0030_store_images` zet bestaande base64-foto's om. Maak vóór die deploy
 een back-up van elke database: een oudere versie van de app kan de nieuwe teksten
-niet tonen, dus terug kan alleen met de back-up. Het databasebestand wordt pas
-kleiner na `VACUUM`.
+niet tonen, dus terug kan alleen met de back-up.
+
+Na nieuwe migraties verkleint `runMigrations` het databasebestand met `VACUUM`.
+Daarvoor is tijdelijk tot twee keer de databasegrootte aan vrije schijfruimte nodig.
+Lukt het niet, dan staat dat in de log en start de server gewoon.
 
 De afbeelding van een onderwerp, de eerste foto uit de omschrijving, staat ook op
 `/api/issues/<id>/image`. Zonder parameters levert dat het origineel. Met de
