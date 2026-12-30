@@ -390,16 +390,55 @@ describe("migratierunner", () => {
     ).toEqual([{ issue_id: 1, tag: "bus" }]);
   });
 
-  it("wordt bij het opstarten van de server uitgevoerd door de Nitro-plugin", async () => {
-    vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
-    try {
-      const plugin = (await import("../server/plugins/run-migrations")).default;
-      await plugin({} as never);
-    } finally {
-      vi.unstubAllGlobals();
+  describe("bij het opstarten van de server", () => {
+    /**
+     * Start de plugins voor de migraties en het opruimen van foto's, zoals Nitro
+     * dat doet. Nep: de hooks van Nitro; ze voeren elke geregistreerde functie uit.
+     */
+    async function startPlugins() {
+      const registered: { name: string; action: () => void }[] = [];
+      const hooks = {
+        hook: (name: string, action: () => void) =>
+          registered.push({ name, action }),
+        callHook: async (called: string) =>
+          registered
+            .filter(({ name }) => name === called)
+            .forEach(({ action }) => action()),
+      };
+      vi.stubGlobal("defineNitroPlugin", <T>(plugin: T) => plugin);
+      try {
+        const cleanUpImages = (
+          await import("../server/plugins/clean-up-images")
+        ).default;
+        const runMigrations = (await import("../server/plugins/run-migrations"))
+          .default;
+        cleanUpImages({ hooks } as never);
+        await runMigrations({ hooks } as never);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     }
 
-    expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+    it("worden alle migraties uitgevoerd", async () => {
+      await startPlugins();
+
+      expect(readDatabase(appliedMigrationCount)).toBe(migrationFiles.length);
+    });
+
+    it("worden daarna foto's opgeruimd die te lang ongebruikt zijn", async () => {
+      await runMigrations();
+      readDatabase((db) =>
+        db.exec(
+          "INSERT INTO images (hash, mime_type, data, unused_since) VALUES ('a', 'image/png', x'00', '2000-01-01T00:00:00.000Z')",
+        ),
+      );
+
+      await startPlugins();
+
+      expect(
+        readDatabase((db) => db.prepare("SELECT hash FROM images").all()),
+      ).toEqual([]);
+    });
   });
 });
 
