@@ -12,6 +12,7 @@ import {
   parseFeatureCollection,
 } from "~~/shared/utils/geojsonImport";
 import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
+import { linkImagesToIssue } from "~~/server/utils/images";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
 import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
@@ -278,7 +279,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
     for (const issue of issues) {
       // Images are added one issue at a time to keep memory use low.
       const resolved = resolveImportImages(issue.description);
-      const prepared = prepareIssueDescription(resolved);
+      const prepared = prepareIssueDescription(db, resolved);
       // Counted for the report shown after the import.
       const imagesAfter = countImages(prepared.description);
       report.images += imagesAfter;
@@ -294,6 +295,7 @@ export default defineEventHandler(async (event): Promise<ImportResult> => {
         JSON.stringify(issue.geometry),
         user?.id ?? null,
       );
+      linkImagesToIssue(db, Number(lastInsertRowid), prepared.description);
       // The import tag first, so the per-issue tag limit never drops it.
       replaceTagsForIssue(db, Number(lastInsertRowid), [
         importTag.tag,

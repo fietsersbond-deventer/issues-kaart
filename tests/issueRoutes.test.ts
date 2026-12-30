@@ -17,6 +17,7 @@ import {
   seed,
 } from "./helpers/server";
 import { getEmitter } from "../server/utils/getEmitter";
+import { cleanUpImages } from "../server/utils/images";
 
 let db: DatabaseSync;
 vi.mock("../server/utils/db", () => ({ getDb: () => db }));
@@ -31,9 +32,15 @@ const geometry = { type: "Point", coordinates: [6.1, 52.2] };
 const IMAGE_DATA_URL = "data:image/png;base64,aGVsbG8=";
 const OTHER_IMAGE_DATA_URL = "data:image/png;base64,bmV3";
 
-/** De afbeeldingsversie is de SHA-256-hash van de data-URL. */
+/** De afbeeldingsversie is de SHA-256-hash van de foto zelf. */
 function imageVersion(dataUrl: string) {
-  return createHash("sha256").update(dataUrl).digest("hex");
+  const data = Buffer.from(dataUrl.split(",")[1]!, "base64");
+  return createHash("sha256").update(data).digest("hex");
+}
+
+/** Het adres waarmee een opgeslagen foto in de tekst staat. */
+function imageAddress(dataUrl = IMAGE_DATA_URL) {
+  return `/api/images/${imageVersion(dataUrl)}`;
 }
 
 function imageUrl(issueId: number, dataUrl = IMAGE_DATA_URL) {
@@ -890,6 +897,212 @@ describe("slugs", () => {
   });
 });
 
+describe("opgeslagen foto's", () => {
+  const PHOTO = `<img src="${IMAGE_DATA_URL}" />`;
+  const STORED_PHOTO = `<img src="${imageAddress()}" />`;
+  const NO_PHOTO = "<p>Zonder foto</p>";
+
+  /** De inhoud van alle foto's in de database, als tekst. */
+  function storedPhotos() {
+    return db
+      .prepare("SELECT data FROM images")
+      .all()
+      .map(({ data }) => Buffer.from(data as Uint8Array).toString());
+  }
+
+  /** De onderwerpen waarin een foto staat of heeft gestaan. */
+  function linkedIssueIds() {
+    return db
+      .prepare("SELECT issue_id FROM issue_images ORDER BY issue_id")
+      .all()
+      .map(({ issue_id }) => issue_id);
+  }
+
+  async function createIssueWith(description: string) {
+    setBody(validIssueBody({ description }));
+    const issue = await routes.create(harness.event);
+    setId(issue.id);
+    return issue;
+  }
+
+  it("bewaart de foto apart en zet het adres in de tekst", async () => {
+    const issue = await createIssueWith(PHOTO);
+
+    expect(issue.description).toBe(STORED_PHOTO);
+    expect(storedPhotos()).toEqual(["hello"]);
+  });
+
+  it("bewaart een nieuwe foto ook bij het wijzigen", async () => {
+    await createIssueWith(NO_PHOTO);
+
+    const updated = await updateIssue({ description: PHOTO });
+
+    expect(updated.description).toBe(STORED_PHOTO);
+    expect(storedPhotos()).toEqual(["hello"]);
+  });
+
+  it("laat een adres ongewijzigd bij opnieuw opslaan", async () => {
+    await createIssueWith(PHOTO);
+
+    const updated = await updateIssue({ description: STORED_PHOTO });
+
+    expect(updated.description).toBe(STORED_PHOTO);
+  });
+
+  it("bewaart dezelfde foto in twee onderwerpen één keer", async () => {
+    const first = await createIssueWith(PHOTO);
+    const second = await createIssueWith(PHOTO);
+
+    expect(storedPhotos()).toEqual(["hello"]);
+    expect(linkedIssueIds()).toEqual([first.id, second.id]);
+  });
+
+  it("onthoudt in welk onderwerp een weggehaalde foto stond", async () => {
+    const issue = await createIssueWith(PHOTO);
+
+    await updateIssue({ description: NO_PHOTO });
+
+    expect(linkedIssueIds()).toEqual([issue.id]);
+  });
+
+  // Een browser plakt een gekopieerde foto met het volledige adres.
+  it("maakt het volledige adres van een eigen foto weer kort", async () => {
+    await createIssueWith(PHOTO);
+
+    const copy = await createIssueWith(
+      `<img src="https://kaart.example.test${imageAddress()}">`,
+    );
+
+    expect(copy.description).toBe(STORED_PHOTO);
+  });
+
+  it("laat het adres van een foto van een andere site staan", async () => {
+    const html = `<img src="https://andere.example.test${imageAddress()}" />`;
+
+    expect((await createIssueWith(html)).description).toBe(html);
+  });
+
+  it("bewaart geen foto als het opslaan mislukt", async () => {
+    // Een onbekende categorie wordt pas door de database geweigerd.
+    setBody(validIssueBody({ description: PHOTO, category_id: 999 }));
+
+    await expect(routes.create(harness.event)).rejects.toThrow();
+    expect(storedPhotos()).toEqual([]);
+  });
+
+  it("bewaart de foto van een nieuwe en een gewijzigde opmerking apart", async () => {
+    const issue = await createIssueWith(NO_PHOTO);
+
+    const comment = await addComment(issue.id!, PHOTO);
+    setId(comment.id);
+    setBody({ body: `<img src="${OTHER_IMAGE_DATA_URL}">` });
+    const updated = await commentRoutes.update(harness.event);
+
+    expect(comment.body).toBe(STORED_PHOTO);
+    expect(updated.body).toBe(
+      `<img src="${imageAddress(OTHER_IMAGE_DATA_URL)}" />`,
+    );
+    expect(storedPhotos().sort()).toEqual(["hello", "new"]);
+  });
+
+  describe("opruimen", () => {
+    const FIRST_DAY = new Date("2026-01-01T12:00:00Z");
+    /** 89 en 91 dagen na de eerste dag: net binnen en net na de 90 dagen. */
+    const DAY_89 = new Date("2026-03-31T12:00:00Z");
+    const DAY_91 = new Date("2026-04-02T12:00:00Z");
+
+    it("bewaart een foto die nog in een onderwerp staat", async () => {
+      await createIssueWith(PHOTO);
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("bewaart een weggehaalde foto 90 dagen", async () => {
+      await createIssueWith(PHOTO);
+      await updateIssue({ description: NO_PHOTO });
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_89);
+
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("verwijdert een weggehaalde foto na 90 dagen", async () => {
+      await createIssueWith(PHOTO);
+      await updateIssue({ description: NO_PHOTO });
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual([]);
+      expect(linkedIssueIds()).toEqual([]);
+    });
+
+    it("begint opnieuw te tellen als de foto tussendoor weer is gebruikt", async () => {
+      await createIssueWith(PHOTO);
+      await updateIssue({ description: NO_PHOTO });
+      cleanUpImages(db, FIRST_DAY);
+      await updateIssue({ description: STORED_PHOTO });
+      cleanUpImages(db, DAY_89);
+      await updateIssue({ description: NO_PHOTO });
+
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("bewaart de foto van een verwijderd onderwerp ook 90 dagen", async () => {
+      await createIssueWith(PHOTO);
+      await routes.remove(harness.event);
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_89);
+      expect(storedPhotos()).toEqual(["hello"]);
+
+      cleanUpImages(db, DAY_91);
+      expect(storedPhotos()).toEqual([]);
+    });
+
+    it("telt een opmerking als gebruik", async () => {
+      const issue = await createIssueWith(NO_PHOTO);
+      await addComment(issue.id!, PHOTO);
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+
+    it("telt een verwijderde opmerking niet als gebruik", async () => {
+      const issue = await createIssueWith(NO_PHOTO);
+      const comment = await addComment(issue.id!, PHOTO);
+      setId(comment.id);
+      await commentRoutes.remove(harness.event);
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual([]);
+    });
+
+    it("telt een sitetekst als gebruik", async () => {
+      await createIssueWith(PHOTO);
+      await updateIssue({ description: NO_PHOTO });
+      db.prepare("UPDATE text SET text = ? WHERE key = 'intro.content'").run(
+        STORED_PHOTO,
+      );
+
+      cleanUpImages(db, FIRST_DAY);
+      cleanUpImages(db, DAY_91);
+
+      expect(storedPhotos()).toEqual(["hello"]);
+    });
+  });
+});
+
 describe("afbeeldingsversie", () => {
   it("staat in de URL van een nieuw onderwerp en in de melding", async () => {
     const created = await createIssue();
@@ -1308,15 +1521,17 @@ describe("zoeken", () => {
       expect((await search({ search: "Nieuwetekst" })).total).toBe(1);
     });
 
-    it("zoekt niet in de data van een foto of in opmaak", async () => {
+    it("zoekt niet in het adres van een foto of in opmaak", async () => {
       const commented = await createIssue();
       await addComment(
         commented.id!,
-        '<p><strong>Foto</strong><img src="data:image/png;base64,AAwegAAA"></p>',
+        `<p><strong>Foto</strong><img src="${IMAGE_DATA_URL}"></p>`,
       );
-      expect((await storedComment(commented.id!))!.body).toContain("AAwegAAA");
+      expect((await storedComment(commented.id!))!.body).toContain(
+        "/api/images/",
+      );
 
-      expect((await search({ search: "weg" })).total).toBe(0);
+      expect((await search({ search: "images" })).total).toBe(0);
       expect((await search({ search: "strong" })).total).toBe(0);
       expect((await search({ search: "foto" })).total).toBe(1);
     });

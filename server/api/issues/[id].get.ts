@@ -1,6 +1,6 @@
 import { getDb } from "~~/server/utils/db";
 import { requireIssueId } from "~~/server/utils/requireIssueId";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import { getIssueImageUrl } from "~~/server/utils/issueImageUrl";
 import { getTagsForIssueId } from "~~/server/utils/issueTags";
 
 type IssueRow = {

@@ -1,6 +1,6 @@
 import { getLastCommentsForIssueIds } from "~~/server/utils/comments";
 import { getDb } from "~~/server/utils/db";
-import { issueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/issueImageUrl";
 import { getTagsForIssueIds } from "~~/server/utils/issueTags";
 import type { PrintIssue } from "~~/shared/types/Issue";
 import { getPlainText } from "~~/shared/utils/getPlainText";

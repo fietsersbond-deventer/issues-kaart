@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { getDb } from "~~/server/utils/db";
-import { extractImageUrl } from "~~/server/utils/extractImageUrl";
+import { readImage } from "~~/server/utils/readImage";
 import { imageCacheKey } from "~~/server/utils/imageCacheKey";
 import {
   IMAGE_VARIANTS,
@@ -37,41 +37,31 @@ export default defineCachedEventHandler(
     }
 
     const db = getDb();
-    const row = db
-      .prepare("SELECT description FROM issues WHERE id = ?")
-      .get(id) as { description: string } | undefined;
+    const issue = db
+      .prepare("SELECT image_version FROM issues WHERE id = ?")
+      .get(id) as { image_version: string | null } | undefined;
 
-    if (!row) {
+    if (!issue) {
       throw createError({
         statusCode: 404,
         message: `Issue with ID ${id} not found`,
       });
     }
 
-    // Extract the image data URL from the description
-    const dataUrl = extractImageUrl(row.description);
+    const hash = issue.image_version;
+    const image = hash && (await readImage(db, hash));
 
-    if (!dataUrl) {
+    if (!image) {
       throw createError({
         statusCode: 404,
         message: `No image found for issue ${id}`,
       });
     }
 
-    // Parse the data URL to extract mime type and base64 data
-    const match = dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/]+={0,2})$/);
-
-    if (!match) {
-      throw createError({
-        statusCode: 500,
-        message: `Invalid image data format for issue ${id}`,
-      });
-    }
-
-    const source = Buffer.from(match[2]!, "base64");
+    const source = image.data;
 
     if (variantName === "original") {
-      setResponseHeader(event, "Content-Type", match[1]!);
+      setResponseHeader(event, "Content-Type", image.mimeType);
       setResponseHeader(event, "Cache-Control", "public, max-age=3600");
       return source;
     }
@@ -83,7 +73,7 @@ export default defineCachedEventHandler(
     // De ETag omvat de bron en de uitvoerinstellingen.
     const etag = `"${createHash("sha256")
       .update(`jpeg-inside-${width}x${height}-${maxBytes ?? ""}-v1:`)
-      .update(dataUrl)
+      .update(hash)
       .digest("hex")}"`;
     setResponseHeader(event, "ETag", etag);
     setResponseHeader(

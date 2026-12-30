@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { issueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/issueImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 
 type IssueRow = {
@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
 
     includeGeometry = validFields.includes("geometry");
   } else {
-    // Zonder description: daarin staan afbeeldingen als base64, dus die is groot.
+    // Zonder description: die kan lang zijn en is hier niet nodig.
     selectFields = `i.id, i.slug, i.title, i.image_version, i.category_id, i.geometry, i.created_at`;
     includeImageUrl = true; // Include imageUrl processing for full data
     includeTags = true;

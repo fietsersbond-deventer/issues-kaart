@@ -79,6 +79,15 @@ it("laat links en afbeeldingen standaard staan, maar verwijdert scripts", async 
   expect(shownContent()).toBe(allowed);
 });
 
+it("laat het adres van een opgeslagen foto ongewijzigd", async () => {
+  const html = `<p>Tekst</p><img src="/api/images/${"a".repeat(64)}" />`;
+  mountEditor({ modelValue: html });
+
+  await leaveEditor();
+
+  expect(shownContent()).toBe(html);
+});
+
 describe("met de regels voor omschrijvingen", () => {
   const sanitizeOptions = sanitizeDescriptionOptions;
 

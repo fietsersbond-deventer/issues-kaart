@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createError } from "h3";
 import type { Comment } from "~~/shared/types/Comment";
+import { storeImages } from "~~/server/utils/images";
+import { withTransaction } from "~~/server/utils/withTransaction";
 import { getPlainText } from "~~/shared/utils/getPlainText";
 import { sanitizeHtml } from "~~/shared/utils/sanitizeHtml";
 
@@ -198,17 +200,19 @@ export function createComment(
     });
   }
 
-  const result = db
-    .prepare(
-      `INSERT INTO comments (issue_id, author_id, body, plain_text)
-       VALUES (?, ?, ?, ?)`,
-    )
-    .run(
-      input.issue_id,
-      input.author_id,
-      sanitizedBody,
-      getPlainText(sanitizedBody),
-    );
+  const result = withTransaction(db, () =>
+    db
+      .prepare(
+        `INSERT INTO comments (issue_id, author_id, body, plain_text)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(
+        input.issue_id,
+        input.author_id,
+        storeImages(db, sanitizedBody),
+        getPlainText(sanitizedBody),
+      ),
+  );
 
   const commentId = Number(result.lastInsertRowid);
   const created = getCommentById(db, commentId);
@@ -256,11 +260,15 @@ export function updateComment(
     });
   }
 
-  db.prepare(
-    `UPDATE comments
-     SET body = ?, plain_text = ?, updated_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
-  ).run(sanitizedBody, getPlainText(sanitizedBody), id);
+  withTransaction(db, () =>
+    db
+      .prepare(
+        `UPDATE comments
+         SET body = ?, plain_text = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+      )
+      .run(storeImages(db, sanitizedBody), getPlainText(sanitizedBody), id),
+  );
 
   const updated = getCommentById(db, id);
   if (!updated) {

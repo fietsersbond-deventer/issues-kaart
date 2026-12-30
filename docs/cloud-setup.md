@@ -48,9 +48,27 @@ wordt de sitemap maximaal 60 seconden gecachet; een nieuwe build is niet nodig.
 Beheer, login, wachtwoordherstel en nieuwe concepten worden niet opgenomen.
 `/robots.txt` verwijst naar de sitemap op hetzelfde domein.
 
-Er is één image-endpoint: `/api/issues/<id>/image`. Zonder parameters levert het
-de originele afbeelding (detailscherm). Met de optionele queryparameters `width`,
-`height` en `maxBytes` verkleint Sharp de eerste opgeslagen afbeelding
+Foto's uit onderwerpen en opmerkingen staan als bytes in de tabel `images`. In de
+tekst staat alleen het adres `/api/images/<SHA-256-hash>`; dezelfde foto wordt één
+keer opgeslagen. De editor stuurt nieuwe foto's als base64 mee; de server haalt ze
+bij het opslaan uit de tekst (`server/utils/images.ts`). De inhoud achter een adres
+verandert nooit, dus browsers mogen de foto onbeperkt bewaren. `issue_images`
+onthoudt in welke onderwerpen een foto staat of heeft gestaan. Bij het starten en
+daarna dagelijks zoekt de server welke foto's nergens meer in staan; na 90 dagen
+zonder gebruik worden ze verwijderd.
+
+Een foto uit een Street View-blok heeft `source = 'streetview'`. De database bewaart
+het origineel; de server zet "© Google" erin bij het tonen (`server/utils/readImage.ts`)
+en bewaart dat resultaat in de Nitro-cache. Browsers bewaren zo'n foto een dag.
+
+Migratie `0030_store_images` zet bestaande base64-foto's om. Maak vóór die deploy
+een back-up van elke database: een oudere versie van de app kan de nieuwe teksten
+niet tonen, dus terug kan alleen met de back-up. Het databasebestand wordt pas
+kleiner na `VACUUM`.
+
+De afbeelding van een onderwerp, de eerste foto uit de omschrijving, staat ook op
+`/api/issues/<id>/image`. Zonder parameters levert dat het origineel. Met de
+queryparameters `width`, `height` en `maxBytes` verkleint Sharp die afbeelding
 proportioneel en levert JPEG; elke parametercombinatie wordt apart gecachet.
 Lijst en kaart gebruiken `width=300&height=300` (thumbnails), socialmediapreviews
 `width=1200&height=630&maxBytes=1000000`. Er wordt niets bijgesneden of vergroot.

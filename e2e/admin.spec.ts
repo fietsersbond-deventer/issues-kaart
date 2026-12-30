@@ -225,7 +225,7 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
     (row: { title: string }) => row.title === "E2E Rotonde",
   );
   expect(crossing.category_id).toBe(created.id);
-  expect(crossing.description).toContain('src="data:image/jpeg;base64,');
+  expect(crossing.description).toContain('src="/api/images/');
   expect(roundabout.category_id).toBe(existing.id);
   expect(crossing.tags).toEqual(expect.arrayContaining(["e2e-urgent"]));
   // Both issues carry the import tag, so the import can be found afterwards.

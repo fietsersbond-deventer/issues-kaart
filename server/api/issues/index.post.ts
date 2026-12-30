@@ -2,6 +2,7 @@ import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
 import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
+import { linkImagesToIssue } from "~~/server/utils/images";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
@@ -9,7 +10,7 @@ import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { hasUnknownTags, replaceTagsForIssue } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
-import { issueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/issueImageUrl";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -51,8 +52,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const prepared = prepareIssueDescription(description);
-
   // Validate GeoJSON
   try {
     if (!booleanValid(geometry)) {
@@ -74,23 +73,29 @@ export default defineEventHandler(async (event) => {
   const insertStmt = db.prepare(
     "INSERT INTO issues (title, slug, description, plain_text, image_version, category_id, geometry, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
   );
-  const { issueId, normalizedTags, createsTags } = withTransaction(db, () => {
-    const uniqueSlug = createUniqueIssueSlug(db, slug?.trim() || title);
-    const { lastInsertRowid } = insertStmt.run(
-      title,
-      uniqueSlug,
-      prepared.description,
-      prepared.plain_text,
-      prepared.image_version,
-      category_id,
-      JSON.stringify(geometry),
-      updatedByUserId,
-    );
-    const issueId = Number(lastInsertRowid);
-    const createsTags = hasUnknownTags(db, tags);
-    const normalizedTags = replaceTagsForIssue(db, issueId, tags ?? []);
-    return { issueId, normalizedTags, createsTags };
-  });
+  const { issueId, imageUrl, normalizedTags, createsTags } = withTransaction(
+    db,
+    () => {
+      const prepared = prepareIssueDescription(db, description);
+      const uniqueSlug = createUniqueIssueSlug(db, slug?.trim() || title);
+      const { lastInsertRowid } = insertStmt.run(
+        title,
+        uniqueSlug,
+        prepared.description,
+        prepared.plain_text,
+        prepared.image_version,
+        category_id,
+        JSON.stringify(geometry),
+        updatedByUserId,
+      );
+      const issueId = Number(lastInsertRowid);
+      linkImagesToIssue(db, issueId, prepared.description);
+      const imageUrl = issueImageUrl(issueId, prepared.image_version);
+      const createsTags = hasUnknownTags(db, tags);
+      const normalizedTags = replaceTagsForIssue(db, issueId, tags ?? []);
+      return { issueId, imageUrl, normalizedTags, createsTags };
+    },
+  );
 
   const selectStmt = db.prepare(
     "SELECT id, slug, title, description, category_id, geometry, created_at, COALESCE(updated_at, created_at) AS updated_at FROM issues WHERE id = ?",
@@ -103,8 +108,6 @@ export default defineEventHandler(async (event) => {
       message: "Failed to fetch created issue",
     });
   }
-
-  const imageUrl = issueImageUrl(issueId, prepared.image_version);
 
   // Get user info for notification
   const user = event.context.user;
