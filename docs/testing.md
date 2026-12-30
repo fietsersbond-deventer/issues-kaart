@@ -8,7 +8,7 @@ Installeer bij een nieuwe checkout eerst de afhankelijkheden met
 
 ```sh
 pnpm test:run                                  # alle unit- en componenttests
-pnpm exec vitest run tests/issueRoutes.test.ts  # één testsuite
+pnpm exec vitest run tests/api/tags.test.ts    # één testsuite
 pnpm test                                     # herhalen bij wijzigingen
 pnpm test:coverage                            # tests met dekkingscontrole
 pnpm lint
@@ -104,23 +104,40 @@ artifactopslag of bewaartermijn voor deze rapporten ingesteld.
 
 ## Waar staan de tests?
 
-Alle suites staan in `tests/`, niet naast de broncode. Tests van componenten
-staan in `tests/components/`, in dezelfde mappen als `app/components/`:
-`tests/components/map/MapTooltips.test.ts` test `map/MapTooltips.vue`. Tests van
-pagina's, routes, composables, utils en scripts staan in `tests/` zelf. Enkele
-startpunten:
+Alle suites staan in `tests/`, niet naast de broncode. Het pad volgt dat van de
+code, zonder `app/`, `server/` of `shared/` ervoor:
 
-| Onderdeel                             | Tests (zonder `.test.ts`)                                             |
-| ------------------------------------- | --------------------------------------------------------------------- |
-| Inloggen, rechten en wachtwoorden     | `authRoutes`, `adminRoutes`, `sessions`, `passwordPages`              |
-| Meldingen opslaan, zoeken en filteren | `issueRoutes`, `serviceRoutes`, `listPage`, `printPage`, `filter`     |
-| Bewerken, formulieren en selectie     | `components/issue`, `selectedIssue`, `issueState`, `components/user`  |
-| Realtime samenwerken                  | `realtimeServer`, `websocketRoutes`, `websocketClients`, `liveStores` |
-| Kaart en geometrie                    | `components/map`, `issueMap*`, `mapLifecycle`                         |
-| Beheer en interface                   | `adminPages`, `components/category`, `applicationShell`, `components` |
-| Migraties en imports                  | `migrations`, `importWorkflow`, `areasCommand` en KML-tests           |
+| Code                                  | Test                                       |
+| ------------------------------------- | ------------------------------------------ |
+| `app/components/map/MapTooltips.vue`  | `tests/components/map/MapTooltips.test.ts` |
+| `app/composables/useRoles.ts`         | `tests/composables/useRoles.test.ts`       |
+| `app/pages/admin/tags/index.vue`      | `tests/pages/admin/tags.test.ts`           |
+| `server/api/issues/[id]/image.get.ts` | `tests/api/issues/image.test.ts`           |
+| `server/plugins/map-layers.ts`        | `tests/plugins/map-layers.test.ts`         |
+| `shared/utils/geojsonImport.ts`       | `tests/utils/geojsonImport.test.ts`        |
 
-`selectedIssue` controleert ook kaartfocus tijdens slugnavigatie: zolang de
+- Een bestand in `tests/api/` dekt één onderdeel van de API, met al zijn
+  methodes: `tests/api/tags.test.ts` test alle routes in `server/api/tags/`.
+- Laat `[id]` weg uit de bestandsnaam. Eén onderwerp ophalen, wijzigen en
+  verwijderen staat in `issue.test.ts`.
+- Verzamel geen losse onderwerpen in één bestand. Delen suites dezelfde opzet,
+  zet die dan in `tests/helpers/`, zoals `issueRoutes.ts` en `appShell.ts`.
+- Alleen tests van bestanden in de hoofdmap van een onderdeel, zoals `app/app.vue`
+  en `eslint.config.mjs`, staan in `tests/` zelf.
+
+Enkele startpunten:
+
+| Onderdeel                             | Tests (zonder `.test.ts`)                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Inloggen, rechten en wachtwoorden     | `api/auth`, `api/access`, `utils/sessions`, `pages/reset-password`                             |
+| Meldingen opslaan, zoeken en filteren | `api/issues`, `pages/lijst`, `composables/useFilter`                                           |
+| Bewerken, formulieren en selectie     | `components/issue`, `composables/useSelectedIssue`, `composables/useIssues`, `components/user` |
+| Realtime samenwerken                  | `realtime`, `routes/ws`, `composables/useRealtime`                                             |
+| Kaart en geometrie                    | `components/map`, `composables/useMap*`, `utils/issueMapStyle`                                 |
+| Beheer en interface                   | `pages/admin`, `components/category`, `components`                                             |
+| Migraties en imports                  | `database/migrations`, `api/admin/import`, `utils/*mport*`, `scripts/gebieden`                 |
+
+`composables/useSelectedIssue` controleert ook kaartfocus tijdens slugnavigatie: zolang de
 gegevens van het aangeklikte onderwerp laden, mag de kaart niet eerst naar
 het overzicht uitzoomen. Na het laden wordt alleen dat onderwerp gefocust.
 

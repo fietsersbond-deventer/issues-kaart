@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 //
-// Tests voor het icoon bij een zoekresultaat (MapSearchResultIcon.vue) en de
-// collectienaam waarop het icoon gekozen wordt (getCollectionId). VIcon is
-// vervangen door een <i> die het gekozen icoon in `data-icon` zet.
+// Het icoon bij een zoekresultaat. VIcon is vervangen door een <i> die het gekozen
+// icoon in `data-icon` zet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import MapSearchResultIcon from "../../../app/components/map/MapSearchResultIcon.vue";
@@ -32,24 +31,6 @@ function iconFor(item: object) {
   });
   return wrapper.get("i").attributes("data-icon");
 }
-
-describe("getCollectionId", () => {
-  it("gebruikt het type van het resultaat", () => {
-    expect(getCollectionId({ ...baseResult, type: "adres" })).toBe("adres");
-  });
-
-  it("valt terug op collection_id uit de ruwe PDOK-gegevens", () => {
-    const item = {
-      ...baseResult,
-      raw: { properties: { collection_id: "plaats" } },
-    };
-    expect(getCollectionId(item)).toBe("plaats");
-  });
-
-  it("geeft niets terug als beide ontbreken", () => {
-    expect(getCollectionId(baseResult)).toBeUndefined();
-  });
-});
 
 describe("MapSearchResultIcon", () => {
   // Elke bekende collectie heeft een eigen icoon; anders volgt een marker.

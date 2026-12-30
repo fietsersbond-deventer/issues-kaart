@@ -363,7 +363,7 @@ voor isolatie, de volledige coverage-inventaris en de coverage-eis per meetwaard
 pnpm run test
 
 # Specifieke test file
-pnpm run test tests/extractImageUrl.test.ts
+pnpm run test tests/utils/slug.test.ts
 
 # Watch mode
 pnpm run test -- --watch

@@ -25,15 +25,15 @@ en draai daarna `pnpm lint`.
 
 ## Welke configuratie doet wat?
 
-| Bestand                      | Rol                                                                                                 | Zelf aanpassen?                                                 |
-| ---------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `eslint.config.mjs`          | Het ingangspunt: neemt Nuxts basis over en voegt onze regels en importgrenzen toe.                  | Ja, hier wijzigen we lintbeleid.                                |
-| `.nuxt/eslint.config.mjs`    | Door Nuxt gegenereerde regels, parsers voor TS/Vue en namen van auto-imports.                       | Nee; opnieuw maken met `pnpm exec nuxt prepare`.                |
-| `tsconfig.eslint.json`       | Klein TypeScript-project waarmee ESLint de typen in `shared` kan opzoeken.                          | Alleen als het bereik van typed linting verandert.              |
-| `tsconfig.json`              | De bestaande Nuxt-appconfiguratie voor TypeScript.                                                  | Geen vervanging voor het lintproject; dit heeft een ander doel. |
-| `package.json`               | De lint-/formatteercommando's en de exacte Prettier-versie.                                         | Ja; houd `format` en `format:check` gelijk.                     |
-| `tests/eslintConfig.test.ts` | Voert geldige en ongeldige voorbeelden door de echte ESLint-configuratie.                           | Ja, bij beleidswijzigingen.                                     |
-| `.github/workflows/ci.yml`   | Roept hetzelfde `pnpm lint` aan als lokaal. De volledige pipeline staat in [testen](testing.md#ci). | Alleen als de CI-stappen veranderen.                            |
+| Bestand                       | Rol                                                                                                 | Zelf aanpassen?                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `eslint.config.mjs`           | Het ingangspunt: neemt Nuxts basis over en voegt onze regels en importgrenzen toe.                  | Ja, hier wijzigen we lintbeleid.                                |
+| `.nuxt/eslint.config.mjs`     | Door Nuxt gegenereerde regels, parsers voor TS/Vue en namen van auto-imports.                       | Nee; opnieuw maken met `pnpm exec nuxt prepare`.                |
+| `tsconfig.eslint.json`        | Klein TypeScript-project waarmee ESLint de typen in `shared` kan opzoeken.                          | Alleen als het bereik van typed linting verandert.              |
+| `tsconfig.json`               | De bestaande Nuxt-appconfiguratie voor TypeScript.                                                  | Geen vervanging voor het lintproject; dit heeft een ander doel. |
+| `package.json`                | De lint-/formatteercommando's en de exacte Prettier-versie.                                         | Ja; houd `format` en `format:check` gelijk.                     |
+| `tests/eslint.config.test.ts` | Voert geldige en ongeldige voorbeelden door de echte ESLint-configuratie.                           | Ja, bij beleidswijzigingen.                                     |
+| `.github/workflows/ci.yml`    | Roept hetzelfde `pnpm lint` aan als lokaal. De volledige pipeline staat in [testen](testing.md#ci). | Alleen als de CI-stappen veranderen.                            |
 
 Er is geen aparte Prettier-configuratie: we gebruiken de standaardinstellingen
 van de vastgelegde versie, waaronder twee spaties, dubbele quotes en puntkomma's.
@@ -156,14 +156,14 @@ onderdrukte regel verschuiven. Gebruik in dat geval een `eslint-disable`/
    regelopties niet inhoudelijk: een later blok vervangt de eerdere instelling
    voor dezelfde regel. Daarom herhaalt `project/shared-boundaries` de volledige
    lijst voor `no-restricted-imports`, inclusief de browsergrenzen.
-3. Voeg toegestane én verboden voorbeelden toe aan `tests/eslintConfig.test.ts`.
+3. Voeg toegestane én verboden voorbeelden toe aan `tests/eslint.config.test.ts`.
    Typed voorbeelden gebruiken een bestaand shared-pad, zodat het bestand in het
    lintproject valt. Als een bestand buiten dat project valt, breid dan bewust
    zowel het typed `files`-patroon als het lintproject uit.
 4. Voer de gerichte tests en controle uit:
 
    ```bash
-   pnpm exec vitest run tests/eslintConfig.test.ts
+   pnpm exec vitest run tests/eslint.config.test.ts
    pnpm lint
    ```
 
@@ -185,7 +185,7 @@ Er is geen eigen ESLint-plugin. De voorgestelde regel tegen WebSocket-messagecas
 wacht op een validerende decoder: één spelling van een cast verbieden valideert
 geen payload. De voorgestelde auth-guardregel is ook niet toegevoegd. Beschermde
 mutaties gebruiken de gedeelde `requireUserSession`-/`requireAdminSession`-guards;
-`issueRoutes`, `adminRoutes` en `serviceRoutes` testen het 401/403-gedrag, inclusief
+de tests in `tests/api/` testen het 401/403-gedrag, inclusief
 categorie- en tekstmutaties vóór databasewerk.
 
 De beoordeelde guardset omvat issue-, categorie-, tekst-, tag- en
