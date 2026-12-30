@@ -15,7 +15,8 @@ export default function storeImages(db) {
       hash TEXT PRIMARY KEY, -- SHA-256 van data
       mime_type TEXT NOT NULL,
       data BLOB NOT NULL,
-      source TEXT, -- 'streetview': tonen met "© Google"; anders NULL
+      -- 'streetview': tonen met "© Google"; anders NULL
+      source TEXT CHECK (source = 'streetview'),
       unused_since TEXT -- sinds wanneer de foto in geen enkele tekst meer staat
     );
     -- In welke onderwerpen een foto staat of heeft gestaan.
