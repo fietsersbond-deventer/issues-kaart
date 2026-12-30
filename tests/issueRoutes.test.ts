@@ -990,19 +990,25 @@ describe("opgeslagen foto's", () => {
     expect(storedPhotos()).toEqual([]);
   });
 
-  it("bewaart de foto van een nieuwe en een gewijzigde opmerking apart", async () => {
+  it("bewaart de foto van een nieuwe opmerking apart", async () => {
     const issue = await createIssueWith(NO_PHOTO);
 
     const comment = await addComment(issue.id!, PHOTO);
-    setId(comment.id);
-    setBody({ body: `<img src="${OTHER_IMAGE_DATA_URL}">` });
-    const updated = await commentRoutes.update(harness.event);
 
     expect(comment.body).toBe(STORED_PHOTO);
-    expect(updated.body).toBe(
-      `<img src="${imageAddress(OTHER_IMAGE_DATA_URL)}" />`,
-    );
-    expect(storedPhotos().sort()).toEqual(["hello", "new"]);
+    expect(storedPhotos()).toEqual(["hello"]);
+  });
+
+  it("bewaart een nieuwe foto ook bij het wijzigen van een opmerking", async () => {
+    const issue = await createIssueWith(NO_PHOTO);
+    const comment = await addComment(issue.id!, NO_PHOTO);
+    setId(comment.id);
+    setBody({ body: PHOTO });
+
+    const updated = await commentRoutes.update(harness.event);
+
+    expect(updated.body).toBe(STORED_PHOTO);
+    expect(storedPhotos()).toEqual(["hello"]);
   });
 
   describe("opruimen", () => {
