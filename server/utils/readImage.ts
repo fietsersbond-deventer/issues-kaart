@@ -1,16 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { addGoogleAttribution } from "./googleAttribution";
+import { ATTRIBUTION_VERSION, addGoogleAttribution } from "./googleAttribution";
 
-/**
- * De foto met "© Google", als base64: zo past hij in de cache. Een andere
- * vermelding heeft een nieuw versienummer in `name` nodig, en in de ETag van
- * /api/issues/[id]/image.
- */
+/** De foto met "© Google", als base64: zo past hij in de cache. */
 const getAttributedImage = defineCachedFunction(
   async (_hash: string, data: Uint8Array) =>
     (await addGoogleAttribution(data)).toString("base64"),
   {
-    name: "google-attribution-v1",
+    name: `google-attribution-v${ATTRIBUTION_VERSION}`,
     getKey: (hash: string) => hash,
     maxAge: 7 * 24 * 60 * 60,
   },
