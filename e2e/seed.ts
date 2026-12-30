@@ -9,6 +9,7 @@ export function seedDatabase(db: DatabaseSync) {
   db.exec(`
     DELETE FROM issue_tags;
     DELETE FROM issues;
+    DELETE FROM images;
     DELETE FROM refresh_tokens;
     DELETE FROM password_reset_tokens;
     DELETE FROM text;

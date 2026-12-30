@@ -61,6 +61,7 @@ export function routeHarness() {
   const responseHeaders = new Map<string, string>();
   vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
   vi.stubGlobal("defineCachedEventHandler", (handler: unknown) => handler);
+  vi.stubGlobal("defineCachedFunction", (action: unknown) => action);
   vi.stubGlobal("readBody", async () => input.body);
   vi.stubGlobal(
     "getRouterParam",

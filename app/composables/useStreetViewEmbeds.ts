@@ -19,7 +19,7 @@ export function useStreetViewEmbeds() {
    * streetview-embed-placeholders en voegt daar een overlay-knop aan toe.
    * De opgeslagen voorvertoning-afbeelding zelf blijft gewoon zichtbaar
    * (en blijft dus ook bruikbaar als OG-/hover-voorvertoning elders in de
-   * app, via het bestaande extractImageUrl-mechanisme).
+   * app, via issueImageUrl).
    *
    * `data-enhanced` voorkomt dat we dezelfde placeholder twee keer verrijken
    * (bijv. wanneer deze functie opnieuw draait na een DOM-update).

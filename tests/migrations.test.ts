@@ -553,6 +553,116 @@ describe("aanvullen van bestaande reacties", () => {
   });
 });
 
+describe("foto's verplaatsen naar een eigen tabel", () => {
+  // "hello" en "new" als base64; voor een gewone foto doet de inhoud er niet toe.
+  const PHOTO = '<img src="data:image/png;base64,aGVsbG8=">';
+  const OTHER_PHOTO = '<img src="data:image/png;base64,bmV3">';
+  const address = (data: string) =>
+    `/api/images/${createHash("sha256").update(data).digest("hex")}`;
+  const streetView = (base64: string) =>
+    `<div class="streetview-embed" data-lat="52"><img src="data:image/png;base64,${base64}" alt="Street View"></div>`;
+
+  /**
+   * Voert de migratie uit op onderwerp 1 en 2 en opmerking 1, met deze teksten.
+   * De tabellen hebben alleen de kolommen die de migratie gebruikt.
+   */
+  async function migrate(texts: {
+    issues: [string | null, string | null];
+    comment?: string;
+  }) {
+    const { default: storeImages } =
+      await import("../server/database/migrations/0030_store_images.js");
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE issues (id INTEGER PRIMARY KEY, description TEXT, image_version TEXT);
+        CREATE TABLE comments (id INTEGER PRIMARY KEY, body TEXT);
+      `);
+      const insertIssue = db.prepare(
+        "INSERT INTO issues (description) VALUES (?)",
+      );
+      for (const description of texts.issues) insertIssue.run(description);
+      db.prepare("INSERT INTO comments (body) VALUES (?)").run(
+        texts.comment ?? "",
+      );
+      storeImages(db);
+      const all = (sql: string) => db.prepare(sql).all();
+      return {
+        issues: all(
+          "SELECT description, image_version FROM issues ORDER BY id",
+        ),
+        comments: all("SELECT body FROM comments"),
+        images: all("SELECT data, source FROM images") as {
+          data: Uint8Array;
+          source: string | null;
+        }[],
+        links: all("SELECT * FROM issue_images ORDER BY issue_id"),
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  it("zet het adres in de tekst en bewaart de foto ongewijzigd", async () => {
+    const { issues, images } = await migrate({
+      issues: [`<p>Voor</p>${PHOTO}<p>Na</p>`, null],
+    });
+
+    expect(issues[0]!.description).toBe(
+      `<p>Voor</p><img src="${address("hello")}"><p>Na</p>`,
+    );
+    expect(images.map(({ data }) => Buffer.from(data).toString())).toEqual([
+      "hello",
+    ]);
+  });
+
+  it("gebruikt de hash van de eerste foto als afbeeldingsversie", async () => {
+    const { issues } = await migrate({ issues: [PHOTO + OTHER_PHOTO, null] });
+
+    expect(`/api/images/${issues[0]!.image_version}`).toBe(address("hello"));
+  });
+
+  it("bewaart dezelfde foto van twee onderwerpen één keer", async () => {
+    const { images, links } = await migrate({ issues: [PHOTO, PHOTO] });
+
+    expect(images).toHaveLength(1);
+    expect(links.map(({ issue_id }) => issue_id)).toEqual([1, 2]);
+  });
+
+  it("zet ook de foto's uit opmerkingen om", async () => {
+    const { comments } = await migrate({
+      issues: [null, null],
+      comment: PHOTO,
+    });
+
+    expect(comments).toEqual([{ body: `<img src="${address("hello")}">` }]);
+  });
+
+  it("onthoudt welke foto uit Street View komt en behoudt het blok", async () => {
+    const { issues, images } = await migrate({
+      issues: [streetView("aGVsbG8="), OTHER_PHOTO],
+    });
+
+    expect(issues[0]!.description).toBe(
+      `<div class="streetview-embed" data-lat="52"><img src="${address("hello")}" alt="Street View"></div>`,
+    );
+    expect(
+      images.map(({ data, source }) => [Buffer.from(data).toString(), source]),
+    ).toEqual([
+      ["hello", "streetview"],
+      ["new", null],
+    ]);
+  });
+
+  it("herkent Street View ook als dezelfde foto eerder los in een tekst staat", async () => {
+    const { images } = await migrate({
+      issues: [PHOTO, streetView("aGVsbG8=")],
+    });
+
+    expect(images.map(({ source }) => source)).toEqual(["streetview"]);
+  });
+});
+
 describe("aanvullen van bestaande issues", () => {
   it("vult de doorzoekbare tekst uit de beschrijving, zonder scripts", async () => {
     const { default: populatePlainText } =
@@ -605,7 +715,6 @@ describe("aanvullen van bestaande issues", () => {
   it("geeft alleen issues met een ingesloten afbeelding een afbeeldingsversie", async () => {
     const { default: addIssueImageVersion } =
       await import("../server/database/migrations/0021_add_issue_image_version.js");
-    const { getImageVersion } = await import("../server/utils/extractImageUrl");
     const withEmbeddedImages =
       '<p>Tekst</p><img src="data:image/png;base64,aGVsbG8="><img src="data:image/png;base64,bmV3">';
 
@@ -623,10 +732,12 @@ describe("aanvullen van bestaande issues", () => {
         .all();
     });
 
-    // Dezelfde versie als de server bij elke wijziging berekent: een SHA-256-hash.
-    expect(getImageVersion(withEmbeddedImages)).toMatch(/^[0-9a-f]{64}$/);
+    // De versie is de SHA-256-hash van de data-URL van de eerste afbeelding.
+    const version = createHash("sha256")
+      .update("data:image/png;base64,aGVsbG8=")
+      .digest("hex");
     expect(rows).toEqual([
-      { id: 1, image_version: getImageVersion(withEmbeddedImages) },
+      { id: 1, image_version: version },
       { id: 2, image_version: null },
       { id: 3, image_version: null },
     ]);

@@ -1,5 +1,5 @@
 import { getDb } from "~~/server/utils/db";
-import { issueImageUrl } from "~~/server/utils/extractImageUrl";
+import { issueImageUrl } from "~~/server/utils/issueImageUrl";
 import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
 import { getCommentTextsForIssueIds } from "~~/server/utils/comments";
 import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";

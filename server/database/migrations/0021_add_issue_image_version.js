@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
  * Stores the version of each issue image (a hash of the first image data URL
  * in the description), so issue lists can build image URLs without reading
  * every description. Same logic as getImageVersion in
- * server/utils/extractImageUrl.ts; a migration cannot import TypeScript.
+ * server/utils/issueImageUrl.ts; a migration cannot import TypeScript.
  */
 export default function addIssueImageVersion(db) {
   db.exec("ALTER TABLE issues ADD COLUMN image_version TEXT");

@@ -78,6 +78,7 @@ export class IssueEditor {
     const issue: {
       id: number;
       title: string;
+      description: string;
       geometry: string;
       category_id: number;
       tags: string[];

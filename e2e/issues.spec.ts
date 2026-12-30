@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { apiHeaders } from "./support/api.js";
 import { test, expect } from "./fixtures.js";
 
@@ -154,6 +155,80 @@ test("save from fullscreen leaves the editor", async ({ app }) => {
   await details.edit();
   await expect(editor.title).toHaveValue("Vanuit volledig scherm");
   await expect(editor.fullscreen).toHaveCount(0);
+});
+
+test("stored photos keep their address when edited, and when copied from the map", async ({
+  app,
+  page,
+  request,
+}) => {
+  const PIXEL =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const streetView =
+    '<div class="streetview-embed" data-lat="52.25" data-lng="6.15" data-heading="0" data-pitch="0" data-fov="75" data-pano-id="BjdrQCpk2ioh8cKo77VL8A" data-embed-src="https://www.google.com/maps/embed?pb=!4v1">';
+  const streetViewPhoto = await sharp({
+    create: { width: 640, height: 400, channels: 3, background: "#ffffff" },
+  })
+    .png()
+    .toBuffer();
+  const headers = await apiHeaders(request);
+  const patched = await request.patch("/api/issues/101", {
+    headers,
+    data: {
+      description: `<p>Foto</p><p><img src="${PIXEL}"></p>${streetView}<img src="data:image/png;base64,${streetViewPhoto.toString("base64")}" alt="Street View voorvertoning"></div><p>Einde</p>`,
+    },
+  });
+  const { description } = await patched.json();
+  const [address, streetViewAddress] = description.match(
+    /\/api\/images\/[0-9a-f]{64}/g,
+  );
+  const photo = await request.get(address);
+  expect(photo.headers()["content-type"]).toBe("image/png");
+  expect(photo.headers()["cache-control"]).toContain("immutable");
+  // The server adds "© Google", which turns the PNG into a JPEG; the second
+  // request comes from the server cache.
+  for (const attempt of ["first", "cached"]) {
+    const attributed = await request.get(streetViewAddress);
+    expect(attributed.headers()["content-type"], attempt).toBe("image/jpeg");
+    expect((await sharp(await attributed.body()).metadata()).width).toBe(640);
+  }
+
+  await app.loginPage.login();
+  await app.issueMap.editIssue();
+  const { editor, details } = app.issueMap;
+  await editor.title.fill("Met foto");
+  const saved = await editor.saveSuccessfully("PATCH");
+  expect(saved.description).toContain(`src="${address}"`);
+  expect(saved.description).toContain(`src="${streetViewAddress}"`);
+  expect(saved.description).not.toContain("data:image");
+  expect(saved.description).toContain(streetView);
+  await expect(
+    details.article.getByRole("button", {
+      name: "Klik om Street View te laden",
+    }),
+  ).toBeVisible();
+
+  // Pasting what the browser copies from a page: the full address.
+  await app.issueMap.editIssue(102);
+  await editor.description.evaluate((element, src) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      `<p>Kopie</p><img src="${location.origin}${src}">`,
+    );
+    (element as HTMLElement).focus();
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, address);
+  await expect(editor.description.locator("img")).toHaveCount(1);
+  const copy = await editor.saveSuccessfully("PATCH");
+  expect(copy.description).toContain(`src="${address}"`);
+  await expect(page.locator(`img[src="${address}"]`)).toBeVisible();
 });
 
 test("link to another issue by title from the description editor", async ({

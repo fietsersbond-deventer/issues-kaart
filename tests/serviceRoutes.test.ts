@@ -9,7 +9,7 @@
 // - $fetch naar Matomo en useRuntimeConfig met een ingevulde Matomo-configuratie.
 import defaultMapLayers from "../shared/mapLayers.json";
 import type { DatabaseSync } from "node:sqlite";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,7 @@ import {
   vi,
 } from "vitest";
 import { migratedDatabase, routeHarness, seed } from "./helpers/server";
+import { prepareIssueDescription } from "../server/utils/prepareIssueDescription";
 
 const streetview = vi.hoisted(() => ({
   resolveShareLink: vi.fn(),
@@ -120,19 +121,18 @@ function insertIssue(title: string, slug: string) {
 }
 
 /** Maakt issue 1 aan, of werkt de beschrijving bij als het al bestaat. */
-function setIssueDescription(description: string) {
+function setIssueDescription(html: string) {
+  const { description, image_version } = prepareIssueDescription(db, html);
   db.prepare(
-    "INSERT INTO issues (id, title, description, geometry, category_id) VALUES (1, 'x', ?, '{}', 1) " +
-      "ON CONFLICT(id) DO UPDATE SET description = excluded.description",
-  ).run(description);
-}
-
-function imageTag(png: Buffer) {
-  return `<img src="data:image/png;base64,${png.toString("base64")}">`;
+    "INSERT INTO issues (id, title, description, image_version, geometry, category_id) VALUES (1, 'x', ?, ?, '{}', 1) " +
+      "ON CONFLICT(id) DO UPDATE SET description = excluded.description, image_version = excluded.image_version",
+  ).run(description, image_version);
 }
 
 function setIssueImage(png: Buffer) {
-  setIssueDescription(imageTag(png));
+  setIssueDescription(
+    `<img src="data:image/png;base64,${png.toString("base64")}">`,
+  );
 }
 
 /** Vraagt de afbeelding van issue 1 op met deze queryparameters. */
@@ -356,12 +356,6 @@ describe("afbeelding van een onderwerp: fouten", () => {
     await expect(requestImage()).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("geeft 500 voor een data-URL die geen base64 bevat", async () => {
-    setIssueDescription('<img src="data:image/png;bad">');
-
-    await expect(requestImage()).rejects.toMatchObject({ statusCode: 500 });
-  });
-
   it("geeft 500 als een verkleinde versie gevraagd wordt van iets dat geen afbeelding is", async () => {
     setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
 
@@ -431,10 +425,7 @@ describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
 
     await requestImage(SOCIAL_PREVIEW);
 
-    expect(
-      db.prepare("SELECT description FROM issues WHERE id = 1").get()!
-        .description,
-    ).toBe(imageTag(noisyLandscape));
+    expect(await requestImage()).toEqual(noisyLandscape);
   });
 
   it("behoudt de verhouding van een staande afbeelding", async () => {
@@ -520,6 +511,109 @@ describe("afbeelding van een onderwerp: ETag", () => {
     await requestImage(SOCIAL_PREVIEW);
 
     expect(responseHeader("ETag")).not.toBe(before);
+  });
+});
+
+describe("foto op zijn eigen adres", () => {
+  /** Vraagt /api/images/<hash> op. */
+  async function requestStoredImage(hash: string) {
+    const handler = (await import("../server/api/images/[hash].get")).default;
+    harness.input.params.hash = hash;
+    return handler(harness.event);
+  }
+
+  it("geeft de foto met zijn type en een onbeperkte cachetijd", async () => {
+    setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
+    const hash = createHash("sha256").update("hello").digest("hex");
+
+    expect(await requestStoredImage(hash)).toEqual(Buffer.from("hello"));
+    expect(responseHeader("Content-Type")).toBe("image/png");
+    expect(responseHeader("Cache-Control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
+  });
+
+  it("geeft 404 voor een onbekende foto", async () => {
+    await expect(requestStoredImage("onbekend")).rejects.toMatchObject({
+      statusCode: 404,
+    });
+  });
+});
+
+describe("bronvermelding in Street View-foto's", () => {
+  const BLOCK_START =
+    '<div class="streetview-embed" data-lat="52.2" data-lng="6.1" data-heading="0" data-pitch="0" data-fov="75" data-pano-id="BjdrQCpk2ioh8cKo77VL8A" data-embed-src="https://www.google.com/maps/embed?pb=!4v1">';
+  /** Een egaal witte foto: elk donker punt hoort bij het vlak van "© Google". */
+  let whitePhoto: Buffer;
+
+  beforeAll(async () => {
+    whitePhoto = await solidPng(640, 400, "#ffffff");
+  });
+
+  function setStreetViewImage(photo: Buffer) {
+    setIssueDescription(
+      `${BLOCK_START}<img src="data:image/png;base64,${photo.toString("base64")}"></div>`,
+    );
+  }
+
+  /** Helderheid (0 zwart, 255 wit) van een blokje van 3 × 3 pixels linksonder. */
+  async function cornerBrightness(image: Buffer | undefined) {
+    const { height } = await sharp(image).metadata();
+    const corner = await sharp(image)
+      .extract({ left: 1, top: height - 4, width: 3, height: 3 })
+      .toBuffer();
+    return (await sharp(corner).stats()).channels[0]!.mean;
+  }
+
+  /** Vraagt de foto van onderwerp 1 op zijn eigen adres op. */
+  async function requestStoredImage() {
+    const handler = (await import("../server/api/images/[hash].get")).default;
+    harness.input.params.hash = String(
+      db.prepare("SELECT image_version FROM issues WHERE id = 1").get()!
+        .image_version,
+    );
+    return handler(harness.event);
+  }
+
+  it("staat in de foto op zijn eigen adres, die een dag in de browsercache mag", async () => {
+    setStreetViewImage(whitePhoto);
+
+    expect(await cornerBrightness(await requestStoredImage())).toBeLessThan(
+      150,
+    );
+    expect(responseHeader("Content-Type")).toBe("image/jpeg");
+    expect(responseHeader("Cache-Control")).toBe("public, max-age=86400");
+  });
+
+  it.each([
+    { name: "het origineel", query: {} },
+    { name: "de thumbnail", query: THUMBNAIL },
+    { name: "de voorvertoning voor sociale media", query: SOCIAL_PREVIEW },
+  ])("staat in $name van het onderwerp", async ({ query }) => {
+    setStreetViewImage(whitePhoto);
+
+    expect(await cornerBrightness(await requestImage(query))).toBeLessThan(150);
+  });
+
+  it("staat niet in een gewone foto", async () => {
+    setIssueImage(whitePhoto);
+
+    expect(await cornerBrightness(await requestStoredImage())).toBe(255);
+  });
+
+  it("laat de opgeslagen foto ongewijzigd", async () => {
+    setStreetViewImage(whitePhoto);
+
+    await requestStoredImage();
+
+    const { data } = db.prepare("SELECT data FROM images").get()!;
+    expect(Buffer.from(data as Uint8Array)).toEqual(whitePhoto);
+  });
+
+  it("geeft een fout in plaats van een foto zonder vermelding", async () => {
+    setStreetViewImage(Buffer.from("geen afbeelding"));
+
+    await expect(requestStoredImage()).rejects.toThrow();
   });
 });
 

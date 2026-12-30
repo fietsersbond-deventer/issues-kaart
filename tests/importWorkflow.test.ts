@@ -79,6 +79,9 @@ const SEEDED_CATEGORY_COUNT = 2;
 const ROUTES_CATEGORY_ID = 1;
 const PARKING_CATEGORY_ID = 2;
 
+/** Een beschrijving met alleen het adres van een opgeslagen afbeelding. */
+const STORED_IMAGE_TAG = /^<img src="\/api\/images\/[0-9a-f]{64}" \/>$/;
+
 /** Een geldig gevormde id van een afbeelding die niet (meer) bestaat. */
 const MISSING_IMAGE_ID = "00000000-0000-0000-0000-000000000000";
 
@@ -1144,12 +1147,12 @@ describe("importroutes", () => {
       ).toEqual([{ name: "Nieuw", color: "#E31E1E" }]);
     });
 
-    it("verwijdert scripts uit het HTML-veld maar houdt data-afbeeldingen", async () => {
+    it("verwijdert scripts uit het HTML-veld maar houdt afbeeldingen", async () => {
       const geojson = collection();
       geojson.features[0]!.properties!.html =
         '<script>x()</script><img src="data:image/png;base64,AA">';
       await importRequest({ geojson, settings: htmlSettings() });
-      expect(descriptionOf(1)).toBe('<img src="data:image/png;base64,AA" />');
+      expect(descriptionOf(1)).toMatch(STORED_IMAGE_TAG);
     });
   });
 
@@ -1379,13 +1382,14 @@ describe("importroutes", () => {
       });
     });
 
-    it("zet de afbeelding als JPEG-data-URL in elke beschrijving", async () => {
+    it("slaat de afbeelding één keer op en zet het adres in elke beschrijving", async () => {
       await importWithStoredImage();
       for (const issueId of [1, 2, 3]) {
-        expect(descriptionOf(issueId)).toMatch(
-          /^<img src="data:image\/jpeg;base64,[^"]+" \/>$/,
-        );
+        expect(descriptionOf(issueId)).toMatch(STORED_IMAGE_TAG);
       }
+      expect(db.prepare("SELECT mime_type FROM images").all()).toEqual([
+        { mime_type: "image/jpeg" },
+      ]);
     });
 
     it("verwijdert de opgeslagen afbeeldingen na de import", async () => {

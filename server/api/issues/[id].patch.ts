@@ -2,6 +2,7 @@ import type { IssueRecord } from "~~/shared/types/Issue";
 import type { Geometry } from "geojson";
 import { booleanValid } from "@turf/boolean-valid";
 import { prepareIssueDescription } from "~~/server/utils/prepareIssueDescription";
+import { linkImagesToIssue } from "~~/server/utils/images";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
 import { withTransaction } from "~~/server/utils/withTransaction";
@@ -14,7 +15,7 @@ import {
 } from "~~/server/utils/issueTags";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import { requireTagCreation } from "~~/server/utils/requireTagCreation";
-import { getIssueImageUrl } from "~~/server/utils/extractImageUrl";
+import { getIssueImageUrl } from "~~/server/utils/issueImageUrl";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -99,13 +100,9 @@ export default defineEventHandler(async (event) => {
     values.push("");
   }
   if (updates.description !== undefined) {
-    const prepared = prepareIssueDescription(updates.description);
+    // De waarden volgen in de transactie, samen met het opslaan van de foto's.
     updateFields.push("description = ?", "plain_text = ?", "image_version = ?");
-    values.push(
-      prepared.description,
-      prepared.plain_text,
-      prepared.image_version,
-    );
+    values.push("", "", null);
   }
   if (updates.category_id !== undefined) {
     updateFields.push(`category_id = ?`);
@@ -142,9 +139,26 @@ export default defineEventHandler(async (event) => {
       );
     }
 
+    const prepared =
+      updates.description === undefined
+        ? null
+        : prepareIssueDescription(db, updates.description);
+    if (prepared) {
+      values.splice(
+        updateFields.indexOf("description = ?"),
+        3,
+        prepared.description,
+        prepared.plain_text,
+        prepared.image_version,
+      );
+    }
+
     const { changes } = db
       .prepare(`UPDATE issues SET ${updateFields.join(", ")} WHERE id = ?`)
       .run(...values);
+    if (prepared && changes > 0) {
+      linkImagesToIssue(db, issueId, prepared.description);
+    }
     if (updates.tags === undefined || changes === 0) {
       return { changes, normalizedTags: null, createsTags: false };
     }
