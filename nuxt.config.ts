@@ -115,6 +115,11 @@ export default defineNuxtConfig({
     "@nuxtjs/sitemap",
     "nuxt-security",
   ],
+  icon: {
+    // De browser haalt iconen alleen bij de eigen server. Die mag een icoon uit
+    // een niet-geïnstalleerde set wel bij Iconify ophalen.
+    fallbackToApi: "server-only",
+  },
   sitemap: {
     excludeAppSources: true,
     // "/" redirect-only hiervandaan weglaten: dat is geen eigen content,
@@ -154,7 +159,6 @@ export default defineNuxtConfig({
           "'self'",
           "https://eu1.locationiq.com",
           "https://api.iconify.design",
-          "https://raw.githubusercontent.com",
           "https://service.pdok.nl",
         ],
         // https: omdat beschrijvingen afbeeldingen van elders kunnen bevatten.

@@ -7,7 +7,7 @@
 // - streetViewEmbedBlot: leert Quill het Street View-blok kennen.
 //
 // Nep zijn:
-// - fetch (MDI-metadata) en $fetch (zoeken bij Iconify);
+// - $fetch: de lijst met MDI-iconen van de eigen server en zoeken bij Iconify;
 // - @iconify/vue loadIcon: geeft een icoon van 32 bij 16;
 // - canvas en Image: de canvas onthoudt de getekende cirkels, Image laadt
 //   meteen (of faalt meteen);
@@ -85,23 +85,21 @@ describe("IconSelector", () => {
   let wrapper: VueWrapper;
 
   /**
-   * De MDI-metadata bevat 40 iconen mdi-bike-0 … mdi-bike-39. Iconify vindt
+   * De MDI-lijst bevat 40 iconen mdi-bike-0 … mdi-bike-39. Iconify vindt
    * bij elke zoekvraag mdi:bike-1 en tabler:bike.
    */
   async function mountSelector(modelValue?: string) {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        json: async () =>
-          Array.from({ length: ICON_COUNT }, (_, index) => ({
-            name: `bike-${index}`,
-            tags: [index % 2 ? "bike" : "transport"],
-            aliases: ["cycle"],
-          })),
-      }),
-    );
+    const mdiIcons = Array.from({ length: ICON_COUNT }, (_, index) => ({
+      name: `mdi-bike-${index}`,
+      tags: [index % 2 ? "bike" : "transport"],
+      aliases: ["cycle"],
+    }));
     iconifySearch.mockReset();
-    iconifySearch.mockResolvedValue({ icons: ["mdi:bike-1", "tabler:bike"] });
+    iconifySearch.mockImplementation(async (url: string) =>
+      url === "/api/icons/mdi"
+        ? mdiIcons
+        : { icons: ["mdi:bike-1", "tabler:bike"] },
+    );
     vi.stubGlobal("$fetch", iconifySearch);
     wrapper = mount(IconSelector, {
       props: { modelValue },
