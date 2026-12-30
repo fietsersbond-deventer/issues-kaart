@@ -63,6 +63,7 @@ export async function runMigrations() {
     .filter((file) => file.endsWith(".sql") || file.endsWith(".js"))
     .sort();
 
+  let hasNewMigrations = false;
   for (const fileName of migrationFiles) {
     const file = path.join(MIGRATIONS_DIR, fileName);
     const name = path.parse(file).name;
@@ -77,11 +78,22 @@ export async function runMigrations() {
           name,
         );
       });
+      hasNewMigrations = true;
       console.log(`Migration applied: ${name}`);
     } catch (err) {
       console.error(`Migration failed: ${name}`);
       db.close();
       throw err;
+    }
+  }
+
+  // Geeft ruimte vrij die migraties achterlaten; kan niet in een transactie.
+  if (hasNewMigrations) {
+    try {
+      db.exec("VACUUM");
+    } catch (error) {
+      // Alleen het bestand blijft groter; de server kan gewoon starten.
+      console.error("Database verkleinen mislukt:", error);
     }
   }
 

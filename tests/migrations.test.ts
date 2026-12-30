@@ -390,6 +390,53 @@ describe("migratierunner", () => {
     ).toEqual([{ issue_id: 1, tag: "bus" }]);
   });
 
+  describe("databasebestand verkleinen", () => {
+    /** Vrije pagina's: ruimte in het bestand die nergens meer voor dient. */
+    const freePages = () =>
+      readDatabase(
+        (db) => db.prepare("PRAGMA freelist_count").get()!.freelist_count,
+      );
+
+    beforeEach(async () => {
+      await runMigrations();
+      // Een verwijderde tabel van 100 kB laat vrije pagina's achter.
+      readDatabase((db) =>
+        db.exec(
+          "CREATE TABLE junk (data BLOB); INSERT INTO junk VALUES (zeroblob(100000)); DROP TABLE junk",
+        ),
+      );
+    });
+
+    it("gebeurt na een nieuwe migratie", async () => {
+      useOnlyMigration("9999_new.sql", "CREATE TABLE added (id INTEGER)");
+
+      await runMigrations();
+
+      expect(freePages()).toBe(0);
+    });
+
+    it("gebeurt niet zonder nieuwe migratie", async () => {
+      await runMigrations();
+
+      expect(freePages()).toBeGreaterThan(0);
+    });
+
+    it("houdt het starten niet tegen als het mislukt", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      useOnlyMigration("9999_new.sql", "CREATE TABLE added (id INTEGER)");
+      const exec = DatabaseSync.prototype.exec;
+      vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
+        this: DatabaseSync,
+        sql: string,
+      ) {
+        if (sql === "VACUUM") throw new Error("database or disk is full");
+        return exec.call(this, sql);
+      });
+
+      await expect(runMigrations()).resolves.toBeUndefined();
+    });
+  });
+
   describe("bij het opstarten van de server", () => {
     /**
      * Start de plugins voor de migraties en het opruimen van foto's, zoals Nitro
