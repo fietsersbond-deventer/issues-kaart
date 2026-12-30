@@ -234,6 +234,13 @@ describe("MDI-iconenlijst", () => {
     expect(icons.some((icon) => icon.tags.length === 0)).toBe(true);
   });
 
+  it("laat iconen weg die uit MDI zijn gehaald", async () => {
+    const names = (await iconList()).map((icon) => icon.name);
+
+    // Het Adobe-logo zit nog wel in het pakket, voor sites die het al gebruiken.
+    expect(names).not.toContain("mdi-adobe");
+  });
+
   it("laat de browser de lijst een dag bewaren", async () => {
     await iconList();
 

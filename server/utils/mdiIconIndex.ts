@@ -6,7 +6,7 @@ import type { MdiIcon } from "~~/shared/types/MdiIcon";
  */
 export function buildMdiIconIndex(
   set: {
-    icons: Record<string, unknown>;
+    icons: Record<string, { body: string; hidden?: boolean }>;
     aliases?: Record<string, { parent: string }>;
   },
   categories: Record<string, string[]>,
@@ -21,9 +21,12 @@ export function buildMdiIconIndex(
   for (const [alias, { parent }] of Object.entries(set.aliases ?? {})) {
     aliases.set(parent, [...(aliases.get(parent) ?? []), alias]);
   }
-  return Object.keys(set.icons).map((name) => ({
-    name: `mdi-${name}`,
-    tags: tags.get(name) ?? [],
-    aliases: aliases.get(name) ?? [],
-  }));
+  // Iconify bewaart iconen die uit MDI zijn gehaald als hidden.
+  return Object.entries(set.icons)
+    .filter(([, icon]) => !icon.hidden)
+    .map(([name]) => ({
+      name: `mdi-${name}`,
+      tags: tags.get(name) ?? [],
+      aliases: aliases.get(name) ?? [],
+    }));
 }
