@@ -55,7 +55,8 @@ bij het opslaan uit de tekst (`server/utils/images.ts`). De inhoud achter een ad
 verandert nooit, dus browsers mogen de foto onbeperkt bewaren. `issue_images`
 onthoudt in welke onderwerpen een foto staat of heeft gestaan. Bij het starten en
 daarna dagelijks zoekt de server welke foto's nergens meer in staan; na 90 dagen
-zonder gebruik worden ze verwijderd.
+zonder gebruik worden ze verwijderd. Tot die tijd toont het bewerkscherm ze bij het
+onderwerp waar ze in stonden, om terug te zetten of definitief te verwijderen.
 
 Een foto uit een Street View-blok heeft `source = 'streetview'`. De database bewaart
 het origineel; de server zet "© Google" erin bij het tonen (`server/utils/readImage.ts`)

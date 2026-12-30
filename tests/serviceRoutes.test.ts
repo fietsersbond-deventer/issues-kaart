@@ -425,7 +425,8 @@ describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
 
     await requestImage(SOCIAL_PREVIEW);
 
-    expect(await requestImage()).toEqual(noisyLandscape);
+    // Buffer.equals: toEqual doet seconden over een foto van 9 MB.
+    expect(noisyLandscape.equals((await requestImage())!)).toBe(true);
   });
 
   it("behoudt de verhouding van een staande afbeelding", async () => {

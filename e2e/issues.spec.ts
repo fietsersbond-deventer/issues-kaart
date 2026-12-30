@@ -231,6 +231,54 @@ test("stored photos keep their address when edited, and when copied from the map
   await expect(page.locator(`img[src="${address}"]`)).toBeVisible();
 });
 
+test("put a removed photo back and delete it permanently", async ({
+  app,
+  page,
+  request,
+}) => {
+  const PIXEL =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const headers = await apiHeaders(request);
+  const patched = await request.patch("/api/issues/101", {
+    headers,
+    data: { description: `<p>Tekst</p><p><img src="${PIXEL}"></p>` },
+  });
+  const [address] = (await patched.json()).description.match(
+    /\/api\/images\/[0-9a-f]{64}/,
+  );
+  await app.loginPage.login();
+  const { editor } = app.issueMap;
+
+  await app.issueMap.editIssue();
+  await expect(editor.description.locator("img")).toHaveCount(1);
+  await editor.description.fill("Zonder foto");
+  await editor.saveSuccessfully("PATCH");
+
+  await app.issueMap.editIssue();
+  await editor.removedPhotos
+    .getByRole("button", { name: "Terugzetten" })
+    .click();
+  await expect(editor.description.locator("img")).toHaveAttribute(
+    "src",
+    address,
+  );
+  await expect(editor.removedPhotos).toHaveCount(0);
+  const restored = await editor.saveSuccessfully("PATCH");
+  expect(restored.description).toContain("Zonder foto");
+  expect(restored.description).toContain(`src="${address}"`);
+
+  await app.issueMap.editIssue();
+  await editor.description.fill("Weer zonder foto");
+  await editor.saveSuccessfully("PATCH");
+  await app.issueMap.editIssue();
+  page.once("dialog", (dialog) => dialog.accept());
+  await editor.removedPhotos
+    .getByRole("button", { name: "Definitief verwijderen" })
+    .click();
+  await expect(editor.removedPhotos).toHaveCount(0);
+  expect((await request.get(address)).status()).toBe(404);
+});
+
 test("link to another issue by title from the description editor", async ({
   app,
   page,
