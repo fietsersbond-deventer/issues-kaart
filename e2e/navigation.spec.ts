@@ -158,7 +158,7 @@ test("de browser vraagt iconen nooit bij Iconify, ook niet als de eigen server u
 
   await app.issueMap.goto(101);
   await failedIcons;
-  // Zo lang wacht Iconify hooguit voordat het de volgende server probeert.
+  // Iconify probeert na 750 ms de volgende server; wacht ruim langer.
   await page.waitForTimeout(2_000);
 
   expect(iconifyRequests).toEqual([]);

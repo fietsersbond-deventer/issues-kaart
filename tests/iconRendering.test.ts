@@ -81,7 +81,7 @@ describe("IconSelector", () => {
     template: '<div><slot name="activator" :props="{}" /><slot /></div>',
   });
 
-  const iconifySearch = vi.fn();
+  const fetchMock = vi.fn();
   let wrapper: VueWrapper;
 
   /**
@@ -94,13 +94,13 @@ describe("IconSelector", () => {
       tags: [index % 2 ? "bike" : "transport"],
       aliases: ["cycle"],
     }));
-    iconifySearch.mockReset();
-    iconifySearch.mockImplementation(async (url: string) =>
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (url: string) =>
       url === "/api/icons/mdi"
         ? mdiIcons
         : { icons: ["mdi:bike-1", "tabler:bike"] },
     );
-    vi.stubGlobal("$fetch", iconifySearch);
+    vi.stubGlobal("$fetch", fetchMock);
     wrapper = mount(IconSelector, {
       props: { modelValue },
       global: {
@@ -154,7 +154,7 @@ describe("IconSelector", () => {
   it("toont een getypte Iconify-naam en de zoekresultaten van Iconify", async () => {
     await mountSelector();
     await search("tabler:bike");
-    expect(iconifySearch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       "https://api.iconify.design/search",
       { query: { query: "tabler:bike", limit: 999 } },
     );
