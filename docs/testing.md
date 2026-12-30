@@ -118,8 +118,10 @@ code, zonder `app/`, `server/` of `shared/` ervoor:
 
 - Een bestand in `tests/api/` dekt één onderdeel van de API, met al zijn
   methodes: `tests/api/tags.test.ts` test alle routes in `server/api/tags/`.
-- Laat `[id]` weg uit de bestandsnaam. Eén onderwerp ophalen, wijzigen en
-  verwijderen staat in `issue.test.ts`.
+- Laat haken weg uit de bestandsnaam: `[id]` wordt `issue.test.ts` en `[token]`
+  wordt `token.test.ts`.
+- Splits de tests van een grote pagina per onderdeel, in een map met de naam van
+  de pagina: `tests/pages/lijst/search.test.ts`.
 - Verzamel geen losse onderwerpen in één bestand. Delen suites dezelfde opzet,
   zet die dan in `tests/helpers/`, zoals `issueRoutes.ts` en `appShell.ts`.
 - Alleen tests van bestanden in de hoofdmap van een onderdeel, zoals `app/app.vue`

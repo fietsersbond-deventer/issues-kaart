@@ -1,14 +1,15 @@
 // Controle van de Matomo-configuratie bij de start.
-// Nep: useRuntimeConfig, met een configuratie zonder site-id.
+// Nep: useRuntimeConfig, met een ingevulde Matomo-configuratie.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const MATOMO_URL = "https://analytics.example.test/";
 const config = {
   matomo: { url: MATOMO_URL, authToken: "test-only" },
-  public: { matomo: { siteId: "" } },
+  public: { matomo: { siteId: "7" } },
 };
 
 beforeEach(() => {
+  config.public.matomo.siteId = "7";
   vi.stubGlobal("useRuntimeConfig", () => config);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -61,6 +62,7 @@ describe("Matomo-configuratie bij de start", () => {
   });
 
   it("logt de ontbrekende instellingen bij de start", async () => {
+    config.public.matomo.siteId = "";
     const plugin = (await import("../../server/plugins/check-matomo-config"))
       .default as unknown as () => void;
 
