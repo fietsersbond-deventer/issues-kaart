@@ -661,6 +661,19 @@ describe("foto's verplaatsen naar een eigen tabel", () => {
 
     expect(images.map(({ source }) => source)).toEqual(["streetview"]);
   });
+
+  // Anders zou een typefout een Street View-foto zonder vermelding tonen.
+  it("weigert een onbekende bron", async () => {
+    await runMigrations();
+
+    expect(() =>
+      readDatabase((db) =>
+        db.exec(
+          "INSERT INTO images (hash, mime_type, data, source) VALUES ('a', 'image/png', x'00', 'street-view')",
+        ),
+      ),
+    ).toThrow("CHECK constraint failed");
+  });
 });
 
 describe("aanvullen van bestaande issues", () => {
