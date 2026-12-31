@@ -53,11 +53,15 @@
             @keydown.enter.prevent="onTagClick(tag.tag)"
             @keydown.space.prevent="onTagClick(tag.tag)"
           >
-            <td colspan="2" class="py-1">
+            <td class="tag-cell py-1">
               <!-- description is shown via the info icon, not Tag's own tooltip -->
-              <Tag :tag="{ ...tag, description: null }" class="w-100" />
+              <Tag
+                :tag="{ ...tag, description: null }"
+                :title="tag.label ?? tag.tag"
+                class="w-100"
+              />
             </td>
-            <td>
+            <td class="tag-info-cell">
               <MapLegendDescription
                 v-if="tag.description"
                 :name="tag.label ?? tag.tag"
@@ -162,10 +166,37 @@ const countIssues = computed(() => {
   scrollbar-gutter: stable;
 }
 
+/*
+ * Flex in plaats van een tabel: lange tagnamen krimpen, zodat het infoknopje en
+ * de teller in beeld blijven.
+ */
+.tags-list :is(table, tbody) {
+  display: block;
+}
+
+.tags-list tr {
+  display: flex;
+  align-items: center;
+}
+
+.tag-cell {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 20em;
+}
+
+.tag-info-cell {
+  flex: 0 0 24px;
+}
+
+.tags-list .counter {
+  flex: 0 0 3em;
+  margin-left: auto;
+}
+
 .legend-item {
   min-height: 28px !important;
   height: 28px !important;
-  padding: 0 8px !important;
   transition:
     opacity 0.2s ease,
     background-color 0.2s ease;

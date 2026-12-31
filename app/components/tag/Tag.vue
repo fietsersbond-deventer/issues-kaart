@@ -18,7 +18,7 @@
       />
       <AppIcon :icon="iconName" size="16" class="mr-2" />
     </template>
-    {{ tag.label || tag.tag }}
+    <span class="text-truncate">{{ tag.label || tag.tag }}</span>
     <template #append>
       <TagLock v-if="tag.internal" class="ml-1" />
       <slot name="append" />
@@ -67,6 +67,11 @@ const iconName = computed(() => {
 </script>
 
 <style scoped>
+/* Een lange naam krimpt met de chip mee; het slotje blijft in beeld. */
+.tag-chip :deep(.v-chip__content) {
+  min-width: 0;
+}
+
 .tag-chip--clickable {
   cursor: pointer;
 }
