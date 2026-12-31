@@ -12,6 +12,7 @@
     closable-chips
     clearable
     hide-selected
+    clear-on-select
   >
     <template #chip="{ item, props: chipProps }">
       <Tag :tag="resolveTag(item)" :filterable="false" v-bind="chipProps" />
@@ -32,11 +33,17 @@ import { VAutocomplete, VCombobox } from "vuetify/components";
 import type { Tag } from "~~/shared/types/Tag";
 
 const selected = defineModel<string[]>({ required: true });
-defineProps<{ label?: string }>();
+const { existingOnly = false } = defineProps<{
+  label?: string;
+  /** Geen nieuwe tags, ook niet voor wie ze mag aanmaken. */
+  existingOnly?: boolean;
+}>();
 
 const { available } = useAdminSections();
 // Zonder rechten op Tags alleen bestaande tags: geen vrije invoer.
-const canCreateTags = computed(() => available.value.includes("tags"));
+const canCreateTags = computed(
+  () => !existingOnly && available.value.includes("tags"),
+);
 
 const tagsApi = useTagsApi();
 const { getTag } = tagsApi;

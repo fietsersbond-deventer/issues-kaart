@@ -1,7 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
+import { MAX_TAGS_PER_ISSUE } from "~~/shared/utils/maxTagsPerIssue";
 import { normalizeTagSlug } from "~~/shared/utils/slug";
-
-export const MAX_TAGS_PER_ISSUE = 10;
 
 export function normalizeTag(tag: unknown): string | null {
   if (typeof tag !== "string") return null;

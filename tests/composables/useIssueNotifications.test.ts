@@ -132,6 +132,29 @@ describe("meldingen bij wijzigingen", () => {
     );
   });
 
+  it("bevestigt het eigen wijzigen van meerdere onderwerpen met het aantal", () => {
+    receiveFromServer("issues-modified", {
+      ids: [1, 2],
+      modifiedBy: "Me",
+      modifiedByUserId: ME,
+    });
+    expect(showMessage).toHaveBeenCalledExactlyOnceWith(
+      "2 onderwerpen gewijzigd",
+    );
+  });
+
+  it("meldt het wijzigen van meerdere onderwerpen door een ander", () => {
+    receiveFromServer("issues-modified", {
+      ids: [1, 2],
+      modifiedBy: "Other",
+      modifiedByUserId: OTHER,
+    });
+    expect(showPersistent).toHaveBeenCalledExactlyOnceWith(
+      "2 onderwerpen gewijzigd door Other",
+      "info",
+    );
+  });
+
   it("bevestigt het eigen verwijderen van meerdere onderwerpen met het aantal", () => {
     receiveFromServer("issues-deleted", {
       ids: [1, 2],

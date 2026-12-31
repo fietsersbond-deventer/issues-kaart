@@ -1,4 +1,5 @@
 import type { Issue, NewIssue } from "~~/shared/types/Issue";
+import type { BulkEditIssue } from "~/utils/summarizeBulkChanges";
 
 /**
  * CRUD methods for issues - available without creating a store
@@ -50,6 +51,24 @@ export function useIssuesMethods() {
     return { id: result.id };
   }
 
+  /** De categorie en tags van alle onderwerpen, zoals ze nu zijn opgeslagen. */
+  function getCategoriesAndTags() {
+    return $fetch<BulkEditIssue[]>("/api/issues", {
+      query: { fields: "id,category_id,tags" },
+    });
+  }
+
+  /** Wijzigt meerdere onderwerpen tegelijk; geeft de gewijzigde id's terug. */
+  function updateMany(
+    ids: number[],
+    changes: { category_id?: number; addTags: string[]; removeTags: string[] },
+  ) {
+    return $fetch<{ ids: number[] }>("/api/issues/bulk-update", {
+      method: "POST",
+      body: { ids, ...changes },
+    });
+  }
+
   /** Deletes several issues at once; returns the ids that were deleted. */
   function removeMany(ids: number[]) {
     return $fetch<{ ids: number[] }>("/api/issues/bulk-delete", {
@@ -80,6 +99,8 @@ export function useIssuesMethods() {
     update,
     getUniqueSlug,
     remove,
+    getCategoriesAndTags,
+    updateMany,
     removeMany,
     getRemovedImages,
     deleteRemovedImage,

@@ -46,6 +46,16 @@ export function useIssueNotifications() {
           `${payload.count} ${plural.value} geïmporteerd door ${payload.createdBy}`,
         );
         break;
+      case "issues-modified": {
+        const count = payload.ids.length;
+        const text = `${count} ${count === 1 ? singular.value : plural.value} gewijzigd`;
+        notify(
+          payload.modifiedByUserId,
+          `${text} door ${payload.modifiedBy}`,
+          text,
+        );
+        break;
+      }
       case "issues-deleted": {
         const count = payload.ids.length;
         const text = `${count} ${count === 1 ? singular.value : plural.value} verwijderd`;

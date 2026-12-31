@@ -76,6 +76,10 @@ export const useIssues = defineStore("issues", () => {
         );
         break;
       }
+      case "issues-modified": {
+        refreshIssues();
+        break;
+      }
       case "issues-imported": {
         // An import adds a tag and may add categories; load those first.
         void Promise.all([categoryStore.refresh(), tagsApi.refreshTags()]).then(

@@ -8,6 +8,7 @@ export default defineGateway({
     "issue:modified": { type: "issue-modified", to: "all" },
     "issue:deleted": { type: "issue-deleted", to: "all" },
     "issues:imported": { type: "issues-imported", to: "all" },
+    "issues:modified": { type: "issues-modified", to: "all" },
     "issues:deleted": { type: "issues-deleted", to: "all" },
   },
 });

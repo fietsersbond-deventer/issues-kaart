@@ -1,7 +1,7 @@
 import { useSessionStorage } from "@vueuse/core";
 
 /**
- * The issues selected in the list for a bulk action (printing, deleting), and
+ * The issues selected in the list for a bulk action (editing, printing, deleting), and
  * whether the list is in selection mode. Kept in sessionStorage, so the selection
  * survives a reload and reaches the print page. Read after mounting, which keeps hydration consistent.
  */

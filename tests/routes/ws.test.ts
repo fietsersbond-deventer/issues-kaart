@@ -55,6 +55,7 @@ const publicEvents = [
   { event: "issue:modified", type: "issue-modified" },
   { event: "issue:deleted", type: "issue-deleted" },
   { event: "issues:imported", type: "issues-imported" },
+  { event: "issues:modified", type: "issues-modified" },
   { event: "issues:deleted", type: "issues-deleted" },
   { event: "categories:changed", type: "categories-changed" },
   { event: "tags:changed", type: "tags-changed" },

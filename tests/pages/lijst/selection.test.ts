@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// Onderwerpen selecteren, afdrukken en verwijderen (IssueSelectionBar en
-// IssueBulkDeleteDialog).
+// Onderwerpen selecteren, wijzigen, afdrukken en verwijderen (IssueSelectionBar,
+// IssueBulkEditDialog en IssueBulkDeleteDialog).
 // Opzet: helpers/listPage.
 import { beforeEach, describe, expect, it } from "vitest";
 import { flushPromises } from "@vue/test-utils";
@@ -21,6 +21,7 @@ import {
   buttonWithText,
   setRouteQuery,
   emitFromTable,
+  bulkEditDialog,
   bulkDeleteDialog,
   confirmButton,
 } from "../../helpers/listPage";
@@ -161,6 +162,182 @@ describe("lijst: onderwerpen selecteren", () => {
       await flushPromises();
       expect(table().props("showSelect")).toBe(false);
       expect(startButton().exists()).toBe(false);
+    });
+
+    describe("de selectie wijzigen", () => {
+      /** Selecteert 2, 1 en 7 (dat iemand anders bewerkt) en opent de dialoog. */
+      async function openBulkEdit() {
+        await select([2, 1, 7]);
+        await buttonWithText("Wijzigen").trigger("click");
+        await flushPromises();
+      }
+
+      function categorySelect() {
+        return bulkEditDialog().getComponent({ name: "CategorySelect" });
+      }
+
+      function tagSelect(label: string) {
+        return bulkEditDialog()
+          .findAllComponents({ name: "TagSelect" })
+          .find((select) => select.props("label") === label)!;
+      }
+
+      async function choose(
+        field: ReturnType<typeof categorySelect>,
+        value: unknown,
+      ) {
+        field.vm.$emit("update:modelValue", value);
+        await flushPromises();
+      }
+
+      function dialogButton(text: string) {
+        return bulkEditDialog()
+          .findAll("button")
+          .find((button) => button.text().includes(text))!;
+      }
+
+      async function click(text: string) {
+        await dialogButton(text).trigger("click");
+        await flushPromises();
+      }
+
+      /** De cellen van elke rij in de samenvatting. */
+      function summaryRows() {
+        return bulkEditDialog()
+          .findAll("tbody tr")
+          .map((row) => row.findAll("td").map((cell) => cell.text()));
+      }
+
+      it("toont eerst wat er verandert, zonder iets te wijzigen", async () => {
+        await openBulkEdit();
+        expect(bulkEditDialog().text()).toContain("2 onderwerpen wijzigen");
+        await choose(categorySelect(), 1);
+        await choose(tagSelect("Tags verwijderen"), ["import"]);
+        await click("Volgende");
+
+        expect(summaryRows()).toEqual([
+          ["1", "Routes", "ongewijzigd"],
+          ["1", "Onbekend", "Routes"],
+          ["1", expect.anything(), "verwijderen"],
+        ]);
+        expect(bulkEditDialog().text()).toContain("1 onderwerp wordt");
+        expect(bulkEditDialog().text()).toContain("niet ongedaan maken");
+        expect(issuesMethods.updateMany).not.toHaveBeenCalled();
+      });
+
+      it("wijzigt na bevestigen alleen onderwerpen waaraan iets verandert", async () => {
+        await openBulkEdit();
+        await choose(categorySelect(), 1);
+        await click("Volgende");
+        await click("1 onderwerp wijzigen");
+
+        // Onderwerp 1 heeft de categorie al; 7 bewerkt iemand anders.
+        expect(issuesMethods.updateMany).toHaveBeenCalledWith([2], {
+          category_id: 1,
+          addTags: [],
+          removeTags: [],
+        });
+        expect(bulkEditDialog().props("open")).toBe(false);
+        expect(selectedIds()).toEqual([2, 1, 7]);
+      });
+
+      it("stuurt geen categorie mee als die leeg blijft", async () => {
+        await openBulkEdit();
+        await choose(tagSelect("Tags toevoegen"), ["new"]);
+        await click("Volgende");
+        await click("2 onderwerpen wijzigen");
+        expect(issuesMethods.updateMany).toHaveBeenCalledWith([1, 2], {
+          category_id: undefined,
+          addTags: ["new"],
+          removeTags: [],
+        });
+      });
+
+      it("kan pas verder als er iets is ingevuld", async () => {
+        await openBulkEdit();
+        expect(dialogButton("Volgende").attributes("disabled")).toBeDefined();
+        await choose(categorySelect(), 1);
+        expect(dialogButton("Volgende").attributes("disabled")).toBeUndefined();
+      });
+
+      it("kan niet wijzigen als alles al zo is ingesteld", async () => {
+        await openBulkEdit();
+        await choose(tagSelect("Tags toevoegen"), ["bike"]);
+        await click("Volgende");
+        expect(bulkEditDialog().text()).toContain("Er verandert niets");
+        expect(dialogButton("wijzigen").attributes("disabled")).toBeDefined();
+      });
+
+      it("kan niet wijzigen als een onderwerp te veel tags krijgt", async () => {
+        const tenTags = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+        issuesMethods.getCategoriesAndTags.mockResolvedValue([
+          { id: 1, category_id: 1, tags: tenTags },
+          { id: 2, category_id: 1, tags: [] },
+        ]);
+        await openBulkEdit();
+        await choose(tagSelect("Tags toevoegen"), ["new"]);
+        await click("Volgende");
+        expect(bulkEditDialog().text()).toContain(
+          "1 onderwerp krijgt zo meer dan 10 tags",
+        );
+        expect(dialogButton("wijzigen").attributes("disabled")).toBeDefined();
+      });
+
+      it("gaat met Terug naar de velden, die ingevuld blijven", async () => {
+        await openBulkEdit();
+        await choose(categorySelect(), 1);
+        await click("Volgende");
+        await click("Terug");
+        expect(categorySelect().props("modelValue")).toBe(1);
+      });
+
+      it("begint na annuleren weer met lege velden", async () => {
+        await openBulkEdit();
+        await choose(categorySelect(), 1);
+        await choose(tagSelect("Tags toevoegen"), ["bike"]);
+        await click("Annuleren");
+        await openBulkEdit();
+        expect(categorySelect().props("modelValue")).toBeNull();
+        expect(tagSelect("Tags toevoegen").props("modelValue")).toEqual([]);
+      });
+
+      it("blijft bij de velden als de huidige gegevens niet laden", async () => {
+        issuesMethods.getCategoriesAndTags.mockRejectedValue(
+          new Error("offline"),
+        );
+        await openBulkEdit();
+        await choose(categorySelect(), 1);
+        await click("Volgende");
+        expect(showError).toHaveBeenCalledWith(
+          "De huidige categorieën en tags konden niet worden opgehaald",
+        );
+        expect(categorySelect().exists()).toBe(true);
+      });
+
+      it.each([
+        {
+          failure: "de uitleg van de server bij te veel tags",
+          error: { statusCode: 422, data: { message: "Te veel tags" } },
+          message: "Te veel tags",
+        },
+        {
+          failure: "een algemene fout als de server onbereikbaar is",
+          error: new Error("offline"),
+          message: "Onderwerpen konden niet worden gewijzigd",
+        },
+      ])(
+        "toont $failure en laat de samenvatting open",
+        async ({ error, message }) => {
+          issuesMethods.updateMany.mockRejectedValue(error);
+          await openBulkEdit();
+          await choose(categorySelect(), 1);
+          await click("Volgende");
+          await click("1 onderwerp wijzigen");
+          expect(showError).toHaveBeenCalledWith(message);
+          expect(bulkEditDialog().props("open")).toBe(true);
+          expect(bulkEditDialog().text()).toContain("Controleer de wijziging");
+        },
+      );
     });
 
     describe("de selectie verwijderen", () => {

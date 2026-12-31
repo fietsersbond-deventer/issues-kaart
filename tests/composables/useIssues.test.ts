@@ -244,6 +244,16 @@ describe("berichten van de server", () => {
     expect(ids(store)).toEqual([3]);
   });
 
+  it("laadt de onderwerpen opnieuw als er meerdere tegelijk zijn gewijzigd", () => {
+    issuesStore();
+    receiveFromServer("issues-modified", {
+      ids: [1, 2],
+      modifiedBy: "Me",
+      modifiedByUserId: 1,
+    });
+    expect(refresh).toHaveBeenCalled();
+  });
+
   it("laadt na een import eerst categorieën en tags, daarna de onderwerpen", async () => {
     issuesStore();
     receiveFromServer("issues-imported", {

@@ -73,6 +73,7 @@ export const routes = {} as {
   create: typeof import("../../server/api/issues/index.post").default;
   update: typeof import("../../server/api/issues/[id].patch").default;
   remove: typeof import("../../server/api/issues/[id].delete").default;
+  updateMany: typeof import("../../server/api/issues/bulk-update.post").default;
   removeMany: typeof import("../../server/api/issues/bulk-delete.post").default;
   get: typeof import("../../server/api/issues/[id].get").default;
   checkSlug: typeof import("../../server/api/issues/slug.post").default;
@@ -95,6 +96,7 @@ const EVENT_NAMES = [
   "issue:created",
   "issue:modified",
   "issue:deleted",
+  "issues:modified",
   "issues:deleted",
   "comment:created",
   "comment:modified",
@@ -124,6 +126,8 @@ export function setupIssueRoutes() {
       create: (await import("../../server/api/issues/index.post")).default,
       update: (await import("../../server/api/issues/[id].patch")).default,
       remove: (await import("../../server/api/issues/[id].delete")).default,
+      updateMany: (await import("../../server/api/issues/bulk-update.post"))
+        .default,
       removeMany: (await import("../../server/api/issues/bulk-delete.post"))
         .default,
       get: (await import("../../server/api/issues/[id].get")).default,

@@ -86,7 +86,7 @@ describe("lijst: naar een onderwerp gaan", () => {
 
 describe("lijst: live bijwerken", () => {
   // Wijzigingen in onderwerpen en opmerkingen veranderen de resultaten.
-  it.each(["issue-created", "comment-deleted"])(
+  it.each(["issue-created", "issues-modified", "comment-deleted"])(
     "ververst de resultaten bij het bericht %s",
     async (type) => {
       await mountList();

@@ -7,11 +7,11 @@ import {
   ensureTagMetadata,
   getTagsForIssueId,
   getTagsForIssueIds,
-  MAX_TAGS_PER_ISSUE,
   normalizeTags,
   replaceTagsForIssue,
   setTagMetadata,
 } from "../../server/utils/issueTags";
+import { MAX_TAGS_PER_ISSUE } from "../../shared/utils/maxTagsPerIssue";
 import { migratedDatabase, seed } from "../helpers/server";
 
 const ISSUE_ID = 1;

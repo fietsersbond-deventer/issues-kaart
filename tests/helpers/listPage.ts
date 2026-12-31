@@ -24,12 +24,15 @@ import List from "../../app/pages/lijst/index.vue";
 import IssueSearchTable from "../../app/components/issue/IssueSearchTable.vue";
 import TablePagination from "../../app/components/TablePagination.vue";
 import IssueEditDialog from "../../app/components/issue/IssueEditDialog.vue";
+import IssueBulkEditDialog from "../../app/components/issue/IssueBulkEditDialog.vue";
+import IssueBulkEditSummary from "../../app/components/issue/IssueBulkEditSummary.vue";
 import IssueBulkDeleteDialog from "../../app/components/issue/IssueBulkDeleteDialog.vue";
 import IssueDeleteDialog from "../../app/components/issue/IssueDeleteDialog.vue";
 import IssueInfoDialog from "../../app/components/issue/IssueInfoDialog.vue";
 import IssueCommentsDialog from "../../app/components/issue/IssueCommentsDialog.vue";
 import IssueSelectionBar from "../../app/components/issue/IssueSelectionBar.vue";
 import { useIssueEditAvailability } from "../../app/composables/useIssueEditAvailability";
+import { useEditableIssueIds } from "../../app/composables/useEditableIssueIds";
 import { useIssueSelection } from "../../app/composables/useIssueSelection";
 import { useFilter } from "../../app/composables/useFilter";
 import { formatDbTimestamp } from "../../app/utils/formatDbTimestamp";
@@ -84,6 +87,17 @@ export const parking = {
 export const TOTAL_RESULTS = 12;
 
 const CATEGORIES = [{ id: 1, name: "Routes", color: "#fff" }];
+
+/**
+ * De categorie en tags die de server voor het wijzigen van een selectie geeft.
+ * Categorie 99 bestaat niet. Onderwerp 7 bewerkt iemand anders; 8 staat niet in de selectie.
+ */
+const STORED_ISSUES = [
+  { id: 1, category_id: 1, tags: ["bike"] },
+  { id: 2, category_id: 99, tags: ["bike", "import"] },
+  { id: 7, category_id: 99, tags: ["import"] },
+  { id: 8, category_id: 99, tags: ["import"] },
+];
 export const mobile = ref(false);
 
 const stubs = {
@@ -113,6 +127,18 @@ const stubs = {
   }),
   TablePagination,
   IssueFilter: true,
+  CategorySelect: defineComponent({
+    name: "CategorySelect",
+    props: ["modelValue"],
+    emits: ["update:modelValue"],
+    template: "<div />",
+  }),
+  TagSelect: defineComponent({
+    name: "TagSelect",
+    props: ["modelValue", "label"],
+    emits: ["update:modelValue"],
+    template: "<div />",
+  }),
 };
 
 export const route = reactive({
@@ -146,6 +172,8 @@ export const issuesMethods = {
   get: vi.fn(),
   getUpdatedBy: vi.fn(),
   remove: vi.fn(),
+  getCategoriesAndTags: vi.fn(),
+  updateMany: vi.fn(),
   removeMany: vi.fn(),
 };
 
@@ -180,6 +208,7 @@ export function setupListPage() {
     vi.stubGlobal("useListQuery", useListQuery);
     vi.stubGlobal("useListUrlState", useListUrlState);
     vi.stubGlobal("useIssueSelection", useIssueSelection);
+    vi.stubGlobal("useEditableIssueIds", useEditableIssueIds);
     vi.stubGlobal("storeToRefs", (x: unknown) => x);
     sessionStorage.clear();
     localStorage.clear();
@@ -209,6 +238,10 @@ export function setupListPage() {
       updated_at: "2024-01-01",
     });
     issuesMethods.remove.mockReset().mockResolvedValue(undefined);
+    issuesMethods.getCategoriesAndTags
+      .mockReset()
+      .mockResolvedValue(STORED_ISSUES);
+    issuesMethods.updateMany.mockReset().mockResolvedValue({ ids: [] });
     issuesMethods.removeMany.mockReset().mockResolvedValue({ ids: [] });
     fetchIds.mockReset().mockResolvedValue({ ids: [] });
     unsubscribe.mockReset();
@@ -274,6 +307,7 @@ function stubListServices() {
   vi.stubGlobal("useIssuesMethods", () => issuesMethods);
   vi.stubGlobal("useSnackbar", () => ({ showError }));
   vi.stubGlobal("useCategories", () => ({
+    categories: ref(CATEGORIES),
     getCategory: (id: number) =>
       CATEGORIES.find((category) => category.id === id),
   }));
@@ -330,6 +364,8 @@ export async function mountList() {
         components: {
           IssueSearchTable,
           IssueEditDialog,
+          IssueBulkEditDialog,
+          IssueBulkEditSummary,
           IssueBulkDeleteDialog,
           IssueDeleteDialog,
           IssueInfoDialog,
@@ -404,6 +440,11 @@ export async function typeSearch(text: string) {
 
 export function singleDeleteDialog() {
   return context.wrapper.getComponent(IssueDeleteDialog);
+}
+
+/** De dialoog voor het wijzigen van een selectie. */
+export function bulkEditDialog() {
+  return context.wrapper.getComponent(IssueBulkEditDialog);
 }
 
 /** De dialoog voor het verwijderen van een selectie. */

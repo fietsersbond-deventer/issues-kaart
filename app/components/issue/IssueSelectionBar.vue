@@ -37,6 +37,16 @@
       </v-btn>
       <v-btn
         color="primary"
+        variant="tonal"
+        size="small"
+        prepend-icon="mdi-pencil"
+        :disabled="selectedCount === 0"
+        @click="emit('edit')"
+      >
+        Wijzigen
+      </v-btn>
+      <v-btn
+        color="primary"
         size="small"
         prepend-icon="mdi-printer"
         :disabled="selectedCount === 0"
@@ -59,6 +69,7 @@ const emit = defineEmits<{
   selectAll: [];
   clear: [];
   cancel: [];
+  edit: [];
   print: [];
   delete: [];
 }>();
