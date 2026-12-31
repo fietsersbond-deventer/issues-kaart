@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
     label?: string | null;
     description?: string | null;
     icon?: string | null;
+    internal?: boolean;
   }>(event);
 
   const normalizedTag = normalizeTag(body.tag);
@@ -32,10 +33,13 @@ export default defineEventHandler(async (event) => {
       ? sanitizeDescriptionHtml(body.description.trim())
       : null,
     icon: body.icon ?? null,
+    internal: body.internal === true,
   });
 
   const row = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE tag = ?")
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE tag = ?",
+    )
     .get(tag) as
     | {
         id: number;
@@ -43,6 +47,7 @@ export default defineEventHandler(async (event) => {
         label: string | null;
         description: string | null;
         icon: string | null;
+        internal: number;
       }
     | undefined;
 
@@ -60,5 +65,6 @@ export default defineEventHandler(async (event) => {
     label: row.label ?? row.tag,
     description: row.description ?? null,
     icon: row.icon ?? null,
+    internal: row.internal,
   });
 });

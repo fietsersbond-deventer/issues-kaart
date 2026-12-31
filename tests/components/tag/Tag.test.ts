@@ -162,6 +162,16 @@ describe("categorie- en tagchips", () => {
       expect(tagChip().findComponent(AppIcon).props("icon")).toBe("mdi-bike");
     });
 
+    it("toont alleen bij een interne tag een slotje", async () => {
+      const lock = '[data-icon="mdi-lock-outline"]';
+      mountChips();
+      expect(tagChip().find(lock).exists()).toBe(false);
+
+      await wrapper.setProps({ tag: { ...bikeTag, internal: true } });
+
+      expect(tagChip().find(lock).exists()).toBe(true);
+    });
+
     it("toont een vinkje als de tag gekozen is", async () => {
       mountChips();
       await selectBoth();

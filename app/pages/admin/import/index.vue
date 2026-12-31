@@ -6,6 +6,7 @@
       <v-alert type="success" class="mb-4">
         {{ result.issues }} {{ plural }} geïmporteerd. Ze hebben allemaal de tag
         <strong>{{ result.tag }}</strong>, zodat je ze later terugvindt.
+        Bezoekers zien deze tag niet.
       </v-alert>
       <h3 class="text-subtitle-1 mb-1">Verslag</h3>
       <v-list density="compact" class="mb-4">

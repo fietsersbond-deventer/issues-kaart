@@ -49,6 +49,7 @@ export function setTagMetadata(
     label: string | null;
     description: string | null;
     icon: string | null;
+    internal: boolean;
   },
 ): string | null {
   const normalizedTag = normalizeTag(tag);
@@ -60,20 +61,28 @@ export function setTagMetadata(
   const cleanIcon = metadata.icon?.trim() || null;
 
   db.prepare(
-    `INSERT INTO tags (tag, label, description, icon)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO tags (tag, label, description, icon, internal)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(tag) DO UPDATE SET
        label = excluded.label,
        description = excluded.description,
-       icon = excluded.icon`,
-  ).run(normalizedTag, cleanLabel, cleanDescription, cleanIcon);
+       icon = excluded.icon,
+       internal = excluded.internal`,
+  ).run(
+    normalizedTag,
+    cleanLabel,
+    cleanDescription,
+    cleanIcon,
+    Number(metadata.internal),
+  );
 
   return normalizedTag;
 }
 
 /**
  * Creates a unique tag such as "import-20261128-1530" that marks all issues of
- * one import, so they are easy to find afterwards.
+ * one import, so they are easy to find afterwards. It is internal: visitors have
+ * no use for it.
  */
 export function createImportTag(
   db: DatabaseSync,
@@ -97,16 +106,24 @@ export function createImportTag(
   const exists = db.prepare("SELECT 1 FROM tags WHERE tag = ?");
   let tag = base;
   for (let suffix = 2; exists.get(tag); suffix++) tag = `${base}-${suffix}`;
-  setTagMetadata(db, tag, { ...metadata, icon: null });
+  setTagMetadata(db, tag, { ...metadata, icon: null, internal: true });
   const { id } = db.prepare("SELECT id FROM tags WHERE tag = ?").get(tag) as {
     id: number;
   };
   return { id, tag };
 }
 
+/**
+ * SQL condition on table alias `t`: only logged-in users see internal tags.
+ */
+export function internalTagsCondition(includeInternalTags: boolean): string {
+  return includeInternalTags ? "" : "AND t.internal = 0";
+}
+
 export function getTagsForIssueIds(
   db: DatabaseSync,
   issueIds: Array<number | string>,
+  options: { includeInternalTags: boolean },
 ): Map<number, string[]> {
   const ids = issueIds.map(Number).filter((id) => Number.isInteger(id));
   const tagsByIssueId = new Map<number, string[]>();
@@ -120,7 +137,7 @@ export function getTagsForIssueIds(
       `SELECT it.issue_id, t.tag
        FROM issue_tags it
        JOIN tags t ON it.tag_id = t.id
-       WHERE it.issue_id IN (${placeholders})
+       WHERE it.issue_id IN (${placeholders}) ${internalTagsCondition(options.includeInternalTags)}
        ORDER BY t.tag ASC`,
     )
     .all(...ids) as { issue_id: number; tag: string }[];
@@ -137,8 +154,9 @@ export function getTagsForIssueIds(
 export function getTagsForIssueId(
   db: DatabaseSync,
   issueId: number | string,
+  options: { includeInternalTags: boolean },
 ): string[] {
-  return getTagsForIssueIds(db, [issueId]).get(Number(issueId)) ?? [];
+  return getTagsForIssueIds(db, [issueId], options).get(Number(issueId)) ?? [];
 }
 
 export function replaceTagsForIssue(

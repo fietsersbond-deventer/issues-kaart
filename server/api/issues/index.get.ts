@@ -1,6 +1,10 @@
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/issueImageUrl";
-import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
+import {
+  getTagsForIssueIds,
+  normalizeTag,
+  internalTagsCondition,
+} from "~~/server/utils/issueTags";
 
 type IssueRow = {
   id?: number;
@@ -29,6 +33,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const requestedFields = query.fields ? String(query.fields).split(",") : null;
   const requestedTag = normalizeTag(query.tag);
+  const includeInternalTags = Boolean(event.context.user);
 
   // Define available fields and their SQL expressions
   const availableFields = {
@@ -92,7 +97,7 @@ export default defineEventHandler(async (event) => {
         SELECT 1
         FROM issue_tags it
         JOIN tags t ON t.id = it.tag_id
-        WHERE it.issue_id = i.id AND t.tag = ?
+        WHERE it.issue_id = i.id AND t.tag = ? ${internalTagsCondition(includeInternalTags)}
       )`
     : "";
   const values = requestedTag ? [requestedTag] : [];
@@ -112,6 +117,7 @@ export default defineEventHandler(async (event) => {
         rows
           .map((issue) => issue.id)
           .filter((id): id is number => typeof id === "number"),
+        { includeInternalTags },
       )
     : new Map<number, string[]>();
 

@@ -1,6 +1,10 @@
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/issueImageUrl";
-import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
+import {
+  getTagsForIssueIds,
+  normalizeTag,
+  internalTagsCondition,
+} from "~~/server/utils/issueTags";
 import { getCommentTextsForIssueIds } from "~~/server/utils/comments";
 import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";
 import { getMatches } from "~~/shared/utils/getMatches";
@@ -105,7 +109,10 @@ export default defineEventHandler(async (event) => {
         WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND ${contains("c.plain_text")}
       )`);
     }
-    const matches = matchIssueTerms(searchTerms, extraConditions);
+    const matches = matchIssueTerms(searchTerms, {
+      includeInternalTags: isAuthenticated,
+      extraConditions,
+    });
     conditions.push(matches.sql);
     whereParams.push(...matches.params);
   }
@@ -118,7 +125,7 @@ export default defineEventHandler(async (event) => {
   for (const tag of tags) {
     conditions.push(`EXISTS (
         SELECT 1 FROM issue_tags it JOIN tags t ON t.id = it.tag_id
-        WHERE it.issue_id = i.id AND t.tag = ?
+        WHERE it.issue_id = i.id AND t.tag = ? ${internalTagsCondition(isAuthenticated)}
       )`);
     whereParams.push(tag);
   }
@@ -174,6 +181,7 @@ export default defineEventHandler(async (event) => {
   const tagsByIssueId = getTagsForIssueIds(
     db,
     rows.map((row) => row.id as number),
+    { includeInternalTags: isAuthenticated },
   );
   const commentTextsByIssueId = isAuthenticated
     ? getCommentTextsForIssueIds(

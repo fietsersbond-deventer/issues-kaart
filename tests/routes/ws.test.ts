@@ -8,6 +8,7 @@
 // getUserSession leest het sessietoken uit de cookie-header, en
 // findSessionUser accepteert standaard elk token en geeft `testUser` terug. De klok is nep, zodat de opruimtijd na
 // het sluiten zonder wachten verstrijkt.
+import type { DatabaseSync } from "node:sqlite";
 import type { Peer } from "crossws";
 import {
   afterAll,
@@ -19,6 +20,11 @@ import {
   vi,
 } from "vitest";
 import { getEmitter } from "../../server/utils/getEmitter";
+import { migratedDatabase } from "../helpers/server";
+
+/** De database met tags; hieruit blijkt welke tags intern zijn. */
+const context = vi.hoisted(() => ({}) as { db: DatabaseSync });
+vi.mock("../../server/utils/db", () => ({ getDb: () => context.db }));
 
 const findSessionUserMock = vi.hoisted(() => vi.fn());
 vi.mock("../../server/utils/sessions", () => ({
@@ -125,6 +131,10 @@ function wsMessage(type: string, payload: unknown) {
 
 beforeAll(async () => {
   vi.useFakeTimers();
+  context.db = await migratedDatabase();
+  context.db.exec(
+    "INSERT INTO tags (tag, internal) VALUES ('bike', 0), ('import', 1)",
+  );
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("defineWebSocketHandler", (handlers: Handlers) => handlers);
@@ -147,6 +157,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   getEmitter().removeAllListeners();
+  context.db.close();
 });
 
 // ---------------------------------------------------------------------------
@@ -232,7 +243,7 @@ describe("verbinding openen", () => {
     ws.close(asPeer(peer));
     finishVerification({ secure: { sessionToken: "valid" } });
     await opening;
-    getEmitter().emit("issue:created", { id: 3 });
+    getEmitter().emit("issue:created", { id: 3, tags: [] });
 
     expect(peer.send).not.toHaveBeenCalled();
   });
@@ -303,12 +314,22 @@ describe("openbare meldingen", () => {
     ({ event, type }) => {
       const payload = event.endsWith(":changed")
         ? {}
-        : { id: 1, title: "Issue", ids: [1] };
+        : { id: 1, title: "Issue", ids: [1], tags: ["bike"] };
 
       getEmitter().emit(event, payload);
 
       expect(user.send).toHaveBeenLastCalledWith(wsMessage(type, payload));
       expect(visitor.send).toHaveBeenLastCalledWith(wsMessage(type, payload));
+    },
+  );
+
+  it.each(["issue:created", "issue:modified"])(
+    "laat interne tags bij $0 weg voor bezoekers, niet voor ingelogde gebruikers",
+    (event) => {
+      getEmitter().emit(event, { id: 1, tags: ["bike", "import"] });
+
+      expect(lastMessage(user).payload.tags).toEqual(["bike", "import"]);
+      expect(lastMessage(visitor).payload.tags).toEqual(["bike"]);
     },
   );
 });
@@ -358,7 +379,7 @@ describe("verbinding sluiten", () => {
     ws.close(asPeer(closed));
     vi.advanceTimersByTime(CLEANUP_DELAY_MS);
     closed.send.mockClear();
-    getEmitter().emit(event, { id: 2, issue_id: 1 });
+    getEmitter().emit(event, { id: 2, issue_id: 1, tags: [] });
 
     expect(closed.send).not.toHaveBeenCalled();
     expect(stillOpen.send).toHaveBeenCalled();

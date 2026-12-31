@@ -20,6 +20,13 @@
     </template>
     {{ tag.label || tag.tag }}
     <template #append>
+      <v-icon
+        v-if="tag.internal"
+        icon="mdi-lock-outline"
+        size="14"
+        class="ml-1"
+        title="Alleen zichtbaar na inloggen"
+      />
       <slot name="append" />
     </template>
     <v-tooltip

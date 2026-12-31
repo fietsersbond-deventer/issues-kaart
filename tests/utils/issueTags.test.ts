@@ -47,7 +47,8 @@ describe("tagmetadata instellen", () => {
         tag TEXT PRIMARY KEY,
         label TEXT,
         description TEXT,
-        icon TEXT
+        icon TEXT,
+        internal INTEGER
       )`,
     );
   });
@@ -57,6 +58,7 @@ describe("tagmetadata instellen", () => {
       label: "Fietsen",
       description: "Bestaande omschrijving",
       icon: "mdi-bike",
+      internal: false,
     });
 
     expect(storedMetadata("fiets")).toEqual({
@@ -71,12 +73,14 @@ describe("tagmetadata instellen", () => {
       label: "Fietsen",
       description: "Omschrijving",
       icon: "mdi-bike",
+      internal: false,
     });
 
     setTagMetadata(db, "fiets", {
       label: null,
       description: "Omschrijving",
       icon: null,
+      internal: false,
     });
 
     expect(storedMetadata("fiets")).toEqual({
@@ -108,6 +112,14 @@ describe("importtag maken", () => {
     createImportTag(db, metadata, NOW);
 
     expect(createImportTag(db, metadata, NOW).tag).toBe(`${IMPORT_TAG}-2`);
+  });
+
+  it("maakt de tag intern", () => {
+    const { tag } = createImportTag(db, metadata, NOW);
+
+    expect(
+      db.prepare("SELECT internal FROM tags WHERE tag = ?").get(tag),
+    ).toEqual({ internal: 1 });
   });
 
   it("slaat label en omschrijving op bij de nieuwe tag", () => {
@@ -180,14 +192,18 @@ describe("tags van een onderwerp", () => {
   it("leest de tags van één onderwerp alfabetisch", () => {
     replaceTagsForIssue(db, ISSUE_ID, ["Zebra", "Bike"]);
 
-    expect(getTagsForIssueId(db, ISSUE_ID)).toEqual(["bike", "zebra"]);
+    expect(
+      getTagsForIssueId(db, ISSUE_ID, { includeInternalTags: true }),
+    ).toEqual(["bike", "zebra"]);
   });
 
   it("geeft per geldig id de tags, ook een lege lijst, en slaat ongeldige ids over", () => {
     replaceTagsForIssue(db, ISSUE_ID, ["Zebra", "Bike"]);
 
     expect([
-      ...getTagsForIssueIds(db, [ISSUE_ID, "2", "invalid"]).entries(),
+      ...getTagsForIssueIds(db, [ISSUE_ID, "2", "invalid"], {
+        includeInternalTags: true,
+      }).entries(),
     ]).toEqual([
       [ISSUE_ID, ["bike", "zebra"]],
       [2, []],
@@ -195,7 +211,9 @@ describe("tags van een onderwerp", () => {
   });
 
   it("geeft een lege verzameling voor een lege lijst ids", () => {
-    expect(getTagsForIssueIds(db, []).size).toBe(0);
+    expect(getTagsForIssueIds(db, [], { includeInternalTags: true }).size).toBe(
+      0,
+    );
   });
 
   it("verwijdert alle tags bij een lege lijst", () => {
@@ -203,6 +221,8 @@ describe("tags van een onderwerp", () => {
 
     replaceTagsForIssue(db, ISSUE_ID, []);
 
-    expect(getTagsForIssueId(db, ISSUE_ID)).toEqual([]);
+    expect(
+      getTagsForIssueId(db, ISSUE_ID, { includeInternalTags: true }),
+    ).toEqual([]);
   });
 });

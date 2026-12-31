@@ -2,12 +2,16 @@ import type { Peer as WebSocketPeer } from "crossws";
 
 import type { WebSocketEvents } from "~~/shared/types/WebSocketMessages";
 
-/** "all": every connected client; "users": logged-in clients only. */
-export type PeerGroup = "all" | "users";
+/**
+ * "all": every connected client; "users": logged-in clients only; "visitors":
+ * everyone else.
+ */
+export type PeerGroup = "all" | "users" | "visitors";
 
 const groups: Record<PeerGroup, Set<WebSocketPeer>> = {
   all: new Set(),
   users: new Set(),
+  visitors: new Set(),
 };
 
 /** Adds a connected peer to a group. */

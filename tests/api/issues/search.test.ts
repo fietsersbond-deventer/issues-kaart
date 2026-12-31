@@ -14,6 +14,7 @@ import {
   setBody,
   setQuery,
   createIssue,
+  makeInternal,
   makeOldest,
   search,
   storedComment,
@@ -225,6 +226,35 @@ describe("zoeken", () => {
   });
 });
 
+describe("zoeken met een interne tag", () => {
+  // Het onderwerp heeft de tags "bike" en "cafe".
+  beforeEach(async () => {
+    await createIssue();
+    makeInternal("cafe");
+  });
+
+  it("toont een ingelogde gebruiker alle tags", async () => {
+    expect((await search()).items[0]!.tags).toEqual(["bike", "cafe"]);
+  });
+
+  it("toont een bezoeker het onderwerp zonder de interne tag", async () => {
+    setUser(null);
+
+    expect((await search()).items[0]!.tags).toEqual(["bike"]);
+  });
+
+  it.each([
+    { how: "de zoekterm", query: { search: "cafe" } },
+    { how: "het tagfilter", query: { tag: "cafe" } },
+  ])("vindt het onderwerp op $how alleen na inloggen", async ({ query }) => {
+    expect((await search(query)).total).toBe(1);
+
+    setUser(null);
+
+    expect((await search(query)).total).toBe(0);
+  });
+});
+
 describe("locaties zoeken (gazetteer)", () => {
   async function searchLocations(query: Record<string, string>) {
     setQuery(query);
@@ -246,6 +276,13 @@ describe("locaties zoeken (gazetteer)", () => {
       lon: 6.1,
       geometry,
     });
+  });
+
+  it("vindt voor een bezoeker niets op een interne tag", async () => {
+    makeInternal("cafe");
+    setUser(null);
+
+    expect(await searchLocations({ search: "cafe" })).toEqual([]);
   });
 
   it("vindt onderwerpen op titel", async () => {

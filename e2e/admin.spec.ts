@@ -229,9 +229,10 @@ test("admin imports a Google My Maps KMZ with folders as new and existing catego
   expect(roundabout.category_id).toBe(existing.id);
   expect(crossing.tags).toEqual(expect.arrayContaining(["e2e-urgent"]));
   // Both issues carry the import tag, so the import can be found afterwards.
-  const tagged = await (
-    await request.get(`/api/issues?fields=id&tag=${tag}`)
-  ).json();
+  // The tag is internal: only logged-in users can see it or filter on it.
+  const taggedUrl = `/api/issues?fields=id&tag=${tag}`;
+  expect(await (await request.get(taggedUrl)).json()).toEqual([]);
+  const tagged = await (await page.request.get(taggedUrl)).json();
   expect(tagged.map((row: { id: number }) => row.id).sort()).toEqual(
     [crossing.id, roundabout.id].sort(),
   );

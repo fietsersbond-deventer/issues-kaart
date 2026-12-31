@@ -8,4 +8,5 @@ export interface TagRow {
   label: string | null;
   description: string | null;
   icon: string | null;
+  internal: number;
 }

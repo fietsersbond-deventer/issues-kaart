@@ -52,6 +52,7 @@ const overflowTag = computed<Tag>(() => ({
   label: `+ ${overflowCount.value}`,
   description: null,
   icon: null,
+  internal: false,
 }));
 </script>
 

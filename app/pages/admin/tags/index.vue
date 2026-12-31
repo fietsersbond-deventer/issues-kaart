@@ -30,6 +30,12 @@
                 color="grey"
               />
               <span>{{ item.tag }}</span>
+              <v-icon
+                v-if="item.internal"
+                icon="mdi-lock-outline"
+                size="16"
+                title="Alleen zichtbaar na inloggen"
+              />
             </div>
           </template>
 

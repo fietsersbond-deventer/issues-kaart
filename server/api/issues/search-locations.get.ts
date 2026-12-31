@@ -18,7 +18,9 @@ export default defineEventHandler(async (event) => {
   const searchTerms = parseSearchTerms(search);
   if (searchTerms.length === 0) return [];
 
-  const matches = matchIssueTerms(searchTerms);
+  const matches = matchIssueTerms(searchTerms, {
+    includeInternalTags: Boolean(event.context.user),
+  });
   const rows = db
     .prepare(
       `SELECT i.id, i.slug, i.title, i.geometry

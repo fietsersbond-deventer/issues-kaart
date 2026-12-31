@@ -11,11 +11,16 @@ import { addPeer, broadcast, removePeer, type PeerGroup } from "./peers";
 
 /**
  * Where a server event goes: a WebSocket message type whose payload accepts
- * the event's payload, and the peers that receive it.
+ * the event's payload, and the peers that receive it. With `forVisitors`,
+ * visitors receive the payload it returns instead of the full one.
  */
 type EventRoute<E extends ServerEventName> = {
   [T in keyof WebSocketEvents]: ServerEvents[E] extends WebSocketEvents[T]
-    ? { type: T; to: PeerGroup }
+    ? {
+        type: T;
+        to: PeerGroup;
+        forVisitors?: (payload: WebSocketEvents[T]) => WebSocketEvents[T];
+      }
     : never;
 }[keyof WebSocketEvents];
 
@@ -26,7 +31,7 @@ type EventRoute<E extends ServerEventName> = {
 export interface Gateway {
   name: string;
   /**
-   * Server events to forward to the clients, with their payload unchanged.
+   * Server events to forward to the clients.
    * The compiler checks that the payload fits the WebSocket message.
    */
   events?: { [E in ServerEventName]?: EventRoute<E> };
@@ -62,11 +67,20 @@ export function registerGateways(list: Gateway[]): void {
       ServerEventName,
       EventRoute<ServerEventName>,
     ][];
-    for (const [event, { type, to }] of events) {
+    for (const [event, { type, to, forVisitors }] of events) {
       // EventRoute has already checked that the payload fits `type`.
-      onEvent(event, (payload) =>
-        broadcast(to, type, payload as WebSocketEvents[typeof type]),
-      );
+      onEvent(event, (payload) => {
+        const message = payload as WebSocketEvents[typeof type];
+        if (!forVisitors) {
+          broadcast(to, type, message);
+          return;
+        }
+        const toVisitorMessage = forVisitors as (
+          full: typeof message,
+        ) => typeof message;
+        broadcast("users", type, message);
+        broadcast("visitors", type, toVisitorMessage(message));
+      });
     }
   }
 }
@@ -79,6 +93,8 @@ export function openPeer(
   if (user) {
     users.set(peer, user);
     addPeer(peer, "users");
+  } else {
+    addPeer(peer, "visitors");
   }
   gateways.forEach((gateway) => gateway.open?.(peer, user));
 }

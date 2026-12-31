@@ -19,13 +19,16 @@ export default defineEventHandler(async (event) => {
     description?: string | null;
     icon?: string | null;
     tag?: string;
+    internal?: boolean;
   }>(event);
 
   const db = getDb();
 
   // Get the existing tag by ID
   const existingTag = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE id = ?")
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
+    )
     .get(tagId) as
     | {
         id: number;
@@ -33,6 +36,7 @@ export default defineEventHandler(async (event) => {
         label: string | null;
         description: string | null;
         icon: string | null;
+        internal: number;
       }
     | undefined;
 
@@ -56,6 +60,11 @@ export default defineEventHandler(async (event) => {
           : null;
   const cleanIcon =
     body.icon === undefined ? existingTag.icon : body.icon?.trim() || null;
+
+  const internal =
+    body.internal === undefined
+      ? existingTag.internal
+      : Number(body.internal === true);
 
   // If tag slug is being changed, update it
   if (body.tag !== undefined) {
@@ -87,11 +96,13 @@ export default defineEventHandler(async (event) => {
 
   // Update metadata
   db.prepare(
-    `UPDATE tags SET label = ?, description = ?, icon = ? WHERE id = ?`,
-  ).run(cleanLabel, cleanDescription, cleanIcon, existingTag.id);
+    `UPDATE tags SET label = ?, description = ?, icon = ?, internal = ? WHERE id = ?`,
+  ).run(cleanLabel, cleanDescription, cleanIcon, internal, existingTag.id);
 
   const row = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE id = ?")
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
+    )
     .get(existingTag.id) as
     | {
         id: number;
@@ -99,6 +110,7 @@ export default defineEventHandler(async (event) => {
         label: string | null;
         description: string | null;
         icon: string | null;
+        internal: number;
       }
     | undefined;
 
@@ -116,5 +128,6 @@ export default defineEventHandler(async (event) => {
     label: row.label ?? row.tag,
     description: row.description ?? null,
     icon: row.icon ?? null,
+    internal: row.internal,
   });
 });

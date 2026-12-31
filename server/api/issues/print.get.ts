@@ -55,7 +55,9 @@ export default defineEventHandler(async (event): Promise<PrintIssue[]> => {
     .all(...ids) as PrintIssueRow[];
 
   const issueIds = rows.map((row) => row.id);
-  const tagsByIssueId = getTagsForIssueIds(db, issueIds);
+  const tagsByIssueId = getTagsForIssueIds(db, issueIds, {
+    includeInternalTags: true,
+  });
   const lastCommentByIssueId = getLastCommentsForIssueIds(db, issueIds);
 
   return rows.map(({ image_version, plain_text, geometry, ...issue }) => {

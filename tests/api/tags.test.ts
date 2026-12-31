@@ -1,6 +1,6 @@
 // Tags beheren.
 // Opzet: helpers/apiRoutes.
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { member } from "../helpers/server";
 import {
   context,
@@ -142,6 +142,51 @@ describe("tags", () => {
       label: "Bike",
     });
     expect(await call("tags/[id].delete")).toEqual({ success: true });
+  });
+
+  describe("interne tag", () => {
+    beforeEach(async () => {
+      const tag = await callWith<Tag>("tags/index.post", {
+        tag: "import",
+        internal: true,
+      });
+      await callWith("tags/index.post", { tag: "bike" });
+      context.harness.input.params.id = String(tag.id);
+    });
+
+    async function listedTags() {
+      return (await call<Tag[]>("tags/index.get")).map(({ tag }) => tag);
+    }
+
+    it("staat voor een ingelogde gebruiker in de lijst, als intern", async () => {
+      context.harness.event.context.user = member;
+
+      expect(await call("tags/index.get")).toEqual([
+        expect.objectContaining({ tag: "bike", internal: false }),
+        expect.objectContaining({ tag: "import", internal: true }),
+      ]);
+    });
+
+    it("staat voor een bezoeker niet in de lijst, ook niet na zoeken", async () => {
+      context.harness.event.context.user = null;
+
+      expect(await listedTags()).toEqual(["bike"]);
+      context.harness.input.query = { q: "import" };
+      expect(await listedTags()).toEqual([]);
+    });
+
+    it("blijft intern als een ander veld wijzigt", async () => {
+      expect(
+        await callWith("tags/[id].patch", { label: "Import" }),
+      ).toMatchObject({ label: "Import", internal: true });
+    });
+
+    it("wordt zichtbaar voor bezoekers als hij openbaar wordt gemaakt", async () => {
+      await callWith("tags/[id].patch", { internal: false });
+      context.harness.event.context.user = null;
+
+      expect(await listedTags()).toEqual(["bike", "import"]);
+    });
   });
 
   it("meldt aanmaken, wijzigen en verwijderen aan de clients", async () => {

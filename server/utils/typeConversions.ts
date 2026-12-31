@@ -40,15 +40,18 @@ export function toTagType(row: {
   label: string | null;
   description: string | null;
   icon: string | null;
+  internal: number;
 }): {
   id: number;
   tag: string;
   label: string | null;
   description: SanitizedHTML | null;
   icon: string | null;
+  internal: boolean;
 } {
   return {
     ...row,
+    internal: Boolean(row.internal),
     label: row.label ?? row.tag,
     description: row.description
       ? sanitizeDescriptionHtml(row.description)

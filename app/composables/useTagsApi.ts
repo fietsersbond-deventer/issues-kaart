@@ -24,6 +24,7 @@ export const useTagsApi = defineStore("tags", () => {
         label: slug,
         description: null,
         icon: null,
+        internal: false,
       }
     );
   }
@@ -33,6 +34,7 @@ export const useTagsApi = defineStore("tags", () => {
     label?: string | null;
     description?: string | null;
     icon?: string | null;
+    internal?: boolean;
   }) {
     const result = await $fetch<Tag>("/api/tags", {
       method: "POST",
@@ -49,6 +51,7 @@ export const useTagsApi = defineStore("tags", () => {
       label?: string | null;
       description?: string | null;
       icon?: string | null;
+      internal?: boolean;
     },
   ) {
     const result = await $fetch<Tag>(`/api/tags/${tagId}`, {
