@@ -85,7 +85,13 @@ export default defineEventHandler(async (event) => {
       return Number(id);
     });
 
-  // ?tag=a+b limits results to issues having all these tags (same as the map)
+  const isAuthenticated = Boolean(event.context.user);
+
+  // ?tag=a+b limits results to issues having all these tags. Like the map, it
+  // ignores tags that do not exist or are hidden from visitors.
+  const findTag = db.prepare(
+    `SELECT 1 FROM tags t WHERE t.tag = ? ${internalTagsCondition(isAuthenticated)}`,
+  );
   const tags = [
     ...new Set(
       getStringParam("tag", "")
@@ -93,10 +99,9 @@ export default defineEventHandler(async (event) => {
         .map(normalizeTag)
         .filter((tag): tag is string => Boolean(tag)),
     ),
-  ];
+  ].filter((tag) => findTag.get(tag));
 
   const searchTerms = parseSearchTerms(search);
-  const isAuthenticated = Boolean(event.context.user);
 
   const conditions: string[] = [];
   const whereParams: (string | number)[] = [];
@@ -125,7 +130,7 @@ export default defineEventHandler(async (event) => {
   for (const tag of tags) {
     conditions.push(`EXISTS (
         SELECT 1 FROM issue_tags it JOIN tags t ON t.id = it.tag_id
-        WHERE it.issue_id = i.id AND t.tag = ? ${internalTagsCondition(isAuthenticated)}
+        WHERE it.issue_id = i.id AND t.tag = ?
       )`);
     whereParams.push(tag);
   }

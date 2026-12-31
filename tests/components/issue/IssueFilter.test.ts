@@ -79,6 +79,7 @@ describe("Filterdialoog (IssueFilter)", () => {
     }));
     vi.stubGlobal("useTagFilters", () => ({
       hasTag: (tag: string) => tag === "bike",
+      selectedTags: ["bike"],
     }));
     vi.stubGlobal("useSelectedIssues", () => ({
       selectedIssues: ref([{ tags: ["safe", "bike"] }]),

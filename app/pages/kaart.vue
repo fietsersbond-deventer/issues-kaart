@@ -29,4 +29,5 @@ onMounted(() => {
 });
 
 useMapEventBus().provide();
+useUnavailableTagsWarning();
 </script>

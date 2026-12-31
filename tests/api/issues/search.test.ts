@@ -15,6 +15,7 @@ import {
   setQuery,
   createIssue,
   makeInternal,
+  validIssueBody,
   makeOldest,
   search,
   storedComment,
@@ -243,15 +244,23 @@ describe("zoeken met een interne tag", () => {
     expect((await search()).items[0]!.tags).toEqual(["bike"]);
   });
 
-  it.each([
-    { how: "de zoekterm", query: { search: "cafe" } },
-    { how: "het tagfilter", query: { tag: "cafe" } },
-  ])("vindt het onderwerp op $how alleen na inloggen", async ({ query }) => {
-    expect((await search(query)).total).toBe(1);
+  it("vindt het onderwerp op de tag alleen na inloggen", async () => {
+    expect((await search({ search: "cafe" })).total).toBe(1);
 
     setUser(null);
 
-    expect((await search(query)).total).toBe(0);
+    expect((await search({ search: "cafe" })).total).toBe(0);
+  });
+
+  it("negeert de interne tag in het filter van een bezoeker", async () => {
+    setBody(validIssueBody({ title: "Zonder tags" }));
+    await routes.create(context.harness.event);
+    expect((await search({ tag: "cafe" })).total).toBe(1);
+
+    setUser(null);
+
+    expect((await search({ tag: "cafe" })).total).toBe(2);
+    expect((await search({ tag: "bike+cafe" })).total).toBe(1);
   });
 });
 

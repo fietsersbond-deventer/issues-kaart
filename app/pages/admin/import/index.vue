@@ -119,6 +119,7 @@ useTitle("Importeren");
 const categoriesStore = useCategories();
 const { categories } = storeToRefs(categoriesStore);
 const { importIssues } = useImportApi();
+const { refreshTags } = useTagsApi();
 const { plural } = useIssueTerms();
 const {
   images,
@@ -269,7 +270,9 @@ async function runImport() {
   }
 }
 
-function showOnMap() {
+async function showOnMap() {
+  // The map ignores a tag that is not in the list yet.
+  await refreshTags();
   return navigateTo({ path: "/", query: { tag: result.value!.tag } });
 }
 

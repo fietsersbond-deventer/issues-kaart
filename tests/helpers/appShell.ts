@@ -123,6 +123,7 @@ export function setupAppShell() {
     vi.stubGlobal("definePageMeta", vi.fn());
     vi.stubGlobal("navigateTo", vi.fn());
     vi.stubGlobal("useMapEventBus", () => ({ provide: vi.fn() }));
+    vi.stubGlobal("useUnavailableTagsWarning", vi.fn());
     vi.stubGlobal("useMapLayerPreference", () => ({
       preferredLayer: ref("Licht"),
     }));

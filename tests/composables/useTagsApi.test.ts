@@ -10,6 +10,7 @@ import {
   setupApiComposables,
   data,
   refresh,
+  status,
   fetch,
   stores,
   lastRequest,
@@ -36,6 +37,17 @@ describe("tags-API", () => {
 
   it("geeft de namen van alle tags", async () => {
     expect((await tagsApi()).list).toEqual(["bike"]);
+  });
+
+  it("is geladen na het eerste antwoord, ook tijdens opnieuw laden", async () => {
+    status.value = "pending";
+    const tags = await tagsApi();
+    expect(tags.isLoaded).toBe(false);
+
+    status.value = "success";
+    status.value = "pending";
+
+    expect(tags.isLoaded).toBe(true);
   });
 
   it("geeft het label van een bekende tag", async () => {

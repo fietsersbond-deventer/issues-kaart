@@ -13,6 +13,8 @@ import { vueGlobals } from "./vue";
 export const context = {} as { scope: EffectScope };
 
 export const data = ref<unknown[]>([]);
+/** Verloop van het ophalen: "pending" of "success". */
+export const status = ref("success");
 export const refresh = vi.fn().mockResolvedValue(undefined);
 export const fetch = vi.fn();
 let receive: (message: { type: string; payload: unknown }) => void;
@@ -36,11 +38,12 @@ export function setupApiComposables() {
         return vi.fn();
       },
     }));
-    vi.stubGlobal("useFetch", () => ({ data, refresh }));
+    vi.stubGlobal("useFetch", () => ({ data, refresh, status }));
     vi.stubGlobal("$fetch", fetch);
     fetch.mockReset().mockResolvedValue({ success: true, id: 1 });
     refresh.mockClear();
     data.value = [];
+    status.value = "success";
   });
   afterEach(() => {
     stores.splice(0).forEach((store) => store.$dispose());
