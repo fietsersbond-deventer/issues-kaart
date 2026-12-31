@@ -7,13 +7,14 @@
     <v-table v-if="summary.categories.length > 0" density="compact">
       <thead>
         <tr>
+          <th>Aantal</th>
           <th>Categorie was</th>
           <th>Wordt</th>
-          <th class="text-right">Aantal</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="{ from, count } in summary.categories" :key="from">
+          <td>{{ count }}</td>
           <td>{{ categoryName(from) }}</td>
           <td>
             <span v-if="from === categoryId" class="text-medium-emphasis">
@@ -23,7 +24,6 @@
               {{ categoryName(categoryId) }}
             </strong>
           </td>
-          <td class="text-right">{{ count }}</td>
         </tr>
       </tbody>
     </v-table>
@@ -35,13 +35,14 @@
     >
       <thead>
         <tr>
+          <th>Aantal</th>
           <th>Tag</th>
           <th>Wijziging</th>
-          <th class="text-right">Aantal</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="{ tag, count, already } in summary.addedTags" :key="tag">
+          <td>{{ count }}</td>
           <td><Tag :tag="getTag(tag)" :filterable="false" /></td>
           <td>
             toevoegen
@@ -49,12 +50,11 @@
               ({{ already }} {{ already === 1 ? "heeft" : "hebben" }} hem al)
             </span>
           </td>
-          <td class="text-right">{{ count }}</td>
         </tr>
         <tr v-for="{ tag, count } in summary.removedTags" :key="tag">
+          <td>{{ count }}</td>
           <td><Tag :tag="getTag(tag)" :filterable="false" /></td>
           <td>verwijderen</td>
-          <td class="text-right">{{ count }}</td>
         </tr>
       </tbody>
     </v-table>
@@ -94,3 +94,23 @@ function categoryName(id: number) {
   return getCategory(id)?.name ?? "Onbekend";
 }
 </script>
+
+<style scoped>
+/* Op een telefoon moeten alle kolommen in beeld blijven: smaller dan de 16px
+   van Vuetify, en lange namen breken af. */
+th,
+td {
+  padding-inline: 6px !important;
+}
+
+td {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+td :deep(.v-chip) {
+  height: auto;
+  min-height: 26px;
+  white-space: normal;
+}
+</style>

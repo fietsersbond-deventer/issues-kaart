@@ -475,9 +475,9 @@ test("list — change category and tags of several issues at once", async ({
   // Point heeft Veilig, Polygon heeft Route; beide staan in Verkeer.
   dialog = list.dialog("Controleer de wijziging");
   for (const row of [
-    "E2E Verkeer E2E Parkeren 2",
-    "Route toevoegen (1 heeft hem al) 1",
-    "Veilig verwijderen 1",
+    "2 E2E Verkeer E2E Parkeren",
+    "1 Route toevoegen (1 heeft hem al)",
+    "1 Veilig verwijderen",
   ])
     await expect(dialog.getByRole("row", { name: row })).toBeVisible();
   expect((await (await request.get("/api/issues/101")).json()).tags).toEqual([
