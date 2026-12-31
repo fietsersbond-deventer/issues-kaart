@@ -465,6 +465,7 @@ test("list — change category and tags of several issues at once", async ({
   ]) {
     await dialog.getByLabel(field, { exact: true }).fill(tag);
     await option(tag).click();
+    await expect(dialog.getByLabel(field, { exact: true })).toHaveValue("");
     await page.keyboard.press("Escape");
     // Wacht tot de keuzelijst dicht is: beide velden bieden dezelfde tags aan.
     await expect(page.getByRole("option")).toHaveCount(0);

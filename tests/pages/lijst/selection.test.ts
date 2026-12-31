@@ -217,7 +217,7 @@ describe("lijst: onderwerpen selecteren", () => {
 
         expect(summaryRows()).toEqual([
           ["Routes", "ongewijzigd", "1"],
-          ["Geen categorie", "Routes", "1"],
+          ["Onbekend", "Routes", "1"],
           [expect.anything(), "verwijderen", "1"],
         ]);
         expect(bulkEditDialog().text()).toContain("1 onderwerp wordt");

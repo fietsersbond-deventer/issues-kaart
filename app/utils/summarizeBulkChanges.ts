@@ -4,7 +4,7 @@ import { normalizeTagSlug } from "~~/shared/utils/slug";
 /** Wat er van een onderwerp nodig is om de wijziging te tellen. */
 export type BulkEditIssue = {
   id: number;
-  category_id: number | null;
+  category_id: number;
   tags: string[];
 };
 
@@ -19,7 +19,7 @@ export type BulkChangeSummary = {
   /** De onderwerpen waaraan echt iets verandert. */
   changedIds: number[];
   /** Per huidige categorie het aantal onderwerpen, de grootste eerst. */
-  categories: { from: number | null; count: number }[];
+  categories: { from: number; count: number }[];
   /** `count` krijgt de tag, `already` heeft hem al. */
   addedTags: { tag: string; count: number; already: number }[];
   removedTags: { tag: string; count: number }[];
@@ -50,7 +50,7 @@ export function summarizeBulkChanges(
   const tagsToRemove = (issue: BulkEditIssue) =>
     issue.tags.filter((tag) => removeTags.includes(tag));
 
-  const countByCategory = new Map<number | null, number>();
+  const countByCategory = new Map<number, number>();
   if (categoryId !== null) {
     for (const { category_id } of issues) {
       countByCategory.set(

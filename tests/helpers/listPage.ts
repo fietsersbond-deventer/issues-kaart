@@ -90,13 +90,13 @@ const CATEGORIES = [{ id: 1, name: "Routes", color: "#fff" }];
 
 /**
  * De categorie en tags die de server voor het wijzigen van een selectie geeft.
- * Onderwerp 7 bewerkt iemand anders; 8 staat niet in de selectie.
+ * Categorie 99 bestaat niet. Onderwerp 7 bewerkt iemand anders; 8 staat niet in de selectie.
  */
 const STORED_ISSUES = [
   { id: 1, category_id: 1, tags: ["bike"] },
-  { id: 2, category_id: null, tags: ["bike", "import"] },
-  { id: 7, category_id: null, tags: ["import"] },
-  { id: 8, category_id: null, tags: ["import"] },
+  { id: 2, category_id: 99, tags: ["bike", "import"] },
+  { id: 7, category_id: 99, tags: ["import"] },
+  { id: 8, category_id: 99, tags: ["import"] },
 ];
 export const mobile = ref(false);
 

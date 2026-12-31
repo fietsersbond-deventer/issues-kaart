@@ -8,7 +8,7 @@ const issues = [
   { id: 1, category_id: 10, tags: ["import"] },
   { id: 2, category_id: 20, tags: ["import", "route"] },
   { id: 3, category_id: 20, tags: [] },
-  { id: 4, category_id: null, tags: ["route"] },
+  { id: 4, category_id: 30, tags: ["route"] },
 ];
 
 /** Een onderwerp met `count` tags: t1, t2, enzovoort. */
@@ -26,7 +26,7 @@ describe("summarizeBulkChanges", () => {
     expect(summary.categories).toEqual([
       { from: 20, count: 2 },
       { from: 10, count: 1 },
-      { from: null, count: 1 },
+      { from: 30, count: 1 },
     ]);
     // Onderwerp 1 heeft categorie 10 al.
     expect(summary.changedIds).toEqual([2, 3, 4]);

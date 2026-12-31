@@ -104,7 +104,7 @@ function updateIssues(
   if (issuesWithTooManyTags > 0) {
     throw createError({
       statusCode: 422,
-      message: `Niets gewijzigd: ${issuesWithTooManyTags} van de ${ids.length} zouden meer dan ${MAX_TAGS_PER_ISSUE} tags krijgen`,
+      message: `Niets gewijzigd: te veel tags bij ${issuesWithTooManyTags} van de ${ids.length} (maximaal ${MAX_TAGS_PER_ISSUE})`,
     });
   }
   return ids;

@@ -13,13 +13,15 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="{ from, count } in summary.categories" :key="from ?? 'none'">
+        <tr v-for="{ from, count } in summary.categories" :key="from">
           <td>{{ categoryName(from) }}</td>
           <td>
             <span v-if="from === categoryId" class="text-medium-emphasis">
               ongewijzigd
             </span>
-            <strong v-else>{{ categoryName(categoryId) }}</strong>
+            <strong v-else-if="categoryId !== null">
+              {{ categoryName(categoryId) }}
+            </strong>
           </td>
           <td class="text-right">{{ count }}</td>
         </tr>
@@ -88,7 +90,7 @@ const { singular, plural } = useIssueTerms();
 const { getCategory } = useCategories();
 const { getTag } = useTagsApi();
 
-function categoryName(id: number | null) {
-  return getCategory(id ?? undefined)?.name ?? "Geen categorie";
+function categoryName(id: number) {
+  return getCategory(id)?.name ?? "Onbekend";
 }
 </script>

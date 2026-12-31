@@ -142,7 +142,7 @@ describe("meerdere onderwerpen tegelijk wijzigen", () => {
       }),
     ).rejects.toMatchObject({
       statusCode: 422,
-      message: "Niets gewijzigd: 1 van de 2 zouden meer dan 10 tags krijgen",
+      message: "Niets gewijzigd: te veel tags bij 1 van de 2 (maximaal 10)",
     });
 
     expect(tagsOf(roomy.id)).toEqual(["bike", "cafe"]);
