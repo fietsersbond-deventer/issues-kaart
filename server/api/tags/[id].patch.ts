@@ -1,3 +1,4 @@
+import type { TagRow } from "~~/shared/types/TagRow";
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
@@ -29,16 +30,7 @@ export default defineEventHandler(async (event) => {
     .prepare(
       "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
     )
-    .get(tagId) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-        internal: number;
-      }
-    | undefined;
+    .get(tagId) as TagRow | undefined;
 
   if (!existingTag) {
     throw createError({ statusCode: 404, message: "Tag not found" });
@@ -103,16 +95,7 @@ export default defineEventHandler(async (event) => {
     .prepare(
       "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
     )
-    .get(existingTag.id) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-        internal: number;
-      }
-    | undefined;
+    .get(existingTag.id) as TagRow | undefined;
 
   if (!row) {
     throw createError({

@@ -1,3 +1,4 @@
+import type { TagRow } from "~~/shared/types/TagRow";
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
@@ -40,16 +41,7 @@ export default defineEventHandler(async (event) => {
     .prepare(
       "SELECT id, tag, label, description, icon, internal FROM tags WHERE tag = ?",
     )
-    .get(tag) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-        internal: number;
-      }
-    | undefined;
+    .get(tag) as TagRow | undefined;
 
   if (!row) {
     throw createError({
