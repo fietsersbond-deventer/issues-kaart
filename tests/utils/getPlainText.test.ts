@@ -60,6 +60,12 @@ describe("getPlainText", () => {
     );
   });
 
+  it("geeft leestekens als gewone tekens, niet als HTML-codes", () => {
+    const text = getPlainText("<p>5 &lt; 6 &amp; 7 &gt; 6</p>");
+
+    expect(text.replace(/\s+/g, " ")).toBe("5 < 6 & 7 > 6");
+  });
+
   it("geeft een lege tekst voor lege invoer", () => {
     expect(getPlainText("")).toBe("");
   });

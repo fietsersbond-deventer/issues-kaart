@@ -305,6 +305,31 @@ test("zonder open beheeronderdelen ziet een gewone gebruiker geen Beheer", async
   await expect(page).not.toHaveURL(/\/admin/);
 });
 
+test("koppen in de tooltip van een categorie hebben de kleur van de tekst", async ({
+  app,
+  page,
+  request,
+}) => {
+  const headers = await apiHeaders(request, "admin@example.test");
+  const saved = await request.patch("/api/categories/101", {
+    headers,
+    data: { description: "<h2>Kop</h2><p>Tekst</p>" },
+  });
+  expect(saved.ok()).toBeTruthy();
+
+  await page.goto("/kaart/101");
+  await app.issueMap.details.article.getByText("E2E Verkeer").hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip.getByRole("heading", { name: "Kop" })).toBeVisible();
+  const color = await tooltip
+    .getByText("Tekst")
+    .evaluate((text) => getComputedStyle(text).color);
+  await expect(tooltip.getByRole("heading", { name: "Kop" })).toHaveCSS(
+    "color",
+    color,
+  );
+});
+
 test("iconenkiezer: iconen blijven staan en zijn te kiezen voor een categorie", async ({
   app,
   page,
