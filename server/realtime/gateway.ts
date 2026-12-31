@@ -11,16 +11,17 @@ import { addPeer, broadcast, removePeer, type PeerGroup } from "./peers";
 
 /**
  * Where a server event goes: a WebSocket message type whose payload accepts
- * the event's payload, and the peers that receive it. With `forVisitors`,
- * visitors receive the payload it returns instead of the full one.
+ * the event's payload, and the peers that receive it. A message to "all" can have
+ * `forVisitors`: visitors receive the payload it returns instead of the full one.
  */
 type EventRoute<E extends ServerEventName> = {
   [T in keyof WebSocketEvents]: ServerEvents[E] extends WebSocketEvents[T]
-    ? {
-        type: T;
-        to: PeerGroup;
-        forVisitors?: (payload: WebSocketEvents[T]) => WebSocketEvents[T];
-      }
+    ? | { type: T; to: PeerGroup; forVisitors?: never }
+      | {
+          type: T;
+          to: "all";
+          forVisitors: (payload: WebSocketEvents[T]) => WebSocketEvents[T];
+        }
     : never;
 }[keyof WebSocketEvents];
 
