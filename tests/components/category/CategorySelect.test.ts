@@ -45,16 +45,16 @@ const SelectStub = defineComponent({
 
 let wrapper: VueWrapper;
 
-function mountSelect() {
+function mountSelect(shownCategory = category) {
   wrapper = mount(CategorySelect, {
-    props: { modelValue: category.id, categories: [category] },
+    props: { modelValue: category.id, categories: [shownCategory] },
     global: {
       stubs: {
         VSelect: SelectStub,
         VListItem: defineComponent({
           props: ["subtitle"],
           template:
-            '<div><span>{{ subtitle }}</span><slot name="prepend" /></div>',
+            '<div><span class="subtitle">{{ subtitle }}</span><slot name="prepend" /></div>',
         }),
         CategoryIndicator: defineComponent({
           props: ["category"],
@@ -83,6 +83,17 @@ describe("categorieselectie", () => {
     mountSelect();
 
     expect(wrapper.get(".item").text()).toContain(category.description);
+  });
+
+  it("toont de beschrijving zonder HTML-codes", () => {
+    mountSelect({
+      ...category,
+      description: "<h2>Routes</h2><p>Fietsers &amp; voetgangers</p>",
+    });
+
+    expect(wrapper.get(".item .subtitle").text().replace(/\s+/g, " ")).toBe(
+      "Routes Fietsers & voetgangers",
+    );
   });
 
   it("toont de kleurindicator in de lijst", () => {

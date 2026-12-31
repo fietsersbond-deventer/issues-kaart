@@ -287,6 +287,11 @@ mark {
   }
 }
 
+/* Een tooltip is donker: koppen in een omschrijving krijgen de lichte tekstkleur. */
+.v-tooltip :is(h2, h3, h4) {
+  color: inherit;
+}
+
 /* Touch devices: tooltips open on tap and often stay visible, so hide them. */
 @media (hover: none) {
   .v-tooltip {
