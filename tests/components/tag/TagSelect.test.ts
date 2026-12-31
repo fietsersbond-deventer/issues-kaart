@@ -40,9 +40,9 @@ describe("TagSelect", () => {
     template: "<div />",
   });
 
-  function mountTagSelect() {
+  function mountTagSelect(props: { existingOnly?: boolean } = {}) {
     wrapper = mount(TagSelect, {
-      props: { modelValue: [] },
+      props: { modelValue: [], ...props },
       global: {
         stubs: {
           VCombobox: ComboboxStub,
@@ -93,6 +93,13 @@ describe("TagSelect", () => {
     await flushPromises();
 
     expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([["bike"]]);
+  });
+
+  it("laat met existingOnly alleen bestaande tags kiezen, ook met rechten op tags", () => {
+    mountTagSelect({ existingOnly: true });
+
+    expect(wrapper.findComponent(ComboboxStub).exists()).toBe(false);
+    expect(wrapper.findComponent(AutocompleteStub).exists()).toBe(true);
   });
 
   it("laat zonder rechten op tags alleen bestaande tags kiezen", () => {

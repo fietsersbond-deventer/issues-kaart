@@ -57,6 +57,13 @@ export interface WebSocketEvents {
     createdByUserId: number;
   };
 
+  // One message per bulk change instead of one per issue.
+  "issues-modified": {
+    ids: number[];
+    modifiedBy: string;
+    modifiedByUserId: number;
+  };
+
   // One message per bulk deletion instead of one per issue.
   "issues-deleted": {
     ids: number[];

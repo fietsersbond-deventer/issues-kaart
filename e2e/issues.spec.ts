@@ -440,3 +440,64 @@ test("list — paging, and select, print and delete several issues", async ({
   for (const id of [102, 103])
     expect((await request.get(`/api/issues/${id}`)).status()).toBe(404);
 });
+
+test("list — change category and tags of several issues at once", async ({
+  app,
+  page,
+  request,
+}) => {
+  const list = app.issueList;
+  await app.loginPage.login();
+  await list.goto();
+  await list.button("Selecteren").click();
+  await list.issueCell("E2E Point").click();
+  await list.issueCell("E2E Polygon").click();
+  await list.button("Wijzigen").click();
+
+  let dialog = list.dialog("2 onderwerpen wijzigen");
+  const option = (name: string) =>
+    page.getByRole("option").filter({ hasText: name });
+  await dialog.getByLabel("Categorie", { exact: true }).press("Enter");
+  await option("E2E Parkeren").click();
+  for (const { field, tag } of [
+    { field: "Tags toevoegen", tag: "Route" },
+    { field: "Tags verwijderen", tag: "Veilig" },
+  ]) {
+    await dialog.getByLabel(field, { exact: true }).fill(tag);
+    await option(tag).click();
+    await page.keyboard.press("Escape");
+    // Wacht tot de keuzelijst dicht is: beide velden bieden dezelfde tags aan.
+    await expect(page.getByRole("option")).toHaveCount(0);
+  }
+  await dialog.getByRole("button", { name: "Volgende", exact: true }).click();
+
+  // Point heeft Veilig, Polygon heeft Route; beide staan in Verkeer.
+  dialog = list.dialog("Controleer de wijziging");
+  for (const row of [
+    "E2E Verkeer E2E Parkeren 2",
+    "Route toevoegen (1 heeft hem al) 1",
+    "Veilig verwijderen 1",
+  ])
+    await expect(dialog.getByRole("row", { name: row })).toBeVisible();
+  expect((await (await request.get("/api/issues/101")).json()).tags).toEqual([
+    "e2e-veilig",
+  ]);
+  await dialog
+    .getByRole("button", { name: "2 onderwerpen wijzigen", exact: true })
+    .click();
+
+  await expect(page.getByText("2 onderwerpen gewijzigd")).toBeVisible();
+  await expect(page.getByText("2 geselecteerd")).toBeVisible();
+  // De lijst toont de nieuwe categorie zonder te herladen.
+  await expect(
+    list.rows.filter({ hasText: "E2E Point" }).getByText("E2E Parkeren"),
+  ).toBeVisible();
+  for (const id of [101, 103]) {
+    const issue = await (await request.get(`/api/issues/${id}`)).json();
+    expect(issue.category_id).toBe(102);
+    expect(issue.tags).toEqual(["e2e-route"]);
+  }
+  // Het onderwerp buiten de selectie blijft zoals het was.
+  const untouched = await (await request.get("/api/issues/102")).json();
+  expect(untouched.tags).toEqual(["e2e-veilig"]);
+});

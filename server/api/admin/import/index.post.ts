@@ -19,7 +19,6 @@ import { getUserDisplayName } from "~~/server/utils/getUserDisplayName";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { createUniqueIssueSlug } from "~~/server/utils/issueSlugs";
 import {
-  MAX_TAGS_PER_ISSUE,
   createImportTag,
   normalizeTag,
   replaceTagsForIssue,
@@ -30,6 +29,7 @@ import {
   removeImportImages,
   resolveImportImages,
 } from "~~/server/utils/importImages";
+import { MAX_TAGS_PER_ISSUE } from "~~/shared/utils/maxTagsPerIssue";
 import { toCategoryColor } from "~~/shared/utils/categoryColors";
 
 const countImages = (html: string) => html.match(/<img\b/gi)?.length ?? 0;

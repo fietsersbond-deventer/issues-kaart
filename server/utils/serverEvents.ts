@@ -10,6 +10,7 @@ export interface ServerEvents {
   "issue:modified": WebSocketEvents["issue-modified"];
   "issue:deleted": WebSocketEvents["issue-deleted"];
   "issues:imported": WebSocketEvents["issues-imported"];
+  "issues:modified": WebSocketEvents["issues-modified"];
   "issues:deleted": WebSocketEvents["issues-deleted"];
   "comment:created": WebSocketEvents["comment-created"];
   "comment:modified": WebSocketEvents["comment-modified"];

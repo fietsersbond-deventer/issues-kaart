@@ -8,6 +8,7 @@
       @select-all="selectAllResults"
       @clear="clearSelected"
       @cancel="stopSelecting"
+      @edit="bulkEditOpen = true"
       @print="printSelection"
       @delete="bulkDeleteOpen = true"
     />
@@ -40,7 +41,7 @@
           <v-tooltip
             activator="parent"
             location="top"
-            :text="`${capitalPlural} selecteren om af te drukken of te verwijderen`"
+            :text="`${capitalPlural} selecteren om te wijzigen, af te drukken of te verwijderen`"
           />
         </v-btn>
       </template>
@@ -61,6 +62,7 @@
       :issue-id="selectedIssue?.id ?? null"
       :title="selectedIssue?.title"
     />
+    <IssueBulkEditDialog v-model:open="bulkEditOpen" :issue-ids="selectedIds" />
     <IssueBulkDeleteDialog
       v-model:open="bulkDeleteOpen"
       :issue-ids="selectedIds"
@@ -134,6 +136,7 @@ const refreshingMessages = [
   "issue-created",
   "issue-modified",
   "issue-deleted",
+  "issues-modified",
   "issues-deleted",
   "comment-created",
   "comment-modified",
@@ -196,6 +199,7 @@ const {
   removeSelected,
 } = useListBulkActions(searchQuery);
 
+const bulkEditOpen = ref(false);
 const bulkDeleteOpen = ref(false);
 
 function onBulkDeleted(issueIds: number[]) {

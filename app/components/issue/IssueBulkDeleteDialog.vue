@@ -3,21 +3,16 @@
     <v-card>
       <v-card-title>{{ capitalPlural }} verwijderen</v-card-title>
       <v-card-text>
-        Weet je zeker dat je {{ deletableIds.length }}
-        {{ deletableIds.length === 1 ? singular : plural }} wilt verwijderen?
-        <p v-if="skipped > 0" class="mt-2">
-          {{ skipped }}
-          {{ skipped === 1 ? `${singular} wordt` : `${plural} worden` }}
-          door iemand anders bewerkt en
-          {{ skipped === 1 ? "wordt" : "worden" }} overgeslagen.
-        </p>
+        Weet je zeker dat je {{ editableIds.length }}
+        {{ editableIds.length === 1 ? singular : plural }} wilt verwijderen?
+        <p v-if="skippedText" class="mt-2">{{ skippedText }}</p>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
         <v-btn
           color="error"
           :loading="deleting"
-          :disabled="deletableIds.length === 0"
+          :disabled="editableIds.length === 0"
           @click="deleteIssues"
         >
           Verwijderen
@@ -39,18 +34,13 @@ const emit = defineEmits<{ deleted: [issueIds: number[]] }>();
 const open = defineModel<boolean>("open", { required: true });
 
 const { singular, plural, capitalPlural } = useIssueTerms();
-const { getEditAvailability } = useIssueLocks();
+const { editableIds, skippedText } = useEditableIssueIds(() => issueIds);
 const { removeMany } = useIssuesMethods();
 const { showError } = useSnackbar();
 const deleting = ref(false);
 
-const deletableIds = computed(() =>
-  issueIds.filter((id) => getEditAvailability(id).canEdit),
-);
-const skipped = computed(() => issueIds.length - deletableIds.value.length);
-
 async function deleteIssues() {
-  const ids = deletableIds.value;
+  const ids = editableIds.value;
   if (ids.length === 0) return;
 
   deleting.value = true;

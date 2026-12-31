@@ -52,6 +52,13 @@ function modifiedMessage(id = loadedIssue.id) {
   return { type: "issue-modified", payload: { id } };
 }
 
+function bulkModifiedMessage(ids: number[]) {
+  return {
+    type: "issues-modified",
+    payload: { ids, modifiedBy: "Ander", modifiedByUserId: 2 },
+  };
+}
+
 function bulkDeletedMessage(ids: number[]) {
   return {
     type: "issues-deleted",
@@ -395,6 +402,15 @@ describe("live-updates van het geselecteerde onderwerp", () => {
     await flushPromises();
 
     expect(store.issue?.description).toBe("<p>Nieuwe tekst</p>");
+  });
+
+  it("haalt het onderwerp opnieuw op als het bij een bulkwijziging hoort", async () => {
+    fetchMock().mockResolvedValueOnce({ ...loadedIssue, title: "In bulk" });
+
+    receive(bulkModifiedMessage([loadedIssue.id, 9]));
+    await flushPromises();
+
+    expect(store.issue?.title).toBe("In bulk");
   });
 
   it("blijft het oude onderwerp tonen tot het nieuwe binnen is", () => {

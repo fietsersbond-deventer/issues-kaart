@@ -82,12 +82,19 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
 
   // Subscribe to WebSocket messages
   const unsubscribe = ws.subscribe((parsed) => {
-    if (parsed.type === "issue-modified") {
+    if (parsed.type === "issue-modified" || parsed.type === "issues-modified") {
+      const modifiedIds =
+        parsed.type === "issue-modified"
+          ? [parsed.payload.id]
+          : parsed.payload.ids;
       // Only update the issue we're viewing. While another issue is loading,
       // selectedId can still be the previous one, but issue is empty.
       if (!issue.value) {
-        modifiedWhileLoading.add(parsed.payload.id);
-      } else if (parsed.payload.id === issue.value.id) {
+        modifiedIds.forEach((id) => modifiedWhileLoading.add(id));
+      } else if (
+        isExistingIssue(issue.value) &&
+        modifiedIds.includes(issue.value.id)
+      ) {
         isOutdated.value = true;
         if (!isEditing.value) void refreshIssue();
       }
