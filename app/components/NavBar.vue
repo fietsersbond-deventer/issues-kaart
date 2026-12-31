@@ -205,8 +205,15 @@ a.v-btn {
   transform: translateX(-50%) translateY(-100px);
   width: 66vw;
   height: 200px;
-  background: url("/ellipse.svg") no-repeat center top;
-  background-size: cover;
+  /* Niet dikker dan 77px: anders vult de ring op een breed scherm de hele kop. */
+  --ring: min(4vw, 77px);
+  background: radial-gradient(
+      closest-side,
+      transparent calc(100% - var(--ring)),
+      #fff calc(100% - var(--ring) + 1px) calc(100% - 1px),
+      transparent
+    )
+    no-repeat center top / 66vw 66vw;
   z-index: 0;
   opacity: 0;
   animation: ellipse-drop 1.2s cubic-bezier(0.68, -0.55, 0.27, 1.55) 0.4s
