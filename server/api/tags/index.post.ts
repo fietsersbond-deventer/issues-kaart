@@ -51,12 +51,5 @@ export default defineEventHandler(async (event) => {
   }
 
   emitEvent("tags:changed");
-  return toTagType({
-    id: row.id,
-    tag: row.tag,
-    label: row.label ?? row.tag,
-    description: row.description ?? null,
-    icon: row.icon ?? null,
-    internal: row.internal,
-  });
+  return toTagType(row);
 });
