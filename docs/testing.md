@@ -99,6 +99,9 @@ geïnstalleerd hoeven te worden. Deploy wacht op beide jobs en gebruikt de build
 [browsertests](e2e.md) voor lokale reproductie en debugging. Als een stap faalt,
 stoppen de volgende stappen.
 
+Wijzigen alleen `.md`-bestanden, dan draait `ci.yml` niet en volgt er geen uitrol.
+Bij elke PR met een `.md`-bestand controleert `.github/workflows/docs.yml` de opmaak.
+
 De workflow uploadt momenteel geen coverage-rapporten. Er is dus geen
 artifactopslag of bewaartermijn voor deze rapporten ingesteld.
 

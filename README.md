@@ -218,7 +218,7 @@ Het script:
 **Automatische deployment via CI:**
 
 De workflow `.github/workflows/ci.yml` voert `deploy.sh` automatisch uit na
-geslaagde `test`- en `e2e`-jobs bij elke push naar `main`. De deploy-job bouwt
+geslaagde `test`- en `e2e`-jobs bij elke push naar `main`, behalve als alleen `.md`-bestanden wijzigen. De deploy-job bouwt
 niet opnieuw, maar gebruikt met `SKIP_BUILD=1` de build uit de `test`-job. Stel hiervoor in de repository
 (environment `production`) de volgende secrets in:
 

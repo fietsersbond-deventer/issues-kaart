@@ -1,10 +1,14 @@
 name: CI Tests
 
+# Wijzigt alleen documentatie, dan hoeft er niets getest of uitgerold te worden.
+# docs.yml controleert dan de opmaak.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   pull_request:
     branches: [main]
+    paths-ignore: ["**.md"]
 
 permissions:
   contents: read
