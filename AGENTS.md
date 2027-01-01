@@ -45,7 +45,7 @@
 - De handleiding voor gebruikers staat in een eigen repo: [issues-kaart-handleiding](https://github.com/fietsersbond-deventer/issues-kaart-handleiding). Lees daar eerst de README.
 - Controleer bij elke PR die iets zichtbaars verandert welke hoofdstukken en screenshots daardoor niet meer kloppen. Noem ze in de PR, of vermeld dat de handleiding niet hoeft te veranderen.
 - Werk de handleiding pas bij als de wijziging live staat, ook op de [voorbeeldsite](https://voorbeeld.kaart.fietsersbond.nl/kaart). Maak de screenshots daar, met alleen verzonnen gegevens. Verwijs in de PR naar de PR van de kaart.
-- Zet tekst en afbeeldingen samen in een wijzigingenset, zodat redacteurs in het redactiescherm kunnen meelezen: een PR naar `main` met de branchnaam `cms/=changes/<naam>` en het label `sveltia-cms/draft`. Gebruik in de naam alleen letters, cijfers en koppeltekens, en eindig niet op een jaartal.
+- Zet tekst en afbeeldingen samen in een wijzigingenset, zodat redacteurs in het redactiescherm kunnen meelezen: een PR naar `main` met de branchnaam `cms/=changes/<naam>` en het label `sveltia-cms/pending_review`, zodat hij meetelt bij **Redactionele workflow**. Is de tekst nog niet af, gebruik dan `sveltia-cms/draft`. Gebruik in de naam alleen letters, cijfers en koppeltekens, en eindig niet op een jaartal.
 - Zet andere bestanden, zoals screenshotscripts, in een aparte PR. Anders kan het redactiescherm de set niet publiceren.
 - Heeft een hoofdstuk al een eigen concept (branch `cms/hoofdstukken/<bestandsnaam zonder .md>`), voeg je wijziging dan daaraan toe, na overleg.
 - Redacteurs slaan hun wijzigingen als commits op in deze branches. Haal dus eerst de nieuwste versie op en push nooit geforceerd.
