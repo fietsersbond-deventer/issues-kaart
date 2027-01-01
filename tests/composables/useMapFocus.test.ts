@@ -253,13 +253,13 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
       expect(lastMove().maxZoom).toBe(17);
     });
 
-    it("toont met refit({ overview: true }) zonder filter het hele gebied", async () => {
+    it("toont met refit({ overview: true }) zonder filter alle onderwerpen, tot hoogstens zoom 13", async () => {
       await finishLoading();
       focus.refit({ overview: true });
       await waitForMove();
       expect(lastMove()).toMatchObject({
-        extent: mapExtent(AREA_BBOX),
-        maxZoom: undefined,
+        extent: pointExtent(pointCoordinates),
+        maxZoom: 13,
       });
     });
 
