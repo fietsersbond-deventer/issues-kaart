@@ -244,6 +244,18 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
       });
     });
 
+    it("toont na het uitzetten van het filter alle onderwerpen, niet het hele gebied", async () => {
+      await finishLoading();
+      selectedTags.value = ["bike"];
+      await waitForMove();
+      selectedTags.value = [];
+      await waitForMove();
+      expect(lastMove()).toMatchObject({
+        extent: pointExtent(pointCoordinates),
+        maxZoom: 13,
+      });
+    });
+
     it("toont met refit({ overview: true }) het gefilterde overzicht", async () => {
       await finishLoading();
       selectedTags.value = ["bike"];
