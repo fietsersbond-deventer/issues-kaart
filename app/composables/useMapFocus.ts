@@ -13,10 +13,13 @@ import {
 } from "~/utils/mapFocusTarget";
 import { transformBboxToOpenLayers } from "~/utils/getIssuesBbox";
 
+// Bij een paar onderwerpen dicht bij elkaar blijft de omgeving in beeld.
+const OVERVIEW_MAX_ZOOM = 13;
+
 type Padding = [number, number, number, number];
 
 interface RefitOptions {
-  /** show the overview (filter or area) instead of the selected issue */
+  /** show all (filtered) issues instead of the selected issue */
   overview?: boolean;
   duration?: number;
 }
@@ -39,7 +42,7 @@ export function useMapFocus(
   const { isEditing } = useIsEditing();
   const { bbox: areaBbox } = useCurrentArea();
 
-  const prefer = ref<"issue" | "filter">("issue");
+  const prefer = ref<"issue" | "filter" | "overview">("issue");
   const defaultDuration = 1000;
 
   const filterActive = computed(
@@ -95,9 +98,11 @@ export function useMapFocus(
     const maxZoom =
       t.type === "area"
         ? undefined
-        : t.type === "issue" && t.isPoint
-          ? Math.max(view.getZoom() ?? 0, 15)
-          : 17;
+        : t.type === "overview"
+          ? OVERVIEW_MAX_ZOOM
+          : t.type === "issue" && t.isPoint
+            ? Math.max(view.getZoom() ?? 0, 15)
+            : 17;
     view.cancelAnimations();
     view.fit(extent, {
       padding: padding.value,
@@ -188,7 +193,7 @@ export function useMapFocus(
   });
 
   function refit(options: RefitOptions = {}) {
-    if (options.overview) prefer.value = "filter";
+    if (options.overview) prefer.value = "overview";
     if (appliedKey === undefined && !options.overview) return;
     return refitSoon();
   }

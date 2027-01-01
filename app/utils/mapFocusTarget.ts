@@ -5,11 +5,12 @@ import { getIssuesBbox } from "./getIssuesBbox";
 export type FocusTarget =
   | { type: "area"; bbox: BBox }
   | { type: "filter"; bbox: BBox }
+  | { type: "overview"; bbox: BBox }
   | { type: "issue"; id: number; bbox: BBox; isPoint: boolean };
 
 export interface FocusInput {
-  /** which trigger was last: a new issue or a changed filter */
-  prefer: "issue" | "filter";
+  /** which trigger was last: a new issue, a changed filter or the overview button */
+  prefer: "issue" | "filter" | "overview";
   areaBbox?: BBox;
   /** the issue the URL points to; undefined when none */
   selectedId: number | null;
@@ -43,14 +44,14 @@ export function resolveFocusTarget(input: FocusInput): FocusTarget | undefined {
     };
   };
 
-  const filterTarget = (): FocusTarget | undefined => {
-    if (!filterActive) return undefined;
+  const issuesTarget = (): FocusTarget | undefined => {
+    if (!filterActive && prefer !== "overview") return undefined;
     const bbox = getIssuesBbox(input.selectedIssues);
-    return bbox && { type: "filter", bbox };
+    return bbox && { type: filterActive ? "filter" : "overview", bbox };
   };
 
   const found =
-    prefer === "issue" ? (issueTarget() ?? filterTarget()) : filterTarget();
+    prefer === "issue" ? (issueTarget() ?? issuesTarget()) : issuesTarget();
   if (found) return found;
   return areaBbox && { type: "area", bbox: areaBbox };
 }

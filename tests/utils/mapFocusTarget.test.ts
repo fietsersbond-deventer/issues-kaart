@@ -91,6 +91,23 @@ describe("resolveFocusTarget", () => {
     expect(target?.type).toBe("filter");
   });
 
+  it("toont als overzicht het kader om alle onderwerpen, ook buiten het gebied", () => {
+    const target = resolveFocusTarget({
+      ...nothingSelected,
+      prefer: "overview",
+      selectedId: 5,
+      issue: issue5,
+      selectedIssues: [issue5, { geometry: point(6.9, 52.3) }],
+    });
+    expect(target).toEqual({ type: "overview", bbox: [6.1, 52.1, 6.9, 52.3] });
+  });
+
+  it("toont als overzicht het hele gebied als er nog geen onderwerpen zijn", () => {
+    expect(
+      resolveFocusTarget({ ...nothingSelected, prefer: "overview" })?.type,
+    ).toBe("area");
+  });
+
   it("toont het hele gebied als het filter niets oplevert", () => {
     expect(
       resolveFocusTarget({ ...nothingSelected, filterActive: true })?.type,
