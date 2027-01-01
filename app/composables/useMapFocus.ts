@@ -42,7 +42,7 @@ export function useMapFocus(
   const { isEditing } = useIsEditing();
   const { bbox: areaBbox } = useCurrentArea();
 
-  const prefer = ref<"issue" | "filter" | "overview">("issue");
+  const prefer = ref<"issue" | "overview">("issue");
   const defaultDuration = 1000;
 
   const filterActive = computed(
@@ -72,7 +72,7 @@ export function useMapFocus(
   watch(
     filterId,
     () => {
-      if (!issueChangedThisTick) prefer.value = "filter";
+      if (!issueChangedThisTick) prefer.value = "overview";
     },
     { flush: "sync" },
   );

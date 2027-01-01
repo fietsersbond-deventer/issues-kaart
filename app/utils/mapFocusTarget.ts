@@ -9,8 +9,8 @@ export type FocusTarget =
   | { type: "issue"; id: number; bbox: BBox; isPoint: boolean };
 
 export interface FocusInput {
-  /** which trigger was last: a new issue, a changed filter or the overview button */
-  prefer: "issue" | "filter" | "overview";
+  /** which trigger was last: a new issue, or a changed filter or the overview button */
+  prefer: "issue" | "overview";
   areaBbox?: BBox;
   /** the issue the URL points to; undefined when none */
   selectedId: number | null;

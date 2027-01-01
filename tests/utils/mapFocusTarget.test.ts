@@ -82,7 +82,7 @@ describe("resolveFocusTarget", () => {
   it("toont na een filterwijziging het filter, ook als er een onderwerp gekozen is", () => {
     const target = resolveFocusTarget({
       ...nothingSelected,
-      prefer: "filter",
+      prefer: "overview",
       selectedId: 5,
       issue: issue5,
       filterActive: true,
