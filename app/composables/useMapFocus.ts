@@ -5,28 +5,57 @@ import { easeOut } from "ol/easing";
 import { useDebounceFn } from "@vueuse/core";
 import { fromLonLat } from "ol/proj";
 import { boundingExtent } from "ol/extent";
-import type { BBox } from "geojson";
 import {
   focusKey,
   resolveFocusTarget,
+  type FocusInput,
   type FocusTarget,
 } from "~/utils/mapFocusTarget";
 import { transformBboxToOpenLayers } from "~/utils/getIssuesBbox";
 
-// Bij een paar onderwerpen dicht bij elkaar blijft de omgeving in beeld.
-const OVERVIEW_MAX_ZOOM = 13;
-
+/** Ruimte aan de rand die panelen bedekken: [boven, rechts, onder, links] in pixels. */
 type Padding = [number, number, number, number];
 
-interface RefitOptions {
-  /** show all (filtered) issues instead of the selected issue */
-  overview?: boolean;
-  duration?: number;
+/** Hoe lang de kaart erover doet om ergens heen te bewegen, in ms. */
+const MOVE_DURATION = 1000;
+
+// Hoe ver de kaart hoogstens inzoomt. Hoger is dichterbij.
+/** Alle onderwerpen: bij een paar onderwerpen blijft de omgeving in beeld. */
+const OVERVIEW_MAX_ZOOM = 13;
+/** Eén punt: dichtbij genoeg om de straten te herkennen. */
+const POINT_ZOOM = 15;
+/** Een lijn, een vlak of de onderwerpen van een filter. */
+const DEFAULT_MAX_ZOOM = 17;
+/** Een cluster: vanaf 18 worden punten niet meer samengevoegd. */
+const CLUSTER_MAX_ZOOM = 18;
+
+function getMaxZoom(target: FocusTarget, currentZoom: number) {
+  switch (target.type) {
+    case "area":
+      return undefined; // het gebied bepaalt zelf hoe ver
+    case "overview":
+      return OVERVIEW_MAX_ZOOM;
+    case "issue":
+      // Is de gebruiker al verder ingezoomd, zoom dan niet uit.
+      return target.isPoint
+        ? Math.max(currentZoom, POINT_ZOOM)
+        : DEFAULT_MAX_ZOOM;
+    case "filter":
+      return DEFAULT_MAX_ZOOM;
+  }
 }
 
 /**
- * The only place that moves the map view. The URL (issue id, tag, cat)
- * decides the target; see resolveFocusTarget.
+ * Beweegt de kaart; dat gebeurt alleen hier. De URL (onderwerp, tag en
+ * categorie) bepaalt waarheen, zie resolveFocusTarget.
+ *
+ * In het kort:
+ * 1. Bij het openen: meteen het hele gebied (showStartView).
+ * 2. Verandert het doel (target), dan beweegt de kaart erheen (moveToTarget).
+ * 3. Veranderen de panelen of de kaartgrootte, dan past het doel opnieuw in beeld.
+ *
+ * Tijdens het bewerken van een onderwerp blijft de kaart staan; alleen een
+ * andere kaartgrootte past het beeld dan nog aan.
  */
 export function useMapFocus(
   mapRef: Ref<{ map?: OLMap } | null | undefined>,
@@ -42,23 +71,27 @@ export function useMapFocus(
   const { isEditing } = useIsEditing();
   const { bbox: areaBbox } = useCurrentArea();
 
-  const prefer = ref<"issue" | "overview">("issue");
-  const defaultDuration = 1000;
+  // ---------------------------------------------------------------------------
+  // Wat deed de gebruiker het laatst: een onderwerp kiezen of het filter wijzigen?
+  // ---------------------------------------------------------------------------
+
+  const prefer = ref<FocusInput["prefer"]>("issue");
 
   const filterActive = computed(
     () => !isShowingAllCategories.value || selectedTags.value.length > 0,
   );
 
-  const filterId = computed(
-    () =>
-      `${[...selectedTags.value].sort().join("+")}|${
-        isShowingAllCategories.value
-          ? "all"
-          : [...visibleCategoryIds.value].sort((a, b) => a - b).join(",")
-      }`,
-  );
+  /** Tekst die alleen verandert als het filter verandert, bijvoorbeeld "30km+school|1,3". */
+  const filterId = computed(() => {
+    const tags = [...selectedTags.value].sort().join("+");
+    const categories = isShowingAllCategories.value
+      ? "all"
+      : [...visibleCategoryIds.value].sort((a, b) => a - b).join(",");
+    return `${tags}|${categories}`;
+  });
 
-  // Selecting an issue and changing the filter in one navigation: the issue wins.
+  // Eén klik kan het onderwerp én het filter wijzigen. Dan wint het onderwerp.
+  // Daarom "sync": beide watchers lopen dan direct, binnen dezelfde tick.
   let issueChangedThisTick = false;
   watch(
     selectedId,
@@ -77,132 +110,151 @@ export function useMapFocus(
     { flush: "sync" },
   );
 
+  // ---------------------------------------------------------------------------
+  // Het doel, en de kaart erheen bewegen
+  // ---------------------------------------------------------------------------
+
+  /** Wat in beeld hoort; undefined zolang dat nog niet bekend is. */
   const target = computed<FocusTarget | undefined>(() => {
     if (!isLoaded.value) return undefined;
     return resolveFocusTarget({
       prefer: prefer.value,
       areaBbox,
       selectedId: selectedId.value,
-      issue: issue.value as { id?: number; geometry?: never } | null,
+      issue: issue.value as FocusInput["issue"],
       filterActive: filterActive.value,
       selectedIssues: selectedIssues.value,
     });
   });
+  const targetKey = computed(() => target.value && focusKey(target.value));
 
-  const key = computed(() => target.value && focusKey(target.value));
+  /** De kaart heeft een grootte en toont het startbeeld. */
+  let isStarted = false;
+  /** Sleutel van het doel dat nu in beeld is; undefined bij het startbeeld. */
+  let shownKey: string | undefined;
 
-  function fit(t: FocusTarget) {
+  function fitTarget(newTarget: FocusTarget) {
     const view = mapRef.value?.map?.getView();
     if (!view) return;
-    const extent = transformBboxToOpenLayers(t.bbox as BBox);
-    const maxZoom =
-      t.type === "area"
-        ? undefined
-        : t.type === "overview"
-          ? OVERVIEW_MAX_ZOOM
-          : t.type === "issue" && t.isPoint
-            ? Math.max(view.getZoom() ?? 0, 15)
-            : 17;
+    const maxZoom = getMaxZoom(newTarget, view.getZoom() ?? 0);
     view.cancelAnimations();
-    view.fit(extent, {
+    view.fit(transformBboxToOpenLayers(newTarget.bbox), {
       padding: padding.value,
       maxZoom,
-      duration: defaultDuration,
+      duration: MOVE_DURATION,
       easing: easeOut,
     });
   }
 
-  let appliedKey: string | undefined;
-  let initialized = false;
-
-  function apply(force = false) {
-    const t = target.value;
-    if (!t || !initialized || !mapRef.value?.map) return;
-    const k = key.value!;
-    if (!force && k === appliedKey) return;
-    // the first fit has nothing to animate from
-    appliedKey = k;
-    fit(t);
+  /**
+   * Beweegt naar het doel, als dat nog niet in beeld is. Met `force` ook als het
+   * doel gelijk bleef, bijvoorbeeld omdat de gebruiker de kaart heeft verschoven.
+   */
+  function moveToTarget({ force = false } = {}) {
+    if (!target.value || !isStarted || !mapRef.value?.map) return;
+    if (!force && targetKey.value === shownKey) return;
+    shownKey = targetKey.value;
+    fitTarget(target.value);
   }
 
-  // coalesces issues loading, websocket bursts and tag+cat changes into one move
-  const schedule = useDebounceFn(() => apply(), 150);
+  // Wacht even, zodat wijzigingen vlak na elkaar samen één beweging geven:
+  // het laden van onderwerpen, berichten van de server, een tag plus een categorie.
+  const moveToTargetSoon = useDebounceFn(() => moveToTarget(), 150);
 
-  watch(key, (k) => {
+  watch(targetKey, (newKey) => {
     if (isEditing.value) {
-      // own edits must not move the map
-      appliedKey = k;
+      // Een eigen wijziging mag de kaart niet verschuiven. Onthoud het nieuwe
+      // doel, zodat de kaart dat na het bewerken ook niet alsnog doet.
+      shownKey = newKey;
       return;
     }
-    schedule();
+    moveToTargetSoon();
   });
 
-  function fitInitialView(map: OLMap) {
+  // ---------------------------------------------------------------------------
+  // Het startbeeld
+  // ---------------------------------------------------------------------------
+
+  /** Toont direct het hele gebied, of zonder gebied het ingestelde middelpunt. */
+  function showStartView(map: OLMap) {
     const view = map.getView();
     if (areaBbox) {
       view.fit(transformBboxToOpenLayers(areaBbox), { padding: padding.value });
-    } else {
-      const { map: config } = useRuntimeConfig().public;
-      view.setCenter(
-        fromLonLat([
-          parseFloat(String(config.centerLon)),
-          parseFloat(String(config.centerLat)),
-        ]),
-      );
-      view.setZoom(parseInt(String(config.initialZoom)));
+      return;
     }
+    const { centerLon, centerLat, initialZoom } = useRuntimeConfig().public.map;
+    view.setCenter(
+      fromLonLat([
+        parseFloat(String(centerLon)),
+        parseFloat(String(centerLat)),
+      ]),
+    );
+    view.setZoom(parseInt(String(initialZoom)));
   }
 
-  // start on the area (or configured center) as soon as the map has a size
+  // Eenmalig, zodra de kaart een grootte heeft.
   watch(
     [() => mapRef.value?.map, mapSize],
     ([map, [width, height]]) => {
-      if (!map || !width || !height || initialized) return;
-      initialized = true;
+      if (!map || !width || !height || isStarted) return;
+      isStarted = true;
       map.updateSize();
-      fitInitialView(map);
-      schedule();
+      showStartView(map);
+      moveToTargetSoon();
     },
     { immediate: true },
   );
 
-  // follows dragging of the mobile bottom sheet and control overlays
+  // ---------------------------------------------------------------------------
+  // Opnieuw passend maken als de ruimte op het scherm verandert
+  // ---------------------------------------------------------------------------
+
+  // Volgt het slepen van het paneel op een telefoon: kort wachten, maar tijdens
+  // het slepen minstens elke 150 ms bijwerken.
   const refitSoon = useDebounceFn(
     () => {
       if (isEditing.value) return;
-      apply(true);
+      moveToTarget({ force: true });
     },
     80,
     { maxWait: 150 },
   );
 
-  // the legend re-reports its size after every filter change; equal values must not cut the animation
+  // Vergelijk als tekst: de legenda geeft na elke filterwijziging haar grootte
+  // opnieuw door, en een gelijke waarde mag een lopende beweging niet afbreken.
   watch(
     () => padding.value.join(","),
     () => {
       const map = mapRef.value?.map;
-      if (!initialized || !map) return;
-      if (appliedKey === undefined) fitInitialView(map);
+      if (!isStarted || !map) return;
+      if (shownKey === undefined) showStartView(map);
       else refitSoon();
     },
   );
 
   watch(mapSize, () => {
-    if (!target.value) return;
-    fit(target.value);
+    if (target.value) fitTarget(target.value);
   });
 
-  function refit(options: RefitOptions = {}) {
-    if (options.overview) prefer.value = "overview";
-    if (appliedKey === undefined && !options.overview) return;
+  // ---------------------------------------------------------------------------
+  // Voor de kaart zelf
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Brengt het doel opnieuw in beeld. Met `overview` worden dat alle onderwerpen
+   * (of die van het filter), ook als er een onderwerp gekozen is.
+   */
+  function refit({ overview = false } = {}) {
+    if (overview) prefer.value = "overview";
+    // Bij het startbeeld is er nog geen doel om opnieuw in beeld te brengen.
+    else if (shownKey === undefined) return;
     return refitSoon();
   }
 
+  /** Zoomt in op een cluster, tot de punten los van elkaar te zien zijn. */
   function focusCluster(features: Feature<Point>[]) {
     const view = mapRef.value?.map?.getView();
     if (!view || isEditing.value || !features.length) return;
-    // Fit the member points using the same panel-aware padding as issue focus.
-    // maxZoom also makes coincident points separate when clustering stops at 18.
     const extent = boundingExtent(
       features.map((feature) => feature.getGeometry()!.getCoordinates()),
     );
@@ -210,8 +262,9 @@ export function useMapFocus(
     view.fit(extent, {
       padding: padding.value,
       size: mapSize.value,
-      maxZoom: 18,
-      duration: defaultDuration,
+      // Ook punten op precies dezelfde plek vallen bij dit niveau uit elkaar.
+      maxZoom: CLUSTER_MAX_ZOOM,
+      duration: MOVE_DURATION,
       easing: easeOut,
     });
   }

@@ -137,7 +137,7 @@ watch(bottomLeftSize, ({ width, height }) => {
 });
 
 function resetToOriginalExtent() {
-  refit({ overview: true, duration: 1000 });
+  refit({ overview: true });
 }
 
 const mapRef = useTemplateRef("mapRef");

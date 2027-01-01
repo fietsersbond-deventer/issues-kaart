@@ -481,13 +481,13 @@ describe("Kaart: bediening en publieke API", () => {
   it("zoomt met de resetknop in 1 seconde uit naar het overzicht", async () => {
     mountMap();
     await wrapper.getComponent(ResetButton).trigger("click");
-    expect(refit).toHaveBeenCalledWith({ overview: true, duration: 1000 });
+    expect(refit).toHaveBeenCalledWith({ overview: true });
   });
 
   it("laat een ouder ook via resetToOriginalExtent uitzoomen", () => {
     mountMap();
     mapApi().resetToOriginalExtent();
-    expect(refit).toHaveBeenCalledWith({ overview: true, duration: 1000 });
+    expect(refit).toHaveBeenCalledWith({ overview: true });
   });
 
   it("laat een ouder refit van useMapFocus aanroepen", () => {
