@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// PasswordInput: wachtwoordveld met oog-icoon. Nep: Vuetify (een tekstveld is een
+// PasswordInput: wachtwoordveld met oog-icoon. Mocks: Vuetify (een tekstveld is een
 // <input>).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

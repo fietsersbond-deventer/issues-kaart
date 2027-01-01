@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Verzoeken voor reacties.
+// Requests voor reacties.
 // Opzet: helpers/apiComposables.
 import { describe, expect, it } from "vitest";
 import { useCommentsApi } from "../../app/composables/useCommentsApi";

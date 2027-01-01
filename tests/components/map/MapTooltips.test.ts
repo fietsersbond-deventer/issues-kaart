@@ -4,7 +4,7 @@
 // echte MapTooltip en MapClusterTooltip erin). De onderwerpen zijn echte
 // OpenLayers-features.
 //
-// Nep zijn:
+// Gemockt zijn:
 // - de kaart: houdt de listeners bij, geeft bij `getFeaturesAtPixel` de
 //   features in `hits` terug en rekent pixels om met PIXEL_TO_MAP;
 // - ol-overlay: toont zijn inhoud en onthoudt zijn positie;
@@ -32,7 +32,7 @@ import MapClusterTooltip from "../../../app/components/map/MapClusterTooltip.vue
 // Testdata
 // ---------------------------------------------------------------------------
 
-/** De nepkaart rekent een pixel om naar kaartcoördinaten door × 10. */
+/** De mock-kaart rekent een pixel om naar kaartcoördinaten door × 10. */
 const PIXEL_TO_MAP = 10;
 const MOUSE_PIXEL = [30, 40];
 
@@ -61,7 +61,7 @@ function cluster(...members: Feature[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Nepkaart en stubs
+// Mock-kaart en stubs
 // ---------------------------------------------------------------------------
 
 type PointerListener = (event: Pick<MapBrowserEvent, "pixel">) => void;

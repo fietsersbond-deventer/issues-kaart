@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Gebruikersbeheer. Echt: de pagina, de dialogen en useRoles. Nep: useUsersApi
+// Gebruikersbeheer. Echt: de pagina, de dialogen en useRoles. Mocks: useUsersApi
 // en UserForm, dat elders getest wordt.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,6 +1,6 @@
 /**
- * Of een verzoek van een pagina op onze eigen host komt. Een browser stuurt
- * cookies ook mee met verzoeken van andere sites, ook van zuster-subdomeinen
+ * Of een request van een pagina op onze eigen host komt. Een browser stuurt
+ * cookies ook mee met requests van andere sites, ook van zuster-subdomeinen
  * die SameSite=Lax doorlaat; daarom telt de sessiecookie alleen bij dezelfde
  * origin. Zonder Origin-header is het geen browser en gaan er geen cookies mee.
  */

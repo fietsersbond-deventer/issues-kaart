@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // EditorLinkDialog: een onderwerp zoeken of een adres plakken en er een link van maken.
-// Nep: Vuetify, Quill en $fetch.
+// Mocks: Vuetify, Quill en $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,
@@ -38,7 +38,7 @@ function button(text: string) {
 }
 
 describe("EditorLinkDialog", () => {
-  // Quill is nep: `clickLink` is de handler die de dialoog voor de linkknop
+  // Quill is gemockt: `clickLink` is de handler die de dialoog voor de linkknop
   // registreert; de overige methodes onthouden alleen de aanroep.
   const fetchMock = vi.fn();
   let clickLink: (value: boolean) => void;

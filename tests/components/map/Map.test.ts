@@ -82,7 +82,7 @@ function feature(
 }
 
 // ---------------------------------------------------------------------------
-// Toestand die de kaart via Nuxt-composables leest
+// State die de kaart via Nuxt-composables leest
 // ---------------------------------------------------------------------------
 
 const selectedId = ref<number | null>(null);
@@ -217,7 +217,7 @@ function mountMap({ withSlots = false } = {}) {
   });
 }
 
-/** De publieke API die ouders via een template-ref gebruiken. */
+/** De publieke API die parents via een template-ref gebruiken. */
 function mapApi() {
   return wrapper.vm as unknown as {
     refit: typeof refit;
@@ -484,26 +484,26 @@ describe("Kaart: bediening en publieke API", () => {
     expect(refit).toHaveBeenCalledWith({ overview: true });
   });
 
-  it("laat een ouder ook via resetToOriginalExtent uitzoomen", () => {
+  it("laat een parent ook via resetToOriginalExtent uitzoomen", () => {
     mountMap();
     mapApi().resetToOriginalExtent();
     expect(refit).toHaveBeenCalledWith({ overview: true });
   });
 
-  it("laat een ouder refit van useMapFocus aanroepen", () => {
+  it("laat een parent refit van useMapFocus aanroepen", () => {
     mountMap();
     mapApi().refit({ overview: true });
     expect(refit).toHaveBeenCalledWith({ overview: true });
   });
 
-  it("laat een ouder de gekozen achtergrondlaag lezen", async () => {
+  it("laat een parent de gekozen achtergrondlaag lezen", async () => {
     mountMap();
     preferredLayer.value = "Foto";
     await nextTick();
     expect(mapApi().preferredLayer).toBe("Foto");
   });
 
-  it("laat een ouder een andere achtergrondlaag kiezen", async () => {
+  it("laat een parent een andere achtergrondlaag kiezen", async () => {
     mountMap();
     mapApi().preferredLayer = "Fiets";
     await nextTick();
@@ -571,7 +571,7 @@ describe("Kaart: onderwerp selecteren", () => {
     expect(navigate).toHaveBeenCalledWith({ path: "/kaart/1", query });
   });
 
-  it("meldt de klik aan de ouder met feature-clicked", () => {
+  it("meldt de klik aan de parent met feature-clicked", () => {
     mountMap();
     clickFeatures(feature(1));
     expect(wrapper.emitted("feature-clicked")).toHaveLength(1);

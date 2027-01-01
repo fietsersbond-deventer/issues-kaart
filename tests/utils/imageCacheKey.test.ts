@@ -1,5 +1,5 @@
 // De cachesleutel voor afbeeldingen van onderwerpen.
-// Echt: een gemigreerde in-memory database. Nep: getRequestHost van h3.
+// Echt: een gemigreerde in-memory database. Mocks: getRequestHost van h3.
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migratedDatabase, seed } from "../helpers/server";
@@ -32,7 +32,7 @@ describe("cachesleutel voor afbeeldingen", () => {
   beforeEach(() => {
     setImageVersion("versie-1");
     headers = { host: "a.example.test" };
-    // Nep voor h3: X-Forwarded-Host gaat voor Host als de route daarom vraagt.
+    // Mock voor h3: X-Forwarded-Host gaat voor Host als de route daarom vraagt.
     vi.stubGlobal(
       "getRequestHost",
       (_event: unknown, opts?: { xForwardedHost?: boolean }) =>

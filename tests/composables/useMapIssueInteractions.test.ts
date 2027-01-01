@@ -1,7 +1,7 @@
 // Tests voor useMapIssueInteractions: wat er gebeurt als je op de kaart een
 // onderwerp aanklikt of de vorm ervan versleept.
 //
-// OpenLayers, Vue en useEditableMapFeatures zijn echt. Nep zijn de stores en
+// OpenLayers, Vue en useEditableMapFeatures zijn echt. Gemockt zijn de stores en
 // Nuxt-functies, als losse refs die de test zelf zet:
 // - useSelectedIssue: het gekozen onderwerp (selectedIssue) en zijn id;
 // - useSelectedIssues: de onderwerpen die het filter toont, standaard alleen nr. 1;
@@ -51,7 +51,7 @@ function issue(id = 1): Issue {
 const newIssue: NewIssue = { title: "Nieuw", description: "", tags: [] };
 
 // ---------------------------------------------------------------------------
-// Nep-stores en hulpfuncties
+// Mock-stores en hulpfuncties
 // ---------------------------------------------------------------------------
 
 const selectedId = ref<number | null>(null);

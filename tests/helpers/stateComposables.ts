@@ -1,7 +1,7 @@
-// Gedeelde opzet voor de tests van composables en stores met gedeelde toestand.
+// Gedeelde opzet voor de tests van composables en stores met gedeelde state.
 //
 // Echt zijn Vue, Pinia, VueUse (session- en localStorage van jsdom) en de
-// composables zelf. Nep zijn de Nuxt-functies:
+// composables zelf. Gemockt zijn de Nuxt-functies:
 // - useUserSession: een ingelogde beheerder (id 1, rol admin), per test aan te
 //   passen;
 // - useState: een gewone ref per sleutel (uit vueGlobals);

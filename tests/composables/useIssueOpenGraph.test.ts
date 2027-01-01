@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // De socialmediapreview van een onderwerp.
-// Nep: useHead onthoudt de callback, zodat de test de actuele metadata kan lezen;
+// Mocks: useHead onthoudt de callback, zodat de test de actuele metadata kan lezen;
 // useRequestURL staat op https://example.test.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";

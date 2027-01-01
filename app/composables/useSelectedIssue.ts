@@ -20,7 +20,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
   // opslaan zou de wijziging van een ander overschrijven.
   const isOutdated = ref(false);
   const refreshFailed = ref(false);
-  // Alleen het laatste verzoek om het onderwerp te verversen telt.
+  // Alleen de laatste request om het onderwerp te verversen telt.
   let latestRefresh = 0;
   // Onderwerpen die wijzigden terwijl er een onderwerp laadde. Het antwoord kan
   // dan nog de oude versie zijn.
@@ -72,7 +72,7 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     isOutdated.value = false;
   }
 
-  /** Laat een lopend verzoek om te verversen vervallen: er komt een ander onderwerp. */
+  /** Laat een lopende request om te verversen vervallen: er komt een ander onderwerp. */
   function resetRefresh() {
     latestRefresh++;
     modifiedWhileLoading.clear();
@@ -122,15 +122,15 @@ export const useSelectedIssue = defineStore("selectedIssue", () => {
     }),
   );
 
-  // Bewaar de promise van de huidige selectie, zodat SSR kan wachten op hetzelfde
-  // verzoek dat de store vult. Zo is geen tweede verzoek voor socialmediagegevens
+  // Bewaar de promise van de huidige selectie, zodat SSR kan wachten op dezelfde
+  // request dat de store vult. Zo is geen tweede request voor socialmediagegevens
   // nodig en blijft de bestaande laadwijze in de browser behouden.
   let pendingLoad: Promise<void> | undefined;
   const loadSelectedIssue = async (
     newId: unknown,
     onCleanup: (cleanup: () => void) => void,
   ) => {
-    // Een routewijziging maakt het vorige verzoek ongeldig. Het antwoord mag de
+    // Een routewijziging maakt de vorige request ongeldig. Het antwoord mag de
     // gegevens of foutmelding van een later geselecteerd onderwerp niet vervangen.
     let current = true;
     onCleanup(() => {

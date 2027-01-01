@@ -2,10 +2,10 @@
 //
 // De store met alle onderwerpen op de kaart.
 //
-// Echt zijn Vue, Pinia, VueUse (de throttle, met nep-timers) en de composable.
-// Nep zijn de Nuxt-functies en andere stores:
+// Echt zijn Vue, Pinia, VueUse (de throttle, met fake timers) en de composable.
+// Gemockt zijn de Nuxt-functies en andere stores:
 // - useFetch: vaste `data` en `status`; `refresh` onthoudt alleen de aanroep;
-// - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
+// - useRealtime: bewaart de listener en de reconnect-handler, zodat de
 //   test serverberichten en een herverbinding kan nabootsen;
 // - useCategories, useTagsApi: vaste refs en refresh-functies;
 // - useSelectedIssue, useIsEditing: het geselecteerde onderwerp en de

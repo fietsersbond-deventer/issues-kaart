@@ -1,7 +1,7 @@
 // De routes /api/admin/import en /api/admin/import/image.
 //
 // Echt: de routes, de importcode, sharp, een gemigreerde in-memory database en
-// een tijdelijke map voor afbeeldingen. Nep: de H3-functies (readBody, getHeader,
+// een tijdelijke map voor afbeeldingen. Mocks: de H3-functies (readBody, getHeader,
 // readRawBody) via routeHarness, fetch en dns.lookup.
 import type { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -77,7 +77,7 @@ describe("importroutes", () => {
   });
 
   /**
-   * Een importverzoek voor `collection()`: "Oversteek" naar de bestaande
+   * Een import-request voor `collection()`: "Oversteek" naar de bestaande
    * categorie Parking, "Route" naar een nieuwe categorie "Fietsroutes".
    */
   const request = (overrides: Record<string, unknown> = {}) => ({

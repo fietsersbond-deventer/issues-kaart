@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Verzoeken om onderwerpen op te slaan en te verwijderen.
+// Requests om onderwerpen op te slaan en te verwijderen.
 // Opzet: helpers/apiComposables.
 import { describe, expect, it } from "vitest";
 import { useIssuesMethods } from "../../app/composables/useIssuesMethods";
@@ -78,7 +78,7 @@ describe("onderwerpen-API", () => {
     expect(useIssuesMethods().getImageUrl(4)).toBe("/api/issues/4/image");
   });
 
-  it("geeft een mislukt verzoek door als fout", async () => {
+  it("geeft een mislukte request door als fout", async () => {
     fetch.mockRejectedValueOnce(new Error("offline"));
     await expect(useIssuesMethods().create(draft)).rejects.toThrow("offline");
   });

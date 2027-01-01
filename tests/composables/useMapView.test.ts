@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Middelpunt, zoom en draaiing van de kaart bijhouden.
-// De composable is echt. De OpenLayers-kaart is nep: een object met alleen de
+// De composable is echt. De OpenLayers-kaart is gemockt: een object met alleen de
 // methodes die de composable aanroept.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref, shallowRef } from "vue";

@@ -1,6 +1,6 @@
-// Gedeelde opzet voor toestand die via de realtimeverbinding binnenkomt.
+// Gedeelde opzet voor state die via de realtimeverbinding binnenkomt.
 //
-// Echt zijn Vue, Pinia, VueUse en de stores en composables zelf. Nep zijn:
+// Echt zijn Vue, Pinia, VueUse en de stores en composables zelf. Gemockt zijn:
 // - useRealtime: `peerId` is gezet zolang de server de gebruiker kent
 //   (verbonden); `send` onthoudt wat naar de server ging; receiveFromServer()
 //   bootst een bericht van de server na. Een testbestand laat useRealtime zelf
@@ -73,7 +73,7 @@ export function setupLiveStores() {
     selectedId.value = 1;
     loggedIn.value = true;
     user.value = { id: 1, name: "Me" };
-    // Na afmelden komen berichten niet meer bij de luisteraar aan.
+    // Na afmelden komen berichten niet meer bij de listener aan.
     socket.subscribe.mockImplementation((listener) => {
       receive = listener;
       return () => (receive = () => {});

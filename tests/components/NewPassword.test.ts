@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// NewPassword: nieuw wachtwoord met sterktecontrole. Nep: Vuetify (een tekstveld is
+// NewPassword: nieuw wachtwoord met sterktecontrole. Mocks: Vuetify (een tekstveld is
 // een <input>) en $fetch, de servercontrole van de sterkte.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

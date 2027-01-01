@@ -3,7 +3,7 @@
 // Echt: de route-handlers, de SQL, de server-events en een gemigreerde
 // in-memory database met een beheerder ("Test Admin", id 1), een gewone
 // gebruiker ("Test User", id 2) en twee categorieën (1 "Routes", 2 "Parking").
-// Nep: de Nuxt/H3-laag (routeHarness). De test vult params, query en body zelf
+// Mocks: de Nuxt/H3-laag (routeHarness). De test vult params, query en body zelf
 // in; standaard is de beheerder ingelogd. Alle uitgezonden server-events worden
 // opgevangen in `events`.
 //
@@ -15,7 +15,7 @@ import { getEmitter } from "../../server/utils/getEmitter";
 import { afterEach, beforeEach, vi } from "vitest";
 import { type admin, routeHarness, migratedDatabase, seed } from "./server";
 
-/** De database en het nep-verzoek van de lopende test. */
+/** De database en de mock-request van de lopende test. */
 export const context = {} as {
   db: DatabaseSync;
   harness: ReturnType<typeof routeHarness>;

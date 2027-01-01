@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Verzoeken voor gebruikersbeheer.
+// Requests voor gebruikersbeheer.
 // Opzet: helpers/apiComposables.
 import { describe, expect, it } from "vitest";
 import { useUsersApi } from "../../app/composables/useUsersApi";

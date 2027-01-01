@@ -1,6 +1,6 @@
 // Tests voor de locatiezoeker via LocationIQ (LocationIQSearchProvider).
 //
-// Nep zijn:
+// Gemockt zijn:
 // - $fetch: geeft per test een vaste lijst LocationIQ-resultaten terug;
 // - useRuntimeConfig: levert de API-sleutel API_KEY, of een lege sleutel;
 // - console.warn: stil, zodat de testuitvoer schoon blijft.

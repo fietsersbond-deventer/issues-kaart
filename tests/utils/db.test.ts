@@ -1,6 +1,6 @@
 // Tests voor getDb (server/utils/db.ts) en de verbinding van runMigrations, met
 // een echt SQLite-bestand in een tijdelijke map. Een aparte thread houdt de
-// database bezet, zoals een back-up. Nep: dotenv (leest geen .env).
+// database bezet, zoals een back-up. Mocks: dotenv (leest geen .env).
 import fs, { mkdtempSync, rmSync } from "node:fs";
 import { once } from "node:events";
 import { tmpdir } from "node:os";

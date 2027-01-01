@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Het bewerkvenster van een categorie. Echt is ook CategoryColorPicker.
-// Nep: Vuetify (eenvoudige stubs; VColorPicker en IconSelector zijn gewone
+// Mocks: Vuetify (eenvoudige stubs; VColorPicker en IconSelector zijn gewone
 // tekstvelden, Editor een <input>) en het tekenen van kaarticonen (iconCanvas):
 // dat geeft "data:icon", en bij een fout "data:fallback".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

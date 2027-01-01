@@ -1,8 +1,8 @@
 // Gedeelde opzet voor de gateways van de websocketserver.
 //
 // Echt: de gateways voor locks en aanwezigheid, de peergroepen en een gemigreerde
-// in-memory database. Nep: de websocketverbindingen. Een nep-peer heeft alleen
-// een naam en vangt de verstuurde berichten op in `send`. De klok is nep, zodat
+// in-memory database. Mocks: de websocketverbindingen. Een mock-peer heeft alleen
+// een naam en vangt de verstuurde berichten op in `send`. De klok is gemockt, zodat
 // time-outs zonder wachten verlopen.
 //
 // Een testbestand roept setupRealtime() aan en laat getDb zelf met vi.mock de
@@ -122,7 +122,7 @@ export function setupRealtime() {
   });
 
   afterEach(() => {
-    // De gateways bewaren hun toestand per module; ruim alles op voor de volgende test.
+    // De gateways bewaren hun state per module; ruim alles op voor de volgende test.
     disconnect(peerA);
     disconnect(peerB);
     context.db.close();

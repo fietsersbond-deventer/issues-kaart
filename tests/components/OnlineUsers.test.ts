@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe("online gebruikers", () => {
-  // Nep-store met zeven gebruikers die een dag geleden verbonden. De
+  // Mock-store met zeven gebruikers die een dag geleden verbonden. De
   // initialen zijn altijd "PP"; de naam is "Person <nummer>".
   const users = ref(
     Array.from({ length: 7 }, (_, i) => ({
@@ -112,7 +112,7 @@ describe("online gebruikers", () => {
       expect(wrapper.findAllComponents({ name: "UserAvatar" })).toHaveLength(1);
     });
 
-    // Een klasse van de ouder, zoals een marge, laat zonder gebruikers geen gat.
+    // Een class van de parent, zoals een marge, laat zonder gebruikers geen gat.
     it.each([
       { online: 1, rendered: true },
       { online: 0, rendered: false },

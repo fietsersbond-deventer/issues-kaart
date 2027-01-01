@@ -1,6 +1,6 @@
 import type { ResetLink, User } from "~~/shared/types/User";
 
-/** De verzoeken voor het gebruikersbeheer. Wie de lijst toont, ververst die zelf. */
+/** De requests voor het gebruikersbeheer. Wie de lijst toont, ververst die zelf. */
 export const useUsersApi = () => {
   /** Maakt een gebruiker zonder wachtwoord; het resultaat bevat de link om er een in te stellen. */
   function create(body: {

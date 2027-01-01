@@ -55,7 +55,7 @@ describe("gebruiker in de request-context", () => {
 
   // Zuster-subdomeinen zijn same-site: SameSite=Lax stuurt de cookie dan mee.
   it.each(["https://zutphen.kaart.fietsersbond.nl", "https://evil.test"])(
-    "weigert een wijzigend verzoek van %s",
+    "weigert een wijzigende request van %s",
     async (origin) => {
       await login();
       Object.assign(context.harness.event, {

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // Raster met iconen om uit te kiezen, met zoeken.
-// Nep: $fetch voor de lijst van de eigen server en het zoeken bij Iconify.
-// De klok is nep, zodat de test bepaalt wanneer wachttijden voorbij zijn.
+// Mocks: $fetch voor de lijst van de eigen server en het zoeken bij Iconify.
+// De klok is gemockt, zodat de test bepaalt wanneer wachttijden voorbij zijn.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";

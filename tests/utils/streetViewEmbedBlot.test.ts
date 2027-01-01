@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // Leert Quill het Street View-blok kennen.
-// Nep: loadQuill geeft een Quill met een eenvoudige basisklasse.
-// De klok is nep, zodat de test bepaalt wanneer wachttijden voorbij zijn.
+// Mocks: loadQuill geeft een Quill met een eenvoudige base class.
+// De klok is gemockt, zodat de test bepaalt wanneer wachttijden voorbij zijn.
 import {
   afterEach,
   beforeAll,
@@ -41,7 +41,7 @@ describe("ensureStreetViewEmbedBlotRegistered", () => {
     create(value: StreetViewEmbedValue): HTMLElement;
     value(node: HTMLElement): StreetViewEmbedValue;
   };
-  /** Alle blotklassen die bij de nep-Quill geregistreerd zijn. */
+  /** Alle blot-classes die bij de mock-Quill geregistreerd zijn. */
   const registered: BlotClass[] = [];
   let Blot: BlotClass;
 
@@ -59,7 +59,7 @@ describe("ensureStreetViewEmbedBlotRegistered", () => {
   // De registratie wordt in de module onthouden en gebeurt dus één keer per
   // testbestand; daarom registreren we hier één keer voor alle tests.
   beforeAll(async () => {
-    /** Quills basisklasse voor blokken; maakt een lege div. */
+    /** Quills base class voor blokken; maakt een lege div. */
     class BlockEmbed extends HTMLElement {
       static create() {
         return document.createElement("div");

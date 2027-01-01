@@ -1,6 +1,6 @@
 // Gedeelde opzet voor het raamwerk van de app en de pagina's daarin.
 //
-// Nep: Vuetify (eenvoudige stubs), de kaart en panelen (alleen hun slots of een
+// Mocks: Vuetify (eenvoudige stubs), de kaart en panelen (alleen hun slots of een
 // lege stub) en de Nuxt-composables. Standaard is de gebruiker ingelogd beheerder
 // op een desktop van 1280 px, met verbinding en zonder dat een ander het
 // onderwerp bewerkt.
@@ -83,7 +83,7 @@ export const refreshIssue = vi.fn();
 export const isOutdated = ref(false);
 export const refreshFailed = ref(false);
 
-/** Zet voor elke test in dit bestand de Nuxt-functies en de toestand klaar. */
+/** Zet voor elke test in dit bestand de Nuxt-functies en de state klaar. */
 export function setupAppShell() {
   enableAutoUnmount(afterEach);
 

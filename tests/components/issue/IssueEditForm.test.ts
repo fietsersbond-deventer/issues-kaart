@@ -4,7 +4,7 @@
 // de echte SlugInput, EditorStreetViewDialog, IssueDeleteDialog en
 // IssueRemovedImages.
 //
-// Nep zijn:
+// Gemockt zijn:
 // - de Vuetify-componenten: eenvoudige HTML-stubs uit helpers/ui; dialogen
 //   zijn daardoor altijd zichtbaar (de bevestigknop staat onderaan de pagina);
 // - de Quill-editor en de tag- en categoriekeuze: lege stubs;
@@ -75,7 +75,7 @@ const streetViewPreview = {
 };
 
 // ---------------------------------------------------------------------------
-// Nep-Nuxt
+// Mock-Nuxt
 // ---------------------------------------------------------------------------
 
 const update = vi.fn();

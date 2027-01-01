@@ -40,7 +40,7 @@ beforeAll(async () => {
 setupIssueImages();
 
 describe("afbeelding van een onderwerp: fouten", () => {
-  it("weigert een verzoek zonder issue-id met 400", async () => {
+  it("weigert een request zonder issue-id met 400", async () => {
     const handler = (await import("../../../server/api/issues/[id]/image.get"))
       .default;
 

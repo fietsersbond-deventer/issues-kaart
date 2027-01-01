@@ -122,7 +122,7 @@ describe("afdrukken", () => {
     { invalid: "met een lege lijst", query: { ids: "" } },
     { invalid: "met een id dat geen getal is", query: { ids: "1,x" } },
     { invalid: "met meerdere ids-parameters", query: { ids: ["1"] } },
-  ])("weigert een verzoek $invalid met 400", async ({ query }) => {
+  ])("weigert een request $invalid met 400", async ({ query }) => {
     setQuery(query);
 
     await expect(routes.print(context.harness.event)).rejects.toMatchObject({

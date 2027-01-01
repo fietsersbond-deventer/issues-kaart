@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // IssueDetails: de weergave van een onderwerp. Echt: de component, CategoryChip,
-// handleLocalLinks en useStreetViewEmbeds. Nep: Vuetify, de tags en navigateTo.
+// handleLocalLinks en useStreetViewEmbeds. Mocks: Vuetify, de tags en navigateTo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,

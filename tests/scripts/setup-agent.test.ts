@@ -64,7 +64,7 @@ afterEach(() => {
 describe("pnpm start", () => {
   /**
    * Een checkout met het echte start-script uit package.json, een .env met
-   * NUXT_DB_PATH=development.sqlite3 en een nep-server die zijn werkmap en
+   * NUXT_DB_PATH=development.sqlite3 en een mock-server die zijn werkmap en
    * database in startup.json schrijft.
    */
   function createBuiltCheckout() {

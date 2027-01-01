@@ -1,5 +1,5 @@
 // De Matomo-proxy: het script en de tracking.
-// Nep: de Nuxt/H3-laag (routeHarness uit helpers/server), $fetch naar Matomo
+// Mocks: de Nuxt/H3-laag (routeHarness uit helpers/server), $fetch naar Matomo
 // en useRuntimeConfig met een ingevulde Matomo-configuratie.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeHarness } from "../helpers/server";
@@ -108,7 +108,7 @@ describe("Matomo-tracking", () => {
     return proxy(harness.event);
   }
 
-  /** De parameters van het laatste doorgestuurde verzoek. */
+  /** De parameters van de laatste doorgestuurde request. */
   function forwardedParams() {
     return new URLSearchParams(fetchMock.mock.lastCall![1].body as string);
   }
@@ -135,7 +135,7 @@ describe("Matomo-tracking", () => {
     },
   );
 
-  it("stuurt het verzoek door naar matomo.php en geeft het antwoord terug", async () => {
+  it("stuurt de request door naar matomo.php en geeft het antwoord terug", async () => {
     expect(await track()).toBe("ok");
 
     expect(forwardedUrl()).toBe("https://analytics.example.test/matomo.php");
@@ -158,7 +158,7 @@ describe("Matomo-tracking", () => {
     expect(params.get("token_auth")).toBe("test-only");
   });
 
-  // Met het token mag een verzoek deze velden zetten; een bezoeker mag dat niet.
+  // Met het token mag een request deze velden zetten; een bezoeker mag dat niet.
   it.each(["cdt", "country", "region", "city", "lat", "long"])(
     "laat het beschermde veld %s van de bezoeker weg",
     async (field) => {

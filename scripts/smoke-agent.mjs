@@ -12,7 +12,7 @@ import { DOMParser } from "@xmldom/xmldom";
  * Dit script draait niet bij normaal starten of tijdens productiegebruik.
  *
  * Het start tijdelijk een eigen server, controleert publieke routes, sitemap,
- * SSR met browserheaders en ingelogde verzoeken, en stopt die server daarna.
+ * SSR met browserheaders en ingelogde requests, en stopt die server daarna.
  * Hiervoor moeten de build en het lokale adminaccount al beschikbaar zijn.
  *
  * Let op: dit gebruikt de lokale database uit de configuratie, geen aparte

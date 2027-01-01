@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // IssueComments: opmerkingen bij een onderwerp. Echt: de component,
-// handleLocalLinks, formatDbTimestamp en useStreetViewEmbeds. Nep: Vuetify en
+// handleLocalLinks, formatDbTimestamp en useStreetViewEmbeds. Mocks: Vuetify en
 // de snackbar.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -59,7 +59,7 @@ function exists(selector: string) {
 }
 
 describe("IssueComments", () => {
-  // Nep: de opmerkingen-API (list/create/update/remove), de ingelogde
+  // Mocks: de opmerkingen-API (list/create/update/remove), de ingelogde
   // gebruiker, de realtime-verbinding (de test stuurt zelf berichten met
   // sendRealtime) en confirm(). IssueCommentEditor is een invoerveld met de
   // knoppen submit en cancel.

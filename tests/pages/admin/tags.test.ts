@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Tagbeheer. Nep: useTagsApi en TagEditor, die elders getest wordt.
+// Tagbeheer. Mocks: useTagsApi en TagEditor, die elders getest wordt.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";

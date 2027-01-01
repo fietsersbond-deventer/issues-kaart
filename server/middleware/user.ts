@@ -8,7 +8,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * de database staat. Een ingetrokken of verlopen sessie wordt gewist, zodat
  * ook requireUserSession van nuxt-auth-utils hem niet meer accepteert.
  * Een actieve sessie wordt verlengd, met een nieuwe cookie.
- * Een wijzigend verzoek van een andere origin wordt geweigerd (CSRF).
+ * Een wijzigende request van een andere origin wordt geweigerd (CSRF).
  */
 export default defineEventHandler(async (event) => {
   if (!SAFE_METHODS.has(event.method) && !isSameOrigin(event.headers)) {

@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe("Kaartbediening (ControlContainer)", () => {
-  // Nepkaart: houdt de OpenLayers-controls bij die erop staan.
+  // Mock-kaart: houdt de OpenLayers-controls bij die erop staan.
   const controls: Control[] = [];
   const map = {
     addControl: (control: Control) => controls.push(control),

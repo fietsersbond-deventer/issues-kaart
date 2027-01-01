@@ -349,7 +349,7 @@ describe("TagEditor.vue", () => {
     );
   });
 
-  // Hier met het echte slugveld en eenvoudige Vuetify-velden. De klok is nep:
+  // Hier met het echte slugveld en eenvoudige Vuetify-velden. De klok is gemockt:
   // het slugveld controleert pas als het label even niet verandert.
   describe("slug field", () => {
     const VALIDATE_DELAY_MS = 400;

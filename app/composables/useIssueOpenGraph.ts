@@ -10,7 +10,7 @@ import { imageVariantUrl } from "~~/shared/utils/imageVariants";
  * Laden, vervangen en wissen van het onderwerp werken daardoor dezelfde
  * metadataregistratie bij, in plaats van telkens een nieuwe toe te voegen.
  *
- * Tijdens SSR wacht useSelectedIssue via onServerPrefetch op het laadverzoek.
+ * Tijdens SSR wacht useSelectedIssue via onServerPrefetch op de request.
  * De metadata komt daardoor al in de eerste HTML-response terecht, in plaats
  * van pas na hydration in de browser. Crawlers hebben die eerste HTML nodig.
  */

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Het zijpaneel van de kaart. Nep: useState is een gewone ref per sleutel.
+// Het zijpaneel van de kaart. Mocks: useState is een gewone ref per sleutel.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vueGlobals } from "../helpers/vue";
 import { useMapMenu } from "../../app/composables/useMapMenu";

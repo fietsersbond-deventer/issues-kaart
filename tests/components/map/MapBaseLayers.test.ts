@@ -5,7 +5,7 @@
 // vue3-openlayers-componenten, OpenLayers zelf, de standaardlagen en
 // sessionStorage zijn echt.
 //
-// Nep is alleen de kaart: een object dat de toegevoegde lagen in `layers`
+// Gemockt is alleen de kaart: een object dat de toegevoegde lagen in `layers`
 // bijhoudt en removeLayer als mock heeft. De Nuxt-auto-imports worden als
 // globals gezet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,7 +196,7 @@ describe("BaseLayers", () => {
       },
     );
 
-    it("vraagt van een WMS alle lagen in één verzoek", async () => {
+    it("vraagt van een WMS alle lagen in één request", async () => {
       configureLayers([
         {
           label: "Netwerk",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Met een herstellink een nieuw wachtwoord instellen (reset-password/[token]).
-// Nep: Vuetify (eenvoudige stubs uit helpers/ui), $fetch en navigateTo.
+// Mocks: Vuetify (eenvoudige stubs uit helpers/ui), $fetch en navigateTo.
 // De route heeft het vaste token "reset-token". NewPassword is een gewoon
 // tekstveld; de test meldt de wachtwoordsterkte zelf met het event
 // `strength-change`, zoals de echte NewPassword na de servercontrole doet.

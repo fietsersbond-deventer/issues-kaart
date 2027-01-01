@@ -57,7 +57,7 @@ function layerButton(name: string) {
   return wrapper.get(`[aria-label="Kaartlaag ${name}"]`);
 }
 
-/** De lagen die via v-model aan de ouder zijn doorgegeven. */
+/** De lagen die via v-model aan de parent zijn doorgegeven. */
 function chosenLayers() {
   return wrapper.emitted("update:modelValue")?.map(([value]) => value) ?? [];
 }

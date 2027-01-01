@@ -4,7 +4,7 @@
 // de kaart zelf, IssueLayer, useMapIssueInteractions, useEditableMapFeatures
 // en de OpenLayers-interactie Select, die een klik omzet in een selectie.
 //
-// Nep zijn:
+// Gemockt zijn:
 // - de vue3-openlayers-componenten: lege stubs; de stub van ol-source-vector
 //   biedt een echte VectorSource aan (`source`) waar de test features in zet;
 // - MapAddFeature: laat via `drawing` weten of er getekend wordt;
@@ -52,7 +52,7 @@ function cluster(...members: Feature[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Toestand die de kaart via Nuxt-composables leest
+// State die de kaart via Nuxt-composables leest
 // ---------------------------------------------------------------------------
 
 let source: VectorSource;
@@ -273,7 +273,7 @@ describe("Kaartselectie: klikken op een onderwerp", () => {
     expect(selectedId.value).toBe(2);
   });
 
-  it("meldt de klik aan de ouder (feature-clicked)", async () => {
+  it("meldt de klik aan de parent (feature-clicked)", async () => {
     await clickMap(issueFeature(2));
     expect(wrapper.emitted("feature-clicked")).toHaveLength(1);
   });

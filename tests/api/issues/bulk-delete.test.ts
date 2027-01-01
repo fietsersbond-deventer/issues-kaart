@@ -74,7 +74,7 @@ describe("meerdere onderwerpen tegelijk verwijderen", () => {
     { invalid: "met een id als tekst", body: { ids: ["1"] } },
     { invalid: "met id 0", body: { ids: [0] } },
     { invalid: "zonder body", body: null },
-  ])("weigert een verzoek $invalid met 400", async ({ body }) => {
+  ])("weigert een request $invalid met 400", async ({ body }) => {
     await expect(removeMany(body)).rejects.toMatchObject({ statusCode: 400 });
   });
 });

@@ -1,6 +1,6 @@
 // Gedeelde opzet voor de tests van de beheerpagina's.
 //
-// Nep: Vuetify (eenvoudige stubs), de Nuxt-functies en useSnackbar. Elke test
+// Mocks: Vuetify (eenvoudige stubs), de Nuxt-functies en useSnackbar. Elke test
 // vult zelf aan wat zijn pagina verder nodig heeft.
 import { afterEach, beforeEach, vi } from "vitest";
 

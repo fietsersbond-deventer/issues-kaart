@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Categoriebeheer. Nep: useCategories, de categorietabel en de vensters; de test
+// Categoriebeheer. Mocks: useCategories, de categorietabel en de vensters; de test
 // stuurt hun events zelf. De tabel toont alleen het aantal categorieën.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -2,7 +2,7 @@
 //
 // Echt: de route-handlers, de SQL en een gemigreerde in-memory database met
 // een superadmin, een beheerder, een gewone gebruiker en twee categorieën
-// (1 "Routes" met de oude kleur #ff0000, 2 "Parking"). Nep: de Nuxt/H3-laag
+// (1 "Routes" met de oude kleur #ff0000, 2 "Parking"). Mocks: de Nuxt/H3-laag
 // (routeHarness). De test vult params, query en body zelf in; standaard is de
 // beheerder ingelogd.
 //
@@ -14,7 +14,7 @@ import { getEmitter } from "../../server/utils/getEmitter";
 import { afterEach, beforeEach, vi } from "vitest";
 import { routeHarness, migratedDatabase, seed } from "./server";
 
-/** De database en het nep-verzoek van de lopende test. */
+/** De database en de mock-request van de lopende test. */
 export const context = {} as {
   db: DatabaseSync;
   harness: ReturnType<typeof routeHarness>;

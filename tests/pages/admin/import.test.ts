@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // De importwizard. Echt: de pagina, de stapcomponenten, readImportFile,
-// useImportImages en useImportMappings. Nep: useImportApi en useCategories.
+// useImportImages en useImportMappings. Mocks: useImportApi en useCategories.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -38,7 +38,7 @@ describe("importwizard", () => {
 
   const FILE_NAME = "knelpunten.geojson";
   const IMAGE_URL = "https://img.test/a.png";
-  /** Wat de nep-downloadImage teruggeeft voor een gelukte afbeelding. */
+  /** Wat de mock-downloadImage teruggeeft voor een gelukte afbeelding. */
   const IMAGE_REFERENCE = "import-image:abc";
   const IMPORT_TAG = "import-20261128-1530";
   /** Paletkleur die het dichtst bij #ff0000 (de kleur in het bestand) ligt. */
@@ -78,7 +78,7 @@ describe("importwizard", () => {
     ],
   };
 
-  /** Wat de nep-server na een geslaagde import teruggeeft. */
+  /** Wat de mock-server na een geslaagde import teruggeeft. */
   const importResult = {
     issues: 2,
     categories: 1,
@@ -90,7 +90,7 @@ describe("importwizard", () => {
   };
 
   // -------------------------------------------------------------------------
-  // Nep-onderdelen en hulpfuncties
+  // Mock-onderdelen en hulpfuncties
   // -------------------------------------------------------------------------
 
   /** VStepper: toont alleen de slot van de huidige stap. */
@@ -577,7 +577,7 @@ describe("importwizard", () => {
       expect(refreshCategories).toHaveBeenCalled();
     });
 
-    // Het verslag volgt uit importResult van de nep-server.
+    // Het verslag volgt uit importResult van de mock-server.
     it.each([
       { line: "2 onderwerpen geïmporteerd" },
       { line: "1 nieuwe categorieën" },

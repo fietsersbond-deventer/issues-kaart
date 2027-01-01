@@ -1,7 +1,7 @@
 // Tests voor het beheerscript `pnpm gebieden` (scripts/gebieden.ts), dat de
 // gebieden van andere kaartinstanties in app/assets/gebieden.geojson beheert.
 //
-// Nep zijn:
+// Gemockt zijn:
 // - node:fs: readFileSync geeft het "opgeslagen" bestand (standaard zonder
 //   gebieden), writeFileSync onthoudt wat het script wegschrijft;
 // - fetch: de PDOK-dienst met gemeentegrenzen, geeft standaard alleen Deventer;

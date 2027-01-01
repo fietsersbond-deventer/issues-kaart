@@ -2,11 +2,11 @@
 // registreert.
 //
 // Echt: de route, de gateways (issues, reacties, categorieën en tags, locks,
-// aanwezigheid) en de server-events. Nep: de websocketverbindingen en de
-// sessiecontrole. Een nep-peer heeft een naam, request-headers (host localhost)
-// en vangt verstuurde berichten op in `send`. De sessiecookie is een nep:
+// aanwezigheid) en de server-events. Mocks: de websocketverbindingen en de
+// sessiecontrole. Een mock-peer heeft een naam, request-headers (host localhost)
+// en vangt verstuurde berichten op in `send`. De sessiecookie is een mock:
 // getUserSession leest het sessietoken uit de cookie-header, en
-// findSessionUser accepteert standaard elk token en geeft `testUser` terug. De klok is nep, zodat de opruimtijd na
+// findSessionUser accepteert standaard elk token en geeft `testUser` terug. De klok is gemockt, zodat de opruimtijd na
 // het sluiten zonder wachten verstrijkt.
 import type { Peer } from "crossws";
 import {
@@ -74,7 +74,7 @@ const commentEvents = [
 type FakePeer = ReturnType<typeof fakePeer>;
 
 /**
- * Een nep-peer. Standaard een ingelogde browser op localhost: met sessiecookie
+ * Een mock-peer. Standaard een ingelogde browser op localhost: met sessiecookie
  * "valid" en origin http://localhost. Geef een lege string mee om de cookie of
  * origin weg te laten.
  */
@@ -188,7 +188,7 @@ describe("verbinding openen", () => {
   });
 
   // Een bezoeker blijft verbonden en krijgt openbare berichten, maar is niet
-  // ingelogd: hij krijgt geen peer-id en zijn lockverzoeken worden geweigerd.
+  // ingelogd: hij krijgt geen peer-id en zijn lock-requests worden geweigerd.
   it.each([
     { visitor: "zonder cookie", options: { token: "" } },
     {

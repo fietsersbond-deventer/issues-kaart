@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// De Matomo-plugin in de browser. De klok is nep.
+// De Matomo-plugin in de browser. De klok is gemockt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, reactive, effectScope, type Ref } from "vue";
 import { vueGlobals } from "../helpers/vue";
@@ -80,7 +80,7 @@ describe("Matomo", () => {
     expect(window._paq).toContainEqual(["setCustomUrl", "/kaart/171"]);
   });
 
-  it("meldt een gebeurtenis via useMatomoTracking", async () => {
+  it("meldt een event via useMatomoTracking", async () => {
     const { useMatomoTracking } =
       await import("../../app/composables/useMatomoTracking");
 
