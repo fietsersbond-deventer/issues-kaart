@@ -34,12 +34,12 @@ let registerPromise: Promise<void> | null = null;
  * Deze functie is memoized (registreert maar één keer, ook bij herhaaldelijk
  * aanroepen) en gebruikt bewust `@vueup/vue-quill`'s eigen `loadQuill()`
  * i.p.v. zelf het "quill"-pakket te importeren. Zo registreren we altijd op
- * exact dezelfde Quill-klasse/registry die de <QuillEditor>-component zelf
+ * exact dezelfde Quill-class/registry die de <QuillEditor>-component zelf
  * ook gebruikt - anders bestaat het risico dat twee verschillende
  * module-instanties van Quill door elkaar lopen en de registratie dus niet
  * zichtbaar is voor de daadwerkelijk actieve editor.
  *
- * Belangrijk: aanroepers moeten dit AWAITEN vóórdat ze content invoegen of
+ * Belangrijk: callers moeten dit AWAITEN vóórdat ze content invoegen of
  * laten parsen die deze embed bevat - dus zowel bij het invoegen via de
  * "Invoegen"-knop, als (impliciet, via de vroege aanroep in Editor) vóórdat
  * de editor een al opgeslagen omschrijving met een bestaande embed inleest.
@@ -50,7 +50,7 @@ export function ensureStreetViewEmbedBlotRegistered(): Promise<void> {
       if (!Quill || typeof Quill.import !== "function") {
         return;
       }
-      // "blots/block/embed" is Quill's eigen basisklasse voor blok-elementen
+      // "blots/block/embed" is Quill's eigen base class voor blok-elementen
       // die als één geheel worden behandeld (net als Quill's ingebouwde
       // "video"-embed, die op dezelfde manier is opgebouwd). We casten naar
       // `any` omdat Quill's eigen types hier geen bruikbare generieke variant

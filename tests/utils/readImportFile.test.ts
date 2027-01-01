@@ -1,5 +1,5 @@
 // Kaartbestanden (GeoJSON, KML, KMZ) lezen in de browser.
-// Nep: DOMParser is die van jsdom, omdat deze tests in Node draaien.
+// Mocks: DOMParser is die van jsdom, omdat deze tests in Node draaien.
 import { JSDOM } from "jsdom";
 import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

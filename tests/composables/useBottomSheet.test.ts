@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Het uitschuifpaneel op mobiel.
-// Nep: useSelectedIssue en useVDisplay (mobiel).
+// Mocks: useSelectedIssue en useVDisplay (mobiel).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { vueGlobals } from "../helpers/vue";

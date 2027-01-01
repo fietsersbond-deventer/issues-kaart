@@ -2,8 +2,8 @@
 // View-link uitlezen, herleiden en omzetten naar een voorvertoning en een
 // embed-URL zonder API-key.
 //
-// Alle functies zijn echt. Alleen `fetch` is nep: elke test geeft zelf de
-// antwoorden op die Google zou sturen (een omleiding, een afbeelding, ...).
+// Alle functies zijn echt. Alleen `fetch` is gemockt: elke test geeft zelf de
+// antwoorden op die Google zou sturen (een redirect, een afbeelding, ...).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildEmbedPbUrl,
@@ -53,7 +53,7 @@ const straightAheadParams: StreetViewParams = {
 };
 
 // ---------------------------------------------------------------------------
-// Nep-fetch en hulpfuncties
+// Mock-fetch en hulpfuncties
 // ---------------------------------------------------------------------------
 
 /** Een minimaal Response-object met alleen wat streetView.ts gebruikt. */
@@ -75,12 +75,12 @@ function fakeResponse({
   };
 }
 
-/** Een 302-omleiding naar `location`. */
+/** Een 302-redirect naar `location`. */
 function redirectTo(location: string) {
   return fakeResponse({ status: 302, headers: { location } });
 }
 
-/** Vervang `fetch` door een nep die steeds hetzelfde antwoord geeft. */
+/** Vervang `fetch` door een mock die steeds hetzelfde antwoord geeft. */
 function stubFetch(response?: ReturnType<typeof fakeResponse>) {
   const fetchMock = vi.fn().mockResolvedValue(response);
   vi.stubGlobal("fetch", fetchMock);
@@ -171,7 +171,7 @@ describe("Street View: embed-URL (buildEmbedPbUrl)", () => {
 });
 
 describe("Street View: korte link herleiden (resolveShareLink)", () => {
-  it("volgt de omleiding van een korte link naar de Street View-URL", async () => {
+  it("volgt de redirect van een korte link naar de Street View-URL", async () => {
     stubFetch(redirectTo(STREET_VIEW_TARGET));
     await expect(resolveShareLink(SHORT_LINK)).resolves.toBe(
       STREET_VIEW_TARGET,
@@ -196,14 +196,14 @@ describe("Street View: korte link herleiden (resolveShareLink)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("weigert een omleiding naar een site buiten Google Maps", async () => {
+  it("weigert een redirect naar een site buiten Google Maps", async () => {
     stubFetch(redirectTo("https://evil.example.com/phish"));
     await expect(resolveShareLink(SHORT_LINK)).rejects.toThrow(
       /Google Maps links/,
     );
   });
 
-  it("geeft het op als de omleidingen niet ophouden", async () => {
+  it("geeft het op als de redirects niet ophouden", async () => {
     stubFetch(redirectTo(SHORT_LINK));
     await expect(resolveShareLink(SHORT_LINK)).rejects.toThrow(/omleidingen/);
   });

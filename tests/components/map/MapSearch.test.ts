@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// MapSearch: het zoekveld dat de kaart naar een gekozen locatie verplaatst. Nep:
+// MapSearch: het zoekveld dat de kaart naar een gekozen locatie verplaatst. Mocks:
 // Vuetify, het zoekveld zelf (MapGazetteerSearch) en de OpenLayers-view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

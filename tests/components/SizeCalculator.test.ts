@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // SizeCalculator meet zijn container. Echt is de component met zijn debounce van
-// 100 ms; nep zijn ResizeObserver (de test roept de callback zelf aan) en de
+// 100 ms; gemockt zijn ResizeObserver (de test roept de callback zelf aan) en de
 // gemeten grootte van elementen (getBoundingClientRect).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";

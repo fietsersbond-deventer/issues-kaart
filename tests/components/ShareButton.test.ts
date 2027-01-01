@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// ShareButton: een onderwerp delen of de link kopiëren. Nep: Vuetify, de snackbar
+// ShareButton: een onderwerp delen of de link kopiëren. Mocks: Vuetify, de snackbar
 // (showError, showSuccess en showPersistent zijn mocks) en de browser-API's voor
 // delen en klembord.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

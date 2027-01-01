@@ -17,7 +17,7 @@ describe("snackbar", () => {
   async function snackbars() {
     const { useSnackbar } = await import("../../app/composables/useSnackbar");
     const sender = useSnackbar();
-    // De toestand is gedeeld; begin elke test met een verborgen, kleurloze melding.
+    // De state is gedeeld; begin elke test met een verborgen, kleurloze melding.
     sender.snackbar.value = { show: false, text: "" };
     return { sender, receiver: useSnackbar() };
   }

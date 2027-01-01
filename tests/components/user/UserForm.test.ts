@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// UserForm: een gebruiker toevoegen of wijzigen. Nep: Vuetify; een tekstveld en
+// UserForm: een gebruiker toevoegen of wijzigen. Mocks: Vuetify; een tekstveld en
 // VSelect zijn een <input>.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

@@ -2,9 +2,9 @@
 //
 // useRealtime: de ene gedeelde websocketverbinding van de app.
 //
-// Echt: de composable zelf en Vue-reactiviteit. Nep: useWebSocket van VueUse.
-// De nep geeft een socket terug met een status-ref (begint op "CLOSED") en
-// spionnen voor send/open/close. Berichten van de server worden nagebootst door
+// Echt: de composable zelf en Vue-reactiviteit. Mocks: useWebSocket van VueUse.
+// De mock geeft een socket terug met een status-ref (begint op "CLOSED") en
+// spies voor send/open/close. Berichten van de server worden nagebootst door
 // de callbacks aan te roepen die useRealtime aan useWebSocket meegaf.
 // useUserSession levert een user-ref (begint op null); de pagina draait op
 // https://example.test.
@@ -80,7 +80,7 @@ function receive(message: unknown, index = 0) {
   connection(index).options.onMessage(null, { data });
 }
 
-/** Laat de nep-socket naar een andere status gaan en wacht op de watchers. */
+/** Laat de mock-socket naar een andere status gaan en wacht op de watchers. */
 async function setSocketStatus(status: string) {
   socket.status.value = status;
   await nextTick();
@@ -127,7 +127,7 @@ describe("gedeelde verbinding", () => {
     expect(useWebSocketMock).toHaveBeenCalledTimes(2);
   });
 
-  it("geeft abonnees van een opgeruimde verbinding geen berichten van de nieuwe", async () => {
+  it("geeft subscribers van een opgeruimde verbinding geen berichten van de nieuwe", async () => {
     const first = await useRealtimeInScope();
     const oldListener = vi.fn();
     first.subscribe(oldListener);
@@ -143,7 +143,7 @@ describe("gedeelde verbinding", () => {
 });
 
 describe("berichten ontvangen", () => {
-  it("bezorgt elk bericht één keer bij elke abonnee", async () => {
+  it("bezorgt elk bericht één keer bij elke subscriber", async () => {
     const first = await useRealtimeInScope();
     const second = await useRealtimeInScope();
     const listenerA = vi.fn();
@@ -178,7 +178,7 @@ describe("berichten ontvangen", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it("geeft een late abonnee de laatste stand van peer en online gebruikers, maar geen gebeurtenissen", async () => {
+  it("geeft een late subscriber de laatste stand van peer en online gebruikers, maar geen events", async () => {
     const realtime = await useRealtimeInScope();
     await setSocketStatus("OPEN");
     const onlineUsers = {
@@ -243,7 +243,7 @@ describe("berichten versturen", () => {
 
     realtime.send("lockIssue", { issueId: 3 });
 
-    // false: niet in de wachtrij zetten als de verbinding dicht is.
+    // false: niet in de queue zetten als de verbinding dicht is.
     expect(socket.send).toHaveBeenCalledWith(
       JSON.stringify({ type: "lockIssue", payload: { issueId: 3 } }),
       false,
@@ -252,7 +252,7 @@ describe("berichten versturen", () => {
 });
 
 describe("opnieuw verbinden", () => {
-  it("roept de herverbindingshandlers niet aan bij de eerste verbinding", async () => {
+  it("roept de reconnect-handlers niet aan bij de eerste verbinding", async () => {
     const realtime = await useRealtimeInScope();
     const handler = vi.fn();
     realtime.onReconnect(handler);
@@ -262,7 +262,7 @@ describe("opnieuw verbinden", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("roept de herverbindingshandlers aan bij elke volgende verbinding", async () => {
+  it("roept de reconnect-handlers aan bij elke volgende verbinding", async () => {
     const realtime = await useRealtimeInScope();
     const handler = vi.fn();
     realtime.onReconnect(handler);
@@ -274,7 +274,7 @@ describe("opnieuw verbinden", () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
-  it("roept een afgemelde herverbindingshandler niet meer aan", async () => {
+  it("roept een afgemelde reconnect-handler niet meer aan", async () => {
     const realtime = await useRealtimeInScope();
     const handler = vi.fn();
     const stop = realtime.onReconnect(handler);

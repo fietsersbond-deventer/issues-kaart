@@ -2,8 +2,8 @@
 //
 // CategorySelect: de keuzelijst voor de categorie van een onderwerp.
 //
-// Echt: CategorySelect en zijn slot-templates. Nep: VSelect, VListItem en
-// CategoryIndicator. De nep-VSelect vult beide slots met de eerste categorie en
+// Echt: CategorySelect en zijn slot-templates. Mocks: VSelect, VListItem en
+// CategoryIndicator. De mock-VSelect vult beide slots met de eerste categorie en
 // zet de gekozen categorie in `.selection` en de lijstregel in `.item`, zodat
 // de test elk slot apart kan lezen. Een slotitem heeft de vorm van Vuetify 4:
 // `item` is de categorie zelf, `internalItem.raw` ook.

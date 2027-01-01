@@ -108,7 +108,7 @@ export function stubFetch(response: () => Response | Promise<Response>) {
 }
 
 /**
- * Nep voor dns.lookup: hostnamen krijgen een openbaar adres, behalve
+ * Mock voor dns.lookup: hostnamen krijgen een openbaar adres, behalve
  * intern.test. Een IP-adres blijft zichzelf, zoals bij de echte lookup.
  */
 export async function fakeLookup(host: string) {

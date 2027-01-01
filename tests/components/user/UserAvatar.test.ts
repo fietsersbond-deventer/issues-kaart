@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe("online gebruikers", () => {
-  // Nep-store met zeven gebruikers die een dag geleden verbonden. De
+  // Mock-store met zeven gebruikers die een dag geleden verbonden. De
   // initialen zijn altijd "PP"; de naam is "Person <nummer>".
   const users = ref(
     Array.from({ length: 7 }, (_, i) => ({

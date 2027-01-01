@@ -42,7 +42,7 @@ describe("ImageViewer", () => {
 
   describe("een foto openen", () => {
     beforeEach(() => {
-      // Nep-Image die meteen geladen is, zodat de dialoogbreedte berekend wordt.
+      // Mock-Image die meteen geladen is, zodat de dialoogbreedte berekend wordt.
       vi.stubGlobal(
         "Image",
         class {

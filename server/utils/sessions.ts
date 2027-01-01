@@ -51,7 +51,7 @@ export function findSessionUser(token: string): SessionUser | undefined {
 /**
  * Verlengt een sessie die over de helft van haar termijn is, zodat een actieve
  * gebruiker ingelogd blijft. True als de sessie verlengd is: dan moet ook de
- * cookie opnieuw gezet worden. Zo wordt er niet bij elk verzoek geschreven.
+ * cookie opnieuw gezet worden. Zo wordt er niet bij elke request geschreven.
  */
 export function extendSession(token: string): boolean {
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);

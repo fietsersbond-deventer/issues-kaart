@@ -2,7 +2,7 @@
 // aanvullen.
 //
 // Echt: runMigrations met alle migraties uit server/database/migrations, op een
-// SQLite-bestand in een tijdelijke map. Nep: dotenv (leest geen .env) en de
+// SQLite-bestand in een tijdelijke map. Mocks: dotenv (leest geen .env) en de
 // omgeving: het e-mailadres van de superadmin en de organisatiegegevens, waarvan
 // alleen de naam is gevuld, met tekens die HTML-escaping nodig hebben.
 import { createHash } from "node:crypto";
@@ -440,7 +440,7 @@ describe("migratierunner", () => {
   describe("bij het opstarten van de server", () => {
     /**
      * Start de plugins voor de migraties en het opruimen van foto's, zoals Nitro
-     * dat doet. Nep: de hooks van Nitro; ze voeren elke geregistreerde functie uit.
+     * dat doet. Mocks: de hooks van Nitro; ze voeren elke geregistreerde functie uit.
      */
     async function startPlugins() {
       const registered: { name: string; action: () => void }[] = [];

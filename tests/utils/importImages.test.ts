@@ -1,6 +1,6 @@
 // Afbeeldingen voor de import ophalen, verkleinen en tijdelijk bewaren
 // (downloadImage en importImages).
-// Echt: sharp en een tijdelijke map. Nep: fetch en dns.lookup.
+// Echt: sharp en een tijdelijke map. Mocks: fetch en dns.lookup.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   mkdtempSync,
@@ -105,7 +105,7 @@ describe("afbeeldingen ophalen en bewaren", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("volgt een doorverwijzing naar een openbaar adres", async () => {
+    it("volgt een redirect naar een openbaar adres", async () => {
       const fetchMock = stubFetch(() => imageResponse());
       fetchMock.mockResolvedValueOnce(
         new Response(null, { status: 302, headers: { location: "/b.png" } }),
@@ -116,7 +116,7 @@ describe("afbeeldingen ophalen en bewaren", () => {
       );
     });
 
-    it("weigert een doorverwijzing naar een intern adres", async () => {
+    it("weigert een redirect naar een intern adres", async () => {
       const fetchMock = stubFetch(
         () =>
           new Response(null, {
@@ -130,7 +130,7 @@ describe("afbeeldingen ophalen en bewaren", () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
 
-    it("stopt na te veel doorverwijzingen", async () => {
+    it("stopt na te veel redirects", async () => {
       stubFetch(
         () =>
           new Response(null, { status: 302, headers: { location: "/a.png" } }),

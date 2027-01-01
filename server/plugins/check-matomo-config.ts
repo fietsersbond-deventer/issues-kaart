@@ -1,7 +1,7 @@
 /**
  * Meldt bij de start een half ingestelde Matomo-configuratie. Zonder site-ID
  * laadt de browser geen tracker, en zonder URL of token weigert de proxy elk
- * verzoek: dan wordt er stilletjes niets gemeten.
+ * request: dan wordt er stilletjes niets gemeten.
  */
 export function missingMatomoSettings(config: {
   matomo?: { url?: string; authToken?: string };

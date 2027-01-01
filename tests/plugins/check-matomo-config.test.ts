@@ -1,5 +1,5 @@
 // Controle van de Matomo-configuratie bij de start.
-// Nep: useRuntimeConfig, met een ingevulde Matomo-configuratie.
+// Mocks: useRuntimeConfig, met een ingevulde Matomo-configuratie.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const MATOMO_URL = "https://analytics.example.test/";

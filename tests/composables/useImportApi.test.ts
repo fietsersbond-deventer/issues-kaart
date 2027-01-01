@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Verzoeken voor de import.
+// Requests voor de import.
 // Opzet: helpers/apiComposables.
 import { describe, expect, it } from "vitest";
 import { useImportApi } from "../../app/composables/useImportApi";

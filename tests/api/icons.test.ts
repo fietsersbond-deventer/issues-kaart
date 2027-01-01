@@ -1,5 +1,5 @@
 // De lijst met MDI-iconen, uit het echte Iconify-pakket.
-// Nep: de Nuxt/H3-laag (routeHarness uit helpers/server).
+// Mocks: de Nuxt/H3-laag (routeHarness uit helpers/server).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeHarness } from "../helpers/server";
 

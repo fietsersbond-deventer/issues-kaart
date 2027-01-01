@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Tekstbeheer. Echt: de pagina en formatDbTimestamp. Nep: useAdminTexts en
+// Tekstbeheer. Echt: de pagina en formatDbTimestamp. Mocks: useAdminTexts en
 // TextEditorDialog.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

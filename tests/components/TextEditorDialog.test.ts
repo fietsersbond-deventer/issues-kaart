@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// TextEditorDialog: een tekst van de site bewerken. Nep: Vuetify, Quill en het
+// TextEditorDialog: een tekst van de site bewerken. Mocks: Vuetify, Quill en het
 // opslaan van teksten.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

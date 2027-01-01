@@ -1,6 +1,6 @@
 // Gedeelde opzet voor de routes die foto's van onderwerpen tonen.
 //
-// Echt: de route-handlers, sharp en een gemigreerde in-memory database. Nep: de
+// Echt: de route-handlers, sharp en een gemigreerde in-memory database. Mocks: de
 // Nuxt/H3-laag (routeHarness); responseheaders zijn terug te lezen met
 // responseHeader().
 //
@@ -29,7 +29,7 @@ export function solidPng(width: number, height: number, background: string) {
     .toBuffer();
 }
 
-/** De database en het nep-verzoek van de lopende test. */
+/** De database en de mock-request van de lopende test. */
 export const context = {} as {
   db: DatabaseSync;
   harness: ReturnType<typeof routeHarness>;

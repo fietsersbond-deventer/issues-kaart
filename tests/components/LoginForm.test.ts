@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// LoginForm: inloggen. Nep: Vuetify (een tekstveld is een <input>),
+// LoginForm: inloggen. Mocks: Vuetify (een tekstveld is een <input>),
 // useUserSession().fetch, useRoute, $fetch en navigateTo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

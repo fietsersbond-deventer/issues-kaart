@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// TagSelect kiest tags uit een combobox. Echt is de component; nep zijn de tagstore
+// TagSelect kiest tags uit een combobox. Echt is de component; gemockt zijn de tagstore
 // (twee tags, waarvan één zonder label), de toegang tot beheer (standaard met
 // Tags), VCombobox (vult het chip-slot met de nieuw getypte tag "new" en het
 // item-slot met de eerste suggestie), VAutocomplete en Tag (toont het label).

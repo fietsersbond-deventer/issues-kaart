@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Meldingen bij wijzigingen door jezelf of anderen.
-// Nep: useRealtime bewaart de luisteraar, zodat de test serverberichten kan
+// Mocks: useRealtime bewaart de listener, zodat de test serverberichten kan
 // nabootsen; useSnackbar en useUserSession (ingelogd als gebruiker 1).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// EditorStreetViewDialog: een Street View-link ophalen en invoegen. Nep: Vuetify en
+// EditorStreetViewDialog: een Street View-link ophalen en invoegen. Mocks: Vuetify en
 // $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

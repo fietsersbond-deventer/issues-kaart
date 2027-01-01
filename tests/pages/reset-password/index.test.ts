@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Een herstellink aanvragen.
-// Nep: Vuetify (eenvoudige stubs uit helpers/ui), $fetch en navigateTo.
+// Mocks: Vuetify (eenvoudige stubs uit helpers/ui), $fetch en navigateTo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import RequestPage from "../../../app/pages/reset-password/index.vue";

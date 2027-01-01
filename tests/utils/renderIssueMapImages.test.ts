@@ -37,7 +37,7 @@ function issue({
   };
 }
 
-// Nepversie van de OpenLayers-kaart die meteen klaar is met tekenen. De kaart
+// Mock-versie van de OpenLayers-kaart die meteen klaar is met tekenen. De kaart
 // is 320×240 bij pixelratio 2 en heeft één laag met twee canvassen:
 // - een gevuld canvas (640px breed, door CSS verkleind tot 0,5, laag 50%
 //   doorzichtig);
@@ -93,7 +93,7 @@ vi.mock("ol/Map", () => ({
 describe("renderIssueMapImages", () => {
   const MAP_IMAGE = "data:image/png;base64,map";
 
-  /** Vervangt de 2D-tekencontext van alle canvassen door een nep. */
+  /** Vervangt de 2D-tekencontext van alle canvassen door een mock. */
   function fakeCanvasContext(toDataURL: () => string = () => MAP_IMAGE) {
     const context = {
       globalAlpha: 1,

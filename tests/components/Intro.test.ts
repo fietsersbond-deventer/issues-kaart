@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Intro: de introductietekst op de kaart. Echt: de component en handleLocalLinks.
-// Nep: Vuetify, de teksten en navigateTo.
+// Mocks: Vuetify, de teksten en navigateTo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,

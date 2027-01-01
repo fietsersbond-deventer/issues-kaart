@@ -4,7 +4,7 @@
 // IssueSelectionBar en de composables voor URL en selectie (met echte
 // sessionStorage en localStorage van jsdom).
 //
-// Nep zijn:
+// Gemockt zijn:
 // - de route en router: `route` is een reactief object; push en replace
 // zetten alleen `route.query`;
 // - Vuetify-onderdelen: eenvoudige stubs; dialogen zijn altijd zichtbaar;
@@ -14,7 +14,7 @@
 // bewerkt; `isConnected` bepaalt of er verbinding is;
 // - useIssueEditLock: houdt in `heldLocks` bij welk bewerkslot de lijst vasthoudt;
 // - useIssuesMethods, $fetch, useRealtime en useSnackbar: vi.fn's.
-// De klok is nep, zodat de test bepaalt wanneer de zoekvertraging voorbij is.
+// De klok is gemockt, zodat de test bepaalt wanneer de zoekvertraging voorbij is.
 import { afterEach, beforeEach, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, reactive, ref, watch, type Ref } from "vue";
@@ -154,7 +154,7 @@ export const fetchIds = vi.fn();
 
 export const unsubscribe = vi.fn();
 
-/** Zet voor elke test in dit bestand de nepdiensten en twee onderwerpen klaar. */
+/** Zet voor elke test in dit bestand de mock-diensten en twee onderwerpen klaar. */
 export function setupListPage() {
   beforeEach(() => {
     vueGlobals();

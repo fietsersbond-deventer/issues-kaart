@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // IssueLayer draait hier met de echte vue3-openlayers-componenten. Alleen de
-// kaart zelf is nep: die houdt bij welke lagen en interacties zijn toegevoegd.
+// kaart zelf is gemockt: die houdt bij welke lagen en interacties zijn toegevoegd.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { computed, nextTick, reactive, toRaw, useTemplateRef } from "vue";
@@ -79,7 +79,7 @@ const polygonIssue = issue(3, {
 });
 
 // ---------------------------------------------------------------------------
-// Nepkaart: houdt de huidige lagen en interacties bij
+// Mock-kaart: houdt de huidige lagen en interacties bij
 // ---------------------------------------------------------------------------
 
 const mapLayers: VectorLayer[] = [];

@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("Gebieden (AreaTooltip en Areas)", () => {
-  // Nepkaart: houdt de listeners per event bij en geeft bij
+  // Mock-kaart: houdt de listeners per event bij en geeft bij
   // `getFeaturesAtPixel` de features in `hits` terug.
   type Listener = (event: unknown) => void;
   const listeners = new Map<string, Set<Listener>>();

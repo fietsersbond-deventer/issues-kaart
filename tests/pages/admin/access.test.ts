@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Beheeronderdelen openstellen. Nep: useAdminSections.
+// Beheeronderdelen openstellen. Mocks: useAdminSections.
 // Opzet: helpers/adminPages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";

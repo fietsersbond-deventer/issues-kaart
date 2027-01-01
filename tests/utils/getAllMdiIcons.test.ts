@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // De lijst met MDI-iconen en zoeken daarin.
-// Nep: $fetch, en window.getComputedStyle voor de vraag of een icoon een teken heeft.
+// Mocks: $fetch, en window.getComputedStyle voor de vraag of een icoon een teken heeft.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vueGlobals } from "../helpers/vue";
 import {

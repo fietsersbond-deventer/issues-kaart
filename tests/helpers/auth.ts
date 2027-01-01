@@ -2,7 +2,7 @@
 //
 // Echt: de route-handlers, server/utils/sessions, bcrypt en een gemigreerde
 // in-memory database met een beheerder (wachtwoord STRONG_PASSWORD) en een
-// gewone gebruiker. Nep: de Nuxt/H3-laag (routeHarness), de sessiecookie van
+// gewone gebruiker. Mocks: de Nuxt/H3-laag (routeHarness), de sessiecookie van
 // nuxt-auth-utils (een object per test) en de mailer, die alleen de verzonden
 // mails opvangt.
 //
@@ -15,7 +15,7 @@ import type { H3Event } from "h3";
 import { afterEach, beforeEach, vi } from "vitest";
 import { admin, routeHarness, migratedDatabase, seed } from "./server";
 
-/** De database, het nep-verzoek en de sessiecookie van de lopende test. */
+/** De database, de mock-request en de sessiecookie van de lopende test. */
 export const context = {} as {
   db: DatabaseSync;
   harness: ReturnType<typeof routeHarness>;
@@ -33,7 +33,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export const sendMail = vi.fn().mockResolvedValue(undefined);
 
-/** Zet voor elke test in dit bestand de database en de nep-sessiecookie klaar. */
+/** Zet voor elke test in dit bestand de database en de mock-sessiecookie klaar. */
 export function setupAuth() {
   beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

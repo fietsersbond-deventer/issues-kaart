@@ -4,10 +4,10 @@
 // uit de route, laadfouten, live-updates via de realtimeverbinding en wachten
 // op het onderwerp tijdens server-side rendering.
 //
-// Echt zijn Vue, Pinia en de store zelf. Nep zijn de Nuxt-functies:
+// Echt zijn Vue, Pinia en de store zelf. Gemockt zijn de Nuxt-functies:
 // - useRoute: een reactieve route; bij de start staat id "1" in de URL;
 // - $fetch: geeft standaard `loadedIssue` (id 1, zonder slug) terug;
-// - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
+// - useRealtime: bewaart de listener en de reconnect-handler, zodat de
 //   test serverberichten en een herverbinding kan nabootsen;
 // - useCategories: een ref met categorieën, standaard leeg;
 // - useIsEditing: een ref, bij de start niet aan het bewerken;
@@ -63,7 +63,7 @@ function bulkDeletedMessage(ids: number[]) {
 const BACK_TO_MAP = { path: "/kaart", query: undefined };
 
 // ---------------------------------------------------------------------------
-// Nep-Nuxt
+// Mock-Nuxt
 // ---------------------------------------------------------------------------
 
 let receive: (message: { type: string; payload: unknown }) => void;
@@ -141,7 +141,7 @@ function fetchMock() {
   return vi.mocked(globalThis.$fetch);
 }
 
-/** Laat het volgende verzoek wachten tot de test het beantwoordt. */
+/** Laat de volgende request wachten tot de test die beantwoordt. */
 function deferNextFetch() {
   let resolve!: (issue: unknown) => void;
   let reject!: (reason: unknown) => void;
@@ -154,7 +154,7 @@ function deferNextFetch() {
   return { resolve, reject };
 }
 
-/** Zet een id of slug in de URL; laat het verzoek nog niet afronden. */
+/** Zet een id of slug in de URL; laat de request nog niet afronden. */
 async function setRouteId(id: string) {
   route.params.id = id;
   await nextTick();
@@ -329,7 +329,7 @@ describe("wisselen tussen onderwerpen", () => {
     expect(focusTarget()).toMatchObject({ type: "issue", id: 2 });
   });
 
-  it("houdt het laatst gekozen onderwerp als een eerder verzoek later antwoordt", async () => {
+  it("houdt het laatst gekozen onderwerp als een eerdere request later antwoordt", async () => {
     const older = deferNextFetch();
     const newer = deferNextFetch();
     await setRouteId("2");
@@ -344,7 +344,7 @@ describe("wisselen tussen onderwerpen", () => {
     expect(store.issue?.id).toBe(3);
   });
 
-  it("een later mislukt eerder verzoek overschrijft de nieuwe selectie niet", async () => {
+  it("een eerdere request die later mislukt overschrijft de nieuwe selectie niet", async () => {
     const older = deferNextFetch();
     fetchMock().mockResolvedValueOnce({ ...loadedIssue, id: 3 });
     await setRouteId("2");

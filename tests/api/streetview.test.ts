@@ -1,5 +1,5 @@
 // Street View-voorvertoning.
-// Nep: de Nuxt/H3-laag (routeHarness uit helpers/server) en de
+// Mocks: de Nuxt/H3-laag (routeHarness uit helpers/server) en de
 // streetView-hulpfuncties: elke stap geeft een vaste waarde terug.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeHarness } from "../helpers/server";
@@ -61,7 +61,7 @@ describe("Street View-voorvertoning", () => {
     });
   });
 
-  it("weigert een verzoek zonder link met 400", async () => {
+  it("weigert een request zonder link met 400", async () => {
     await expect(parseLink()).rejects.toMatchObject({ statusCode: 400 });
   });
 

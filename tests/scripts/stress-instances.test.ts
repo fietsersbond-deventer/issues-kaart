@@ -166,7 +166,7 @@ describe("summarizeReport", () => {
     });
   });
 
-  it("telt 0 verzoeken in een leeg rapport", () => {
+  it("telt 0 requests in een leeg rapport", () => {
     expect(summarizeReport({}).requests).toBe(0);
   });
 });

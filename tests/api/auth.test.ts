@@ -51,7 +51,7 @@ describe("inloggen", () => {
     expect(findSessionUser(sessionToken())).toEqual(admin);
   });
 
-  it("weigert een verzoek zonder gebruikersnaam en wachtwoord met 400", async () => {
+  it("weigert een request zonder gebruikersnaam en wachtwoord met 400", async () => {
     await expect(post("login.post", {})).rejects.toMatchObject({
       statusCode: 400,
     });
@@ -96,7 +96,7 @@ describe("inloggen", () => {
 describe("wachtwoordsterkte", () => {
   beforeEach(() => insertResetToken("valid", tomorrow()));
 
-  it("weigert een verzoek zonder wachtwoord met 400", async () => {
+  it("weigert een request zonder wachtwoord met 400", async () => {
     await expect(
       post("check-password.post", { token: "valid" }),
     ).rejects.toMatchObject({ statusCode: 400 });
@@ -105,7 +105,7 @@ describe("wachtwoordsterkte", () => {
   it.each([
     { link: "zonder token", token: undefined },
     { link: "met een onbekend token", token: "unknown" },
-  ])("weigert een verzoek $link met 401", async ({ token }) => {
+  ])("weigert een request $link met 401", async ({ token }) => {
     await expect(
       post("check-password.post", { password: STRONG_PASSWORD, token }),
     ).rejects.toMatchObject({ statusCode: 401 });
@@ -156,7 +156,7 @@ describe("wachtwoordsterkte", () => {
 describe("wachtwoordherstel aanvragen", () => {
   const REQUEST = "reset-password/request.post";
 
-  it("weigert een verzoek zonder e-mailadres met 400", async () => {
+  it("weigert een request zonder e-mailadres met 400", async () => {
     await expect(post(REQUEST, {})).rejects.toMatchObject({ statusCode: 400 });
   });
 
@@ -229,7 +229,7 @@ describe("wachtwoordherstel bevestigen", () => {
   const CONFIRM = "reset-password/confirm.post";
   const NEW_PASSWORD = `${STRONG_PASSWORD}NEW`;
 
-  it("weigert een verzoek zonder token en wachtwoord met 400", async () => {
+  it("weigert een request zonder token en wachtwoord met 400", async () => {
     await expect(post(CONFIRM, {})).rejects.toMatchObject({ statusCode: 400 });
   });
 

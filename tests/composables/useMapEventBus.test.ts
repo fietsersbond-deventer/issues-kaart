@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("kaart-eventbus delen tussen componenten", () => {
-  /** Mount een ouder die de eventbus aanbiedt en een kind dat `childSetup` draait. */
+  /** Mount een parent die de eventbus aanbiedt en een child dat `childSetup` draait. */
   function mountWithEventBus(childSetup: () => void) {
     const Child = defineComponent({
       setup() {
@@ -39,7 +39,7 @@ describe("kaart-eventbus delen tussen componenten", () => {
     wrapper = mount(Parent);
   }
 
-  it("een event van de ouder bereikt een luisteraar in een kindcomponent", async () => {
+  it("een event van de parent bereikt een listener in een child component", async () => {
     const listener = vi.fn();
     mountWithEventBus(() =>
       useMapEventBus().inject()!.on("startPoint", listener),

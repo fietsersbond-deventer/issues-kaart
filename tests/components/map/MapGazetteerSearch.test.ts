@@ -4,12 +4,12 @@
 // echt; de Vuetify-onderdelen zijn vervangen door eenvoudige stubs die alleen
 // hun slots tonen. Het menu met resultaten staat daardoor altijd open.
 //
-// Nep zijn:
+// Gemockt zijn:
 // - LocationIQSearchProvider.search: de locatiezoeker, geeft standaard niets;
 // - $fetch: de zoekvraag naar onderwerpen, geeft standaard niets;
 // - tryCoordinateProviders: herkent standaard geen coördinaten (null);
 // - useCurrentArea: het gebied van deze instantie, [6, 52, 7, 53].
-// De klok is nep, zodat de test zelf bepaalt wanneer de wachttijd voorbij is.
+// De klok is gemockt, zodat de test zelf bepaalt wanneer de wachttijd voorbij is.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
@@ -31,7 +31,7 @@ const park = { id: "a", label: "Park, Deventer", lat: 52, lon: 6 };
 const routeIssue = { id: 7, slug: "fietsroute", label: "Route" };
 
 // ---------------------------------------------------------------------------
-// Stubs en nep-diensten
+// Stubs en mock-diensten
 // ---------------------------------------------------------------------------
 
 const locationSearch = vi.fn();
@@ -110,7 +110,7 @@ async function clickSearchButton() {
   await wrapper.get("button").trigger("click");
 }
 
-/** De keuzes die het zoekveld via v-model aan de ouder doorgaf. */
+/** De keuzes die het zoekveld via v-model aan de parent doorgaf. */
 function chosenLocations() {
   return wrapper.emitted("update:modelValue")?.map(([value]) => value) ?? [];
 }
@@ -276,7 +276,7 @@ describe("Zoekveld: een resultaat kiezen", () => {
     expect(chosenLocations()).toEqual([]);
   });
 
-  it("maakt het zoekveld leeg als de ouder de keuze wist", async () => {
+  it("maakt het zoekveld leeg als de parent de keuze wist", async () => {
     await searchFor("park");
     await wrapper.setProps({ modelValue: park });
     await wrapper.setProps({ modelValue: undefined });

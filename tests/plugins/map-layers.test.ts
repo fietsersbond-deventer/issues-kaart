@@ -1,5 +1,5 @@
 // Kaartlagen lezen en controleren bij de start.
-// Nep: defineNitroPlugin en console.error.
+// Mocks: defineNitroPlugin en console.error.
 import defaultMapLayers from "../../shared/mapLayers.json";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

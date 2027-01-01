@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Bepalen waar de kaart naartoe beweegt.
-// De composable is echt. De OpenLayers-kaart is nep: een object met alleen de
+// De composable is echt. De OpenLayers-kaart is gemockt: een object met alleen de
 // methodes die de composable aanroept.
 // Hoe het doel gekozen wordt, staat in mapFocusTarget.test.ts; hier gaat het om
 // wanneer en hoe de kaart beweegt.
@@ -50,9 +50,9 @@ afterEach(() => {
 });
 
 describe("Kaart verplaatsen (useMapFocus)", () => {
-  // Nep-view: `fit` onthoudt waar de kaart naartoe moest; de huidige zoom is
+  // Mock-view: `fit` onthoudt waar de kaart naartoe moest; de huidige zoom is
   // altijd 12. De debounce-tijden van useMapFocus (80 en 150 ms) lopen op
-  // een nepklok; MOVE_DELAY_MS is ruim genoeg voor allebei.
+  // fake timers; MOVE_DELAY_MS is ruim genoeg voor allebei.
   const CURRENT_ZOOM = 12;
   const MOVE_DELAY_MS = 200;
   const pointCoordinates = [6, 52];
@@ -66,7 +66,7 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
   };
   const map = { getView: () => view, updateSize: vi.fn() };
 
-  // Toestand die useMapFocus via Nuxt-stores leest.
+  // State die useMapFocus via Nuxt-stores leest.
   const selectedId = ref<number | null>(1);
   const issue = ref({
     id: 1,

@@ -44,7 +44,7 @@
       }
     },
     "source": {
-      "description": "Een bron van OpenLayers: type is de naam van de klasse in ol/source, options zijn de opties van die klasse.",
+      "description": "Een bron van OpenLayers: type is de naam van de class in ol/source, options zijn de opties van die class.",
       "type": "object",
       "required": ["type"],
       "discriminator": { "propertyName": "type" },
@@ -105,7 +105,7 @@
       "properties": {
         "url": { "$ref": "#/definitions/serviceUrl" },
         "params": {
-          "description": "Parameters van het WMS-verzoek (GetMap), zoals LAYERS, STYLES, FORMAT en VERSION.",
+          "description": "Parameters van de WMS-request (GetMap), zoals LAYERS, STYLES, FORMAT en VERSION.",
           "type": "object",
           "required": ["LAYERS"],
           "properties": {

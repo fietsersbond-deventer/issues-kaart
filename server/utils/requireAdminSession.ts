@@ -3,7 +3,7 @@ import { hasAdminRights } from "~~/shared/utils/roles";
 
 /**
  * Alleen voor admins en superadmins. De rol komt uit event.context.user, die de middleware
- * bij elk verzoek uit de database haalt; een gewone ingelogde gebruiker
+ * bij elke request uit de database haalt; een gewone ingelogde gebruiker
  * controleer je met requireUserSession van nuxt-auth-utils.
  */
 export function requireAdminSession(event: H3Event<EventHandlerRequest>) {

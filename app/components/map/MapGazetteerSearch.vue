@@ -150,7 +150,7 @@ const searchInput = ref("");
 // eigen ref op het tekstveld overschrijft die en zet de dropdown linksboven.
 const container = useTemplateRef<HTMLElement>("container");
 
-// Laat de ouder (map/Search.vue) het zoekveld focus geven bij uitklappen.
+// Laat de parent (map/Search.vue) het zoekveld focus geven bij uitklappen.
 defineExpose({
   focus: () => container.value?.querySelector("input")?.focus(),
 });

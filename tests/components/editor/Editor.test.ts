@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Editor: de gezamenlijke Quill-editor. Echt: de component en het opschonen van
-// HTML. Nep: Vuetify en Quill; `quill` onthoudt alleen de aanroepen, en
+// HTML. Mocks: Vuetify en Quill; `quill` onthoudt alleen de aanroepen, en
 // `leaveEditor` doet alsof de gebruiker de editor verlaat.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";

@@ -1,6 +1,6 @@
 // De adressen in de sitemap.
 // Echt: de route en een gemigreerde in-memory database.
-// Nep: de Nuxt/H3-laag (routeHarness uit helpers/server).
+// Mocks: de Nuxt/H3-laag (routeHarness uit helpers/server).
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeHarness, migratedDatabase, seed } from "../helpers/server";

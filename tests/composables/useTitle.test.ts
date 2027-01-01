@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// De paginatitel. Nep: useHead onthoudt alleen waarmee het werd aangeroepen.
+// De paginatitel. Mocks: useHead onthoudt alleen waarmee het werd aangeroepen.
 // De module roept bij het laden al Vue- of Pinia-functies aan en wordt daarom
 // pas na vueGlobals geïmporteerd.
 // Opzet: helpers/stateComposables.

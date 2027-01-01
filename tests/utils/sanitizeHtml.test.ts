@@ -1,6 +1,6 @@
 // Tests voor sanitizeHtml: de opschoning op de server van HTML uit de
 // Quill-editor. Toegestaan is alleen wat de editor kan maken, plus iframes
-// van Google Maps en het Street View-blok. Alles is echt; er is niets nep.
+// van Google Maps en het Street View-blok. Alles is echt; er is niets gemockt.
 import { describe, it, expect } from "vitest";
 import { sanitizeHtml } from "../../shared/utils/sanitizeHtml";
 

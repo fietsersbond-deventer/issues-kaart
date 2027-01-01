@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // CategoryChip: toont en filtert op een categorie. Vuetify is vervangen door eenvoudige stubs;
-// de filters zijn nep.
+// de filters zijn gemockt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,
@@ -76,7 +76,7 @@ afterEach(() => {
 
 describe("categorie- en tagchips", () => {
   // De chips staan in een link, zoals in de lijst met onderwerpen. De filters
-  // zijn nep: categorie 1 is zichtbaar, en een tag is gekozen als hij in
+  // zijn gemockt: categorie 1 is zichtbaar, en een tag is gekozen als hij in
   // selectedTags staat.
   const showingAllCategories = ref(true);
   const selectedTags = ref<string[]>([]);

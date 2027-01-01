@@ -4,7 +4,7 @@
 // zijn: de pagina, de afdrukonderdelen, QrCode en de composables voor kolommen,
 // papier en onderwerpen (met echte sessionStorage en localStorage van jsdom).
 //
-// Nep zijn: Vuetify, $fetch, useHead en renderIssueMapImages, dat voor
+// Gemockt zijn: Vuetify, $fetch, useHead en renderIssueMapImages, dat voor
 // onderwerp 2 een vast kaartje maakt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";

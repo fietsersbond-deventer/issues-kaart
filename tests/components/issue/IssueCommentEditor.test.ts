@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // IssueCommentEditor: een opmerking schrijven, met de echte EditorStreetViewDialog.
-// Nep: Vuetify, Quill en $fetch.
+// Mocks: Vuetify, Quill en $fetch.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   enableAutoUnmount,
@@ -43,7 +43,7 @@ function button(text: string) {
 }
 
 describe("IssueCommentEditor", () => {
-  // QuillEditor is nep: `ready` geeft een Quill met een lege inhoud en de
+  // QuillEditor is gemockt: `ready` geeft een Quill met een lege inhoud en de
   // cursor vooraan; insertEmbed registreert wat er ingevoegd wordt.
   const quill = {
     getModule: () => ({ addHandler: vi.fn() }),

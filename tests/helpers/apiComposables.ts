@@ -1,10 +1,10 @@
 // Gedeelde opzet voor de tests van composables die met de API praten.
 //
-// Echt zijn Vue, Pinia en de composables zelf. Nep zijn de Nuxt-functies:
-// - $fetch: onthoudt elk verzoek en antwoordt standaard { success: true, id: 1 };
+// Echt zijn Vue, Pinia en de composables zelf. Gemockt zijn de Nuxt-functies:
+// - $fetch: onthoudt elke request en antwoordt standaard { success: true, id: 1 };
 // - useFetch: geeft vaste `data` en een `refresh` die alleen onthoudt dat hij
 //   werd aangeroepen;
-// - useRealtime: bewaart de luisteraar en de herverbindingshandler, zodat de
+// - useRealtime: bewaart de listener en de reconnect-handler, zodat de
 //   test berichten van andere clients en een herverbinding kan nabootsen.
 import { afterEach, beforeEach, vi } from "vitest";
 import { effectScope, ref, type EffectScope } from "vue";
@@ -21,7 +21,7 @@ let reconnectHandler: () => void;
 /** Na elke test op te heffen Pinia-stores. */
 export const stores: Array<{ $dispose(): void }> = [];
 
-/** Zet voor elke test in dit bestand de nep-API en de realtimeverbinding klaar. */
+/** Zet voor elke test in dit bestand de mock-API en de realtimeverbinding klaar. */
 export function setupApiComposables() {
   beforeEach(() => {
     vueGlobals();
@@ -49,7 +49,7 @@ export function setupApiComposables() {
   });
 }
 
-/** Url en opties van het laatste verzoek. */
+/** Url en opties van de laatste request. */
 export function lastRequest() {
   const [url, options] = fetch.mock.lastCall!;
   return { url, ...options };

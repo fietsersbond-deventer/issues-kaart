@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 //
 // Tekent een icoon in een gekleurde cirkel als PNG.
-// Nep: loadIcon (een icoon van 32 bij 16), Image, en een canvas dat de getekende
+// Mocks: loadIcon (een icoon van 32 bij 16), Image, en een canvas dat de getekende
 // cirkels onthoudt.
-// De klok is nep, zodat de test bepaalt wanneer wachttijden voorbij zijn.
+// De klok is gemockt, zodat de test bepaalt wanneer wachttijden voorbij zijn.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vueGlobals } from "../helpers/vue";
 import {

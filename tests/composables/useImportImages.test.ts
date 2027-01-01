@@ -9,7 +9,7 @@ import { setupApiComposables } from "../helpers/apiComposables";
 setupApiComposables();
 
 describe("importafbeeldingen", () => {
-  // Nep-import-API. downloadImage geeft "import-image:<url>" terug, behalve:
+  // Mock-import-API. downloadImage geeft "import-image:<url>" terug, behalve:
   // - "bad": serverfout met melding in `data.message`;
   // - "plain": gewone Error;
   // - "odd": gooit iets dat geen Error is;

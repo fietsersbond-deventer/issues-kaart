@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // De afmetingen van de kaart bijhouden.
-// De composable is echt. De OpenLayers-kaart is nep: een object met alleen de
+// De composable is echt. De OpenLayers-kaart is gemockt: een object met alleen de
 // methodes die de composable aanroept.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, shallowRef } from "vue";
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("Kaartafmetingen volgen (useMapResize)", () => {
-  // Nep-ResizeObserver: onthoudt het element en de callback, zodat de test
+  // Mock-ResizeObserver: onthoudt het element en de callback, zodat de test
   // zelf een nieuwe afmeting kan melden.
   class FakeResizeObserver {
     static current: FakeResizeObserver;

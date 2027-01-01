@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // De tabel met categorieën.
-// Nep: Vuetify (eenvoudige stubs).
+// Mocks: Vuetify (eenvoudige stubs).
 // Opzet: helpers/category.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
