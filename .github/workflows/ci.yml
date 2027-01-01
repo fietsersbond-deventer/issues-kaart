@@ -71,9 +71,14 @@ jobs:
         run: pnpm audit --audit-level=high
 
   e2e:
-    name: "Browser tests"
+    name: "Browser tests (${{ matrix.shard }}/3)"
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # Laat de andere delen doorlopen, zodat één run alle fouten toont.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Checkout code
@@ -86,13 +91,13 @@ jobs:
       - name: Run browser tests
         env:
           E2E_BROWSER_CHANNEL: chrome
-        run: pnpm test:e2e:ci
+        run: pnpm test:e2e:ci --shard=${{ matrix.shard }}/3
 
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

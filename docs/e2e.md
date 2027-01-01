@@ -117,8 +117,10 @@ pnpm exec playwright show-report
 De CI-workflow voert lint, typechecks, unit-tests met coverage en de build uit,
 en draait in een aparte job `pnpm test:e2e:ci` met de Google Chrome van de
 runner-image (`E2E_BROWSER_CHANNEL=chrome`). Zonder die variabele gebruikt
-Playwright zijn eigen Chromium. Faalt die job, dan
-staan rapport en traces in het artifact `playwright-results`. De lokale
+Playwright zijn eigen Chromium. De tests zijn met `--shard` per bestand verdeeld
+over drie runners, elk met een eigen build en database. Faalt een deel, dan
+staan rapport en traces in het artifact `playwright-results-<deel>`, bijvoorbeeld
+`playwright-results-2`. De lokale
 HTML-/JUnit-rapporten, failure-screenshots en traces staan in `playwright-report/`
 en `test-results/` (beide genegeerd door Git).
 
@@ -132,7 +134,7 @@ en `test-results/` (beide genegeerd door Git).
    uit dezelfde vastgelegde versies als in de pipeline. De pipeline test met
    Google Chrome; zet `E2E_BROWSER_CHANNEL=chrome` als een fout alleen daar
    optreedt en Chrome lokaal geïnstalleerd is.
-3. Download het artifact `playwright-results` uit die run en pak het uit in een
+3. Download het artifact `playwright-results-<deel>` uit die run en pak het uit in een
    aparte map, bijvoorbeeld `/tmp/issues-kaart-ci-failure`. Bewaar dit buiten
    `test-results/`: een nieuwe testrun maakt die lokale uitvoermap opnieuw aan.
 4. Open het HTML-rapport en de trace van de falende test:
@@ -155,13 +157,13 @@ pnpm test:e2e:ci e2e/collaboration.spec.ts --grep '6 —'
 pnpm test:e2e:debug e2e/collaboration.spec.ts --grep '6 —'
 ```
 
-`pnpm test:e2e:ci` voert standaard alle vijftien scenario's headless uit met één
+`pnpm test:e2e:ci` voert standaard alle scenario's headless uit met één
 worker, zonder retries en met de normale timeouts. Het gebruikt dezelfde
 Playwright-configuratie en typecontrole als `test:e2e`, weigert `test.only` en
 neemt voor iedere test een trace op, ook als die slaagt. Rapporten en traces
 staan in `playwright-report/` en `test-results/`. Je kunt een bestand, `--grep`
 of `--last-failed` meegeven om de reproductie te beperken. CI gebruikt hetzelfde
-commando.
+commando met `--shard=<deel>/3`.
 
 `test:e2e:debug` opent Chromium en Inspector om acties stap voor stap uit te voeren;
 de testtimeout staat in deze modus uit. De server heeft nog steeds maximaal
