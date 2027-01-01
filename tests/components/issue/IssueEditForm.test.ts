@@ -573,6 +573,31 @@ describe("URL-deel (slug)", () => {
   });
 });
 
+describe("spaties in de titel", () => {
+  it("laat een spatie aan het eind staan tijdens het typen", async () => {
+    mountEditor();
+    await titleInput().setValue("Gevaarlijke ");
+    expect(wrapper!.props("modelValue").title).toBe("Gevaarlijke ");
+  });
+
+  it("haalt spaties aan het begin en eind weg bij het opslaan", async () => {
+    mountEditor();
+    await titleInput().setValue(" Gevaarlijke oversteek ");
+    await submit();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Gevaarlijke oversteek" }),
+    );
+  });
+
+  it("keurt een titel met alleen spaties af", () => {
+    mountEditor();
+    const titleField = wrapper!
+      .findAllComponents(Field)
+      .find((field) => field.props("rules"))!;
+    expect(titleField.props("rules")[0]("  ")).toBe("Titel is verplicht");
+  });
+});
+
 describe("validatie", () => {
   it("vraagt om een locatie als die ontbreekt", () => {
     mountEditor(emptyDraft());

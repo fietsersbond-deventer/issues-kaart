@@ -37,9 +37,9 @@
           <v-row>
             <v-col cols="12">
               <v-text-field
-                v-model.trim="issue.title"
+                v-model="issue.title"
                 label="Titel"
-                :rules="[(v: string) => !!v || 'Titel is verplicht']"
+                :rules="[(v: string) => !!v?.trim() || 'Titel is verplicht']"
                 required
                 hide-details="auto"
               />
@@ -245,6 +245,8 @@ async function saveIssue() {
   }
 
   if (issue.value && valid.value) {
+    // Niet al tijdens het typen: dan verdwijnt een spatie tussen twee woorden.
+    issue.value.title = issue.value.title.trim();
     const username = user.value?.name || "anonymous";
     if (isExistingIssue(issue.value)) {
       const { path } = currentRoute.value;
