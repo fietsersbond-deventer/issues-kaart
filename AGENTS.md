@@ -26,6 +26,10 @@
 - Starten: `pnpm run dev`; open `http://localhost:3000`.
 - Inloggen: `http://localhost:3000/login`, met een account in de lokale database. Werkende lokaleinloggegevens mag in `.data/local-login.json` worden gevonden.
 
+## Dependencies
+
+- Controleer bij elke PR die dependencies bijwerkt of de overrides in `package.json` nog nodig zijn. Haal weg wat het pakket zelf al goed regelt.
+
 ## Run unit tests
 
 - Tests eenmalig: `pnpm run test:run`; automatisch bij wijzigingen: `pnpm run test`; gericht testen: `pnpm exec vitest run tests/<bestand>.test.ts`.
