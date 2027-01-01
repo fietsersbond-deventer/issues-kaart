@@ -148,8 +148,8 @@ describe("afdrukpagina", () => {
     vi.stubGlobal("useTagsApi", () => ({
       getTag: (tag: string) =>
         tag === "bike"
-          ? { tag, label: "Fiets", icon: "mdi-bike" }
-          : { tag, label: "", icon: null },
+          ? { tag, label: "Fiets", icon: "mdi-bike", internal: false }
+          : { tag, label: "", icon: null, internal: tag === "check" },
     }));
     vi.stubGlobal("useCategories", () => ({
       getCategory: (id: number) =>
@@ -401,6 +401,56 @@ describe("afdrukpagina", () => {
       expect(columnTitles()).toEqual(["Tags"]);
       expect(rows()[0]!.find(".print-category").exists()).toBe(false);
       expect(rows()[0]!.findAll(".print-tag")).toHaveLength(2);
+    });
+
+    describe("met een interne tag", () => {
+      beforeEach(() => {
+        fetchIssues.mockResolvedValue([
+          { ...printedParking, tags: ["bike", "check"] },
+          printedCrossing,
+        ]);
+      });
+
+      it.each([
+        { columns: ["tags"], tags: ["Fiets"], title: "Tags" },
+        { columns: ["internalTags"], tags: ["check"], title: "Tags" },
+        {
+          columns: ["category", "internalTags"],
+          tags: ["check"],
+          title: "Categorie en tags",
+        },
+        {
+          columns: ["category", "tags", "internalTags"],
+          tags: ["Fiets", "check"],
+          title: "Categorie en tags",
+        },
+      ])(
+        "toont met de keuze $columns in één kolom de tags $tags",
+        async ({ columns, tags, title }) => {
+          await mountPrintPage();
+          await chooseColumns(columns);
+          expect(columnTitles()).toEqual([title]);
+          expect(
+            rows()[0]!
+              .findAll(".print-tag")
+              .map((tag) => tag.text()),
+          ).toEqual(tags);
+        },
+      );
+
+      it("biedt de keuze Interne tags aan", async () => {
+        await mountPrintPage();
+        expect(printWrapper.get(".print-toolbar").text()).toContain(
+          "Interne tags",
+        );
+      });
+    });
+
+    it("biedt de keuze Interne tags niet aan als geen onderwerp er een heeft", async () => {
+      await mountPrintPage();
+      expect(printWrapper.get(".print-toolbar").text()).not.toContain(
+        "Interne tags",
+      );
     });
 
     it("laat de categorie weg als die niet bestaat", async () => {

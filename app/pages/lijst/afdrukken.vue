@@ -64,11 +64,19 @@ const { mapImages, renderingMaps } = usePrintMapImages(issues, () =>
 );
 const { public: publicConfig } = useRuntimeConfig();
 
-// Without any comments that column would stay empty.
-const hiddenColumns = computed<PrintColumn[]>(() =>
-  issues.value.some((issue) => issue.lastComment) ? [] : ["comment"],
-);
-// Keeps a hidden choice stored, for a selection that does have comments.
+const { getTag } = useTagsApi();
+
+// Choices that would add nothing to this selection.
+const hiddenColumns = computed(() => {
+  const hidden: PrintColumn[] = [];
+  if (!issues.value.some((issue) => issue.lastComment)) hidden.push("comment");
+  if (
+    !issues.value.some(({ tags }) => tags.some((tag) => getTag(tag).internal))
+  )
+    hidden.push("internalTags");
+  return hidden;
+});
+// Keeps a hidden choice stored, for a selection in which it does add something.
 const shownColumns = computed({
   get: () =>
     columns.value.filter((column) => !hiddenColumns.value.includes(column)),
