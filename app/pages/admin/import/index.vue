@@ -6,6 +6,7 @@
       <v-alert type="success" class="mb-4">
         {{ result.issues }} {{ plural }} geïmporteerd. Ze hebben allemaal de tag
         <strong>{{ result.tag }}</strong>, zodat je ze later terugvindt.
+        Bezoekers zien deze tag niet.
       </v-alert>
       <h3 class="text-subtitle-1 mb-1">Verslag</h3>
       <v-list density="compact" class="mb-4">
@@ -118,6 +119,7 @@ useTitle("Importeren");
 const categoriesStore = useCategories();
 const { categories } = storeToRefs(categoriesStore);
 const { importIssues } = useImportApi();
+const { refreshTags } = useTagsApi();
 const { plural } = useIssueTerms();
 const {
   images,
@@ -268,7 +270,9 @@ async function runImport() {
   }
 }
 
-function showOnMap() {
+async function showOnMap() {
+  // The map ignores a tag that is not in the list yet.
+  await refreshTags();
   return navigateTo({ path: "/", query: { tag: result.value!.tag } });
 }
 

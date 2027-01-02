@@ -29,7 +29,7 @@ export const Button = defineComponent({
 });
 export const Slot = defineComponent({
   template:
-    '<div><slot /><slot name="prepend" /><slot name="title" /><slot name="actions" /></div>',
+    '<div><slot /><slot name="prepend" /><slot name="title" /><slot name="actions" /><slot name="append" /></div>',
 });
 export const uiStubs = {
   VForm: Form,

@@ -6,6 +6,7 @@ export type PrintColumn =
   | "title"
   | "category"
   | "tags"
+  | "internalTags"
   | "comment"
   | "map"
   | "qr"
@@ -18,6 +19,7 @@ export const PRINT_COLUMNS: { value: PrintColumn; title: string }[] = [
   { value: "title", title: "Onderwerp" },
   { value: "category", title: "Categorie" },
   { value: "tags", title: "Tags" },
+  { value: "internalTags", title: "Interne tags" },
   { value: "comment", title: "Laatste opmerking" },
   { value: "map", title: "Kaartje" },
   { value: "qr", title: "QR-code" },

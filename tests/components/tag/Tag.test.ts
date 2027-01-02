@@ -15,6 +15,7 @@ import { Slot, uiStubs } from "../../helpers/ui";
 import AppIcon from "../../../app/components/AppIcon.vue";
 import CategoryChip from "../../../app/components/category/CategoryChip.vue";
 import Tag from "../../../app/components/tag/Tag.vue";
+import TagLock from "../../../app/components/tag/TagLock.vue";
 import { getContrastColor } from "../../../app/utils/getContrastColor";
 
 const Tooltip = defineComponent({
@@ -40,6 +41,7 @@ const stubs = {
   VIcon: VIconStub,
   Icon: IconifyStub,
   AppIcon,
+  TagLock,
 };
 
 const category = {
@@ -160,6 +162,15 @@ describe("categorie- en tagchips", () => {
       mountChips({ tag: { ...bikeTag, icon: "mdi-bike" } });
 
       expect(tagChip().findComponent(AppIcon).props("icon")).toBe("mdi-bike");
+    });
+
+    it("toont alleen bij een interne tag een slotje", async () => {
+      mountChips();
+      expect(tagChip().findComponent(TagLock).exists()).toBe(false);
+
+      await wrapper.setProps({ tag: { ...bikeTag, internal: true } });
+
+      expect(tagChip().findComponent(TagLock).exists()).toBe(true);
     });
 
     it("toont een vinkje als de tag gekozen is", async () => {

@@ -1,6 +1,10 @@
 import { getDb } from "~~/server/utils/db";
 import { issueImageUrl } from "~~/server/utils/issueImageUrl";
-import { getTagsForIssueIds, normalizeTag } from "~~/server/utils/issueTags";
+import {
+  getTagsForIssueIds,
+  normalizeTag,
+  internalTagsCondition,
+} from "~~/server/utils/issueTags";
 import { getCommentTextsForIssueIds } from "~~/server/utils/comments";
 import { contains, matchIssueTerms } from "~~/server/utils/matchIssueTerms";
 import { getMatches } from "~~/shared/utils/getMatches";
@@ -81,7 +85,13 @@ export default defineEventHandler(async (event) => {
       return Number(id);
     });
 
-  // ?tag=a+b limits results to issues having all these tags (same as the map)
+  const isAuthenticated = Boolean(event.context.user);
+
+  // ?tag=a+b limits results to issues having all these tags. Like the map, it
+  // ignores tags that do not exist or are hidden from visitors.
+  const findTag = db.prepare(
+    `SELECT 1 FROM tags t WHERE t.tag = ? ${internalTagsCondition(isAuthenticated)}`,
+  );
   const tags = [
     ...new Set(
       getStringParam("tag", "")
@@ -89,10 +99,9 @@ export default defineEventHandler(async (event) => {
         .map(normalizeTag)
         .filter((tag): tag is string => Boolean(tag)),
     ),
-  ];
+  ].filter((tag) => findTag.get(tag));
 
   const searchTerms = parseSearchTerms(search);
-  const isAuthenticated = Boolean(event.context.user);
 
   const conditions: string[] = [];
   const whereParams: (string | number)[] = [];
@@ -105,7 +114,10 @@ export default defineEventHandler(async (event) => {
         WHERE c.issue_id = i.id AND c.deleted_at IS NULL AND ${contains("c.plain_text")}
       )`);
     }
-    const matches = matchIssueTerms(searchTerms, extraConditions);
+    const matches = matchIssueTerms(searchTerms, {
+      includeInternalTags: isAuthenticated,
+      extraConditions,
+    });
     conditions.push(matches.sql);
     whereParams.push(...matches.params);
   }
@@ -174,6 +186,7 @@ export default defineEventHandler(async (event) => {
   const tagsByIssueId = getTagsForIssueIds(
     db,
     rows.map((row) => row.id as number),
+    { includeInternalTags: isAuthenticated },
   );
   const commentTextsByIssueId = isAuthenticated
     ? getCommentTextsForIssueIds(

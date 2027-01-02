@@ -150,6 +150,7 @@ describe("importwizard", () => {
     CategoryColorPicker,
   };
   const navigate = vi.fn();
+  const refreshTags = vi.fn(async () => {});
   const downloadImage = vi.fn();
   const importIssues = vi.fn();
   const refreshCategories = vi.fn();
@@ -164,12 +165,14 @@ describe("importwizard", () => {
     vi.stubGlobal("useImportImages", useImportImages);
     vi.stubGlobal("useImportMappings", useImportMappings);
     vi.stubGlobal("navigateTo", navigate);
+    vi.stubGlobal("useTagsApi", () => ({ refreshTags }));
     vi.stubGlobal("useCategories", () => ({
       categories,
       refresh: refreshCategories,
     }));
     categories.value = [{ id: 1, name: "Routes" }];
     navigate.mockReset();
+    refreshTags.mockClear();
     refreshCategories.mockReset();
     downloadImage.mockReset().mockResolvedValue(IMAGE_REFERENCE);
     importIssues.mockReset().mockResolvedValue(importResult);
@@ -594,6 +597,10 @@ describe("importwizard", () => {
 
     it("toont de geïmporteerde onderwerpen op de kaart via de importtag", async () => {
       await button("Bekijk op de kaart").trigger("click");
+      await flushPromises();
+
+      // Zonder de nieuwe tag in de lijst negeert de kaart het filter.
+      expect(refreshTags).toHaveBeenCalled();
 
       expect(navigate).toHaveBeenCalledWith({
         path: "/",

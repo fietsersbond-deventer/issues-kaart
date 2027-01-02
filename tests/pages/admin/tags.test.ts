@@ -24,7 +24,7 @@ const TagEditorStub = defineComponent({
   expose: ["openCreateDialog", "openEditDialog"],
 });
 
-const pageStubs = { ...stubs, TagEditor: TagEditorStub };
+const pageStubs = { ...stubs, TagEditor: TagEditorStub, TagLock: true };
 const tags = ref<Record<string, unknown>[]>([]);
 
 beforeEach(() => {

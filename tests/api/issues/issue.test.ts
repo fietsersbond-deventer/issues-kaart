@@ -17,6 +17,7 @@ import {
   setId,
   setBody,
   createIssue,
+  makeInternal,
   validIssueBody,
   updateIssue,
   issueCount,
@@ -60,6 +61,18 @@ describe("onderwerp ophalen", () => {
     expect(await routes.get(context.harness.event)).toMatchObject({
       id: issue.id,
     });
+  });
+
+  it("toont een interne tag alleen aan ingelogde gebruikers", async () => {
+    await createIssue();
+    makeInternal("cafe");
+
+    expect((await routes.get(context.harness.event)).tags).toEqual([
+      "bike",
+      "cafe",
+    ]);
+    setUser(null);
+    expect((await routes.get(context.harness.event)).tags).toEqual(["bike"]);
   });
 
   it("toont voor een oud onderwerp zonder wijzigingsdatum de aanmaakdatum", async () => {

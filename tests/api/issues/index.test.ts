@@ -14,6 +14,7 @@ import {
   setUser,
   setBody,
   createIssue,
+  makeInternal,
   validIssueBody,
   updateIssue,
   issueCount,
@@ -216,6 +217,34 @@ describe("lijst van onderwerpen", () => {
   it("weigert onbekende velden met 400", async () => {
     await expect(list({ fields: "password_hash,SQL" })).rejects.toMatchObject({
       statusCode: 400,
+    });
+  });
+
+  describe("met een interne tag", () => {
+    // Het onderwerp heeft de tags "bike" en "cafe".
+    beforeEach(async () => {
+      await createIssue();
+      makeInternal("cafe");
+    });
+
+    it("toont een ingelogde gebruiker alle tags", async () => {
+      setUser(member);
+
+      expect((await list())[0]!.tags).toEqual(["bike", "cafe"]);
+    });
+
+    it("toont een bezoeker het onderwerp zonder de interne tag", async () => {
+      setUser(null);
+
+      expect((await list())[0]!.tags).toEqual(["bike"]);
+    });
+
+    it("vindt voor een bezoeker niets met een filter op de interne tag", async () => {
+      expect(await list({ tag: "cafe" })).toHaveLength(1);
+
+      setUser(null);
+
+      expect(await list({ tag: "cafe" })).toEqual([]);
     });
   });
 });

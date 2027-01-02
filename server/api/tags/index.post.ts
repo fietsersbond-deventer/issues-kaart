@@ -1,3 +1,4 @@
+import type { TagRow } from "~~/shared/types/TagRow";
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
@@ -13,6 +14,7 @@ export default defineEventHandler(async (event) => {
     label?: string | null;
     description?: string | null;
     icon?: string | null;
+    internal?: boolean;
   }>(event);
 
   const normalizedTag = normalizeTag(body.tag);
@@ -32,19 +34,14 @@ export default defineEventHandler(async (event) => {
       ? sanitizeDescriptionHtml(body.description.trim())
       : null,
     icon: body.icon ?? null,
+    internal: body.internal === true,
   });
 
   const row = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE tag = ?")
-    .get(tag) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-      }
-    | undefined;
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE tag = ?",
+    )
+    .get(tag) as TagRow | undefined;
 
   if (!row) {
     throw createError({
@@ -54,11 +51,5 @@ export default defineEventHandler(async (event) => {
   }
 
   emitEvent("tags:changed");
-  return toTagType({
-    id: row.id,
-    tag: row.tag,
-    label: row.label ?? row.tag,
-    description: row.description ?? null,
-    icon: row.icon ?? null,
-  });
+  return toTagType(row);
 });

@@ -1,4 +1,6 @@
 import type { SanitizedHTML } from "~~/shared/types/SanitizedHTML";
+import type { Tag } from "~~/shared/types/Tag";
+import type { TagRow } from "~~/shared/types/TagRow";
 import { sanitizeDescriptionHtml } from "~~/shared/utils/sanitizeDescriptionOptions";
 
 /**
@@ -34,21 +36,10 @@ export function toCategoryType(row: {
  * Re-sanitizes the description to ensure it's always safe, even if old data was stored
  * before sanitization rules were in place.
  */
-export function toTagType(row: {
-  id: number;
-  tag: string;
-  label: string | null;
-  description: string | null;
-  icon: string | null;
-}): {
-  id: number;
-  tag: string;
-  label: string | null;
-  description: SanitizedHTML | null;
-  icon: string | null;
-} {
+export function toTagType(row: TagRow): Tag {
   return {
     ...row,
+    internal: Boolean(row.internal),
     label: row.label ?? row.tag,
     description: row.description
       ? sanitizeDescriptionHtml(row.description)

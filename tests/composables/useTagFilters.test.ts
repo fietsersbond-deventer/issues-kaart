@@ -4,8 +4,8 @@
 // De module roept bij het laden al Vue- of Pinia-functies aan en wordt daarom
 // pas na vueGlobals geïmporteerd.
 // Opzet: helpers/stateComposables.
-import { describe, expect, it } from "vitest";
-import { nextTick } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick, reactive } from "vue";
 import {
   setupStateComposables,
   cleanups,
@@ -15,6 +15,15 @@ import {
 setupStateComposables();
 
 describe("tagfilter", () => {
+  /** De tags die de server aan deze gebruiker laat zien. */
+  const tagsApi = reactive({ isLoaded: true, list: [] as string[] });
+
+  beforeEach(() => {
+    tagsApi.isLoaded = true;
+    tagsApi.list = ["bike", "new", "safe"];
+    vi.stubGlobal("useTagsApi", () => tagsApi);
+  });
+
   async function tagFilters(
     query: Query = { tag: "bike,bike+safe", cat: "1" },
   ) {
@@ -34,6 +43,32 @@ describe("tagfilter", () => {
   it("negeert een tag-parameter die geen tekst is", async () => {
     const { tags } = await tagFilters({ tag: ["invalid"] });
     expect(tags.selectedTags).toEqual([]);
+  });
+
+  it("negeert een onbekende tag, maar laat hem in de URL staan", async () => {
+    const { route, tags } = await tagFilters({ tag: "bike+intern" });
+
+    expect(tags.selectedTags).toEqual(["bike"]);
+    expect(tags.hasUnavailableTags).toBe(true);
+    expect(route.query.tag).toBe("bike+intern");
+  });
+
+  it("filtert alsnog op de tag als die na inloggen bekend is", async () => {
+    const { tags } = await tagFilters({ tag: "intern" });
+
+    tagsApi.list = ["bike", "intern"];
+
+    expect(tags.selectedTags).toEqual(["intern"]);
+    expect(tags.hasUnavailableTags).toBe(false);
+  });
+
+  it("negeert nog niets zolang de tags niet geladen zijn", async () => {
+    tagsApi.isLoaded = false;
+    tagsApi.list = [];
+    const { tags } = await tagFilters({ tag: "bike" });
+
+    expect(tags.selectedTags).toEqual(["bike"]);
+    expect(tags.hasUnavailableTags).toBe(false);
   });
 
   it("volgt een gewijzigde tag-parameter in de URL", async () => {

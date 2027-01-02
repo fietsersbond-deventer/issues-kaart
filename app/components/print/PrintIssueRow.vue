@@ -24,7 +24,9 @@
       </a>
     </td>
     <td
-      v-if="isVisible('category') || isVisible('tags')"
+      v-if="
+        isVisible('category') || isVisible('tags') || isVisible('internalTags')
+      "
       class="print-col-categories"
     >
       <a class="print-link" :href="link">
@@ -38,12 +40,10 @@
           <AppIcon v-if="category.icon" :icon="category.icon" size="12" svg />
           {{ category.name }}
         </span>
-        <template v-if="isVisible('tags')">
-          <span v-for="tag in tags" :key="tag.tag" class="print-tag">
-            <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" svg />
-            {{ tag.label || tag.tag }}
-          </span>
-        </template>
+        <span v-for="tag in tags" :key="tag.tag" class="print-tag">
+          <AppIcon :icon="tag.icon || 'mdi-tag-outline'" size="12" svg />
+          {{ tag.label || tag.tag }}
+        </span>
       </a>
     </td>
     <td v-if="isVisible('comment')" class="print-col-comment">
@@ -120,7 +120,11 @@ const commentMeta = computed(() => {
   return [writtenBy, count].filter(Boolean).join(" · ");
 });
 
-const tags = computed(() => issue.tags.map((tag) => getTag(tag)));
+const tags = computed(() =>
+  issue.tags
+    .map((tag) => getTag(tag))
+    .filter((tag) => isVisible(tag.internal ? "internalTags" : "tags")),
+);
 
 const category = computed(() => getCategory(issue.category_id));
 const categoryStyle = computed(() =>

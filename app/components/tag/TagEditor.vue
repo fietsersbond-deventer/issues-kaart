@@ -35,6 +35,15 @@
             </v-col>
 
             <v-col cols="12">
+              <v-switch
+                v-model="form.internal"
+                label="Alleen zichtbaar na inloggen"
+                color="primary"
+                hide-details
+              />
+            </v-col>
+
+            <v-col cols="12">
               <div class="text-subtitle-2 mb-2">Icoon</div>
               <div class="d-flex align-center ga-2">
                 <AppIcon
@@ -93,6 +102,7 @@ type TagForm = {
   label: string;
   description: string;
   icon?: string;
+  internal: boolean;
 };
 
 const tagsApi = useTagsApi();
@@ -107,6 +117,7 @@ const form = ref<TagForm>({
   label: "",
   description: "",
   icon: undefined,
+  internal: false,
 });
 const valid = ref(false);
 const saving = ref(false);
@@ -138,6 +149,7 @@ function openCreateDialog() {
     label: "",
     description: "",
     icon: undefined,
+    internal: false,
   };
   isDialogOpen.value = true;
 }
@@ -151,6 +163,7 @@ function openEditDialog(tag: Tag) {
     label: tag.label ?? tag.tag,
     description: tag.description ?? "",
     icon: tag.icon ?? undefined,
+    internal: tag.internal,
   };
   isDialogOpen.value = true;
 }
@@ -168,6 +181,7 @@ async function handleSave() {
       label: form.value.label.trim() || form.value.tag.trim() || tagValue,
       description: form.value.description.trim() || null,
       icon: form.value.icon?.trim() || null,
+      internal: form.value.internal,
     };
 
     if (isEditing.value && editingTagId.value !== null) {
@@ -193,6 +207,7 @@ function handleCancel() {
     label: "",
     description: "",
     icon: undefined,
+    internal: false,
   };
   editingTagId.value = null;
   isEditing.value = false;

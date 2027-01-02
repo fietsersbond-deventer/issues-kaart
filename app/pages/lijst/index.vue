@@ -85,6 +85,7 @@ const issueLocks = useIssueLocks();
 const { loggedIn } = useUserSession();
 
 const filterQuery = useFilterQuery();
+useUnavailableTagsWarning();
 const { page, itemsPerPage, search, urlSearch } = useListUrlState();
 
 type SearchResponse = {

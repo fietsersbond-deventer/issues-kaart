@@ -179,7 +179,9 @@ export default defineEventHandler(async (event) => {
       message: `Issue with ID ${issueId} not found after update`,
     });
   }
-  const currentTags = normalizedTags ?? getTagsForIssueId(db, String(issueId));
+  const currentTags =
+    normalizedTags ??
+    getTagsForIssueId(db, issueId, { includeInternalTags: true });
   const imageUrl = getIssueImageUrl(
     issueId,
     typeof row.description === "string" ? row.description : null,

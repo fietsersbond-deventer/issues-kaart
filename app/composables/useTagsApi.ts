@@ -1,9 +1,23 @@
 import type { Tag } from "~~/shared/types/Tag";
 
 export const useTagsApi = defineStore("tags", () => {
-  const { data: tags, refresh: refreshTags } = useFetch<Tag[]>("/api/tags", {
+  const {
+    data: tags,
+    refresh: refreshTags,
+    status,
+  } = useFetch<Tag[]>("/api/tags", {
     default: () => [],
   });
+
+  // Stays true while the list is loaded again.
+  const isLoaded = ref(false);
+  watch(
+    status,
+    (value) => {
+      if (value === "success") isLoaded.value = true;
+    },
+    { immediate: true, flush: "sync" },
+  );
 
   // Changes by other clients, and those missed while disconnected.
   const ws = useRealtime();
@@ -24,6 +38,7 @@ export const useTagsApi = defineStore("tags", () => {
         label: slug,
         description: null,
         icon: null,
+        internal: false,
       }
     );
   }
@@ -33,6 +48,7 @@ export const useTagsApi = defineStore("tags", () => {
     label?: string | null;
     description?: string | null;
     icon?: string | null;
+    internal?: boolean;
   }) {
     const result = await $fetch<Tag>("/api/tags", {
       method: "POST",
@@ -49,6 +65,7 @@ export const useTagsApi = defineStore("tags", () => {
       label?: string | null;
       description?: string | null;
       icon?: string | null;
+      internal?: boolean;
     },
   ) {
     const result = await $fetch<Tag>(`/api/tags/${tagId}`, {
@@ -71,6 +88,7 @@ export const useTagsApi = defineStore("tags", () => {
 
   return {
     tags,
+    isLoaded,
     list,
     getTag,
     create,

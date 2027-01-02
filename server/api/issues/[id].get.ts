@@ -37,7 +37,9 @@ export default defineEventHandler(async (event) => {
   const description =
     typeof row.description === "string" ? row.description : null;
   const imageUrl = getIssueImageUrl(row.id, description);
-  const tags = getTagsForIssueId(db, row.id);
+  const tags = getTagsForIssueId(db, row.id, {
+    includeInternalTags: Boolean(event.context.user),
+  });
 
   return {
     ...row,

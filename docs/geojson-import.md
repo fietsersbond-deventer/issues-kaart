@@ -76,6 +76,7 @@ opgeslagen.
 - Alle onderwerpen van één import krijgen dezelfde tag, bijvoorbeeld
   `import-20261128-1530`. Het label van de tag noemt het bestand en het tijdstip.
   Filter op de kaart of in de lijst op die tag om de import terug te vinden.
+  De tag is alleen zichtbaar na inloggen; dat kun je aanpassen in het tagbeheer.
 - Opnieuw importeren voegt nieuwe onderwerpen toe, met een nieuwe tag. Bestaande
   onderwerpen worden niet bijgewerkt of vervangen.
 - Andere gebruikers zien één melding met het aantal geïmporteerde onderwerpen.

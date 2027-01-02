@@ -176,6 +176,7 @@ export function setupListPage() {
     vi.stubGlobal("useRoute", () => route);
     vi.stubGlobal("useRouter", () => router);
     vi.stubGlobal("useFilterQuery", useFilterQuery);
+    vi.stubGlobal("useUnavailableTagsWarning", vi.fn());
     vi.stubGlobal("useListBulkActions", useListBulkActions);
     vi.stubGlobal("useListQuery", useListQuery);
     vi.stubGlobal("useListUrlState", useListUrlState);

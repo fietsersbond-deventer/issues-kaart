@@ -51,19 +51,19 @@ const visibleColumns = computed(() =>
 // Category and tags share one column; its heading names what is shown.
 const tableColumns = computed(() => {
   const showCategory = columns.includes("category");
-  const showTags = columns.includes("tags");
+  const showTags = columns.includes("tags") || columns.includes("internalTags");
   const title =
     showCategory && showTags
       ? "Categorie en tags"
       : showCategory
         ? "Categorie"
         : "Tags";
+  const shared = visibleColumns.value.filter(({ value }) =>
+    ["category", "tags", "internalTags"].includes(value),
+  );
   return visibleColumns.value.flatMap((column) => {
-    if (column.value === "tags" && showCategory) return [];
-    if (column.value === "category" || column.value === "tags") {
-      return [{ value: "categories", title }];
-    }
-    return [column];
+    if (!shared.includes(column)) return [column];
+    return column === shared[0] ? [{ value: "categories", title }] : [];
   });
 });
 </script>

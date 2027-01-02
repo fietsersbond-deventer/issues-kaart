@@ -165,6 +165,11 @@ export function setupIssueRoutes() {
   });
 }
 
+/** Maakt een bestaande tag intern: alleen zichtbaar na inloggen. */
+export function makeInternal(tag: string) {
+  context.db.prepare("UPDATE tags SET internal = 1 WHERE tag = ?").run(tag);
+}
+
 export function setUser(user: Record<string, unknown> | null) {
   context.harness.event.context.user = user as typeof admin | null;
 }

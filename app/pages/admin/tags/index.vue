@@ -30,6 +30,7 @@
                 color="grey"
               />
               <span>{{ item.tag }}</span>
+              <TagLock v-if="item.internal" />
             </div>
           </template>
 

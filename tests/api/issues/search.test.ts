@@ -14,6 +14,8 @@ import {
   setBody,
   setQuery,
   createIssue,
+  makeInternal,
+  validIssueBody,
   makeOldest,
   search,
   storedComment,
@@ -225,6 +227,43 @@ describe("zoeken", () => {
   });
 });
 
+describe("zoeken met een interne tag", () => {
+  // Het onderwerp heeft de tags "bike" en "cafe".
+  beforeEach(async () => {
+    await createIssue();
+    makeInternal("cafe");
+  });
+
+  it("toont een ingelogde gebruiker alle tags", async () => {
+    expect((await search()).items[0]!.tags).toEqual(["bike", "cafe"]);
+  });
+
+  it("toont een bezoeker het onderwerp zonder de interne tag", async () => {
+    setUser(null);
+
+    expect((await search()).items[0]!.tags).toEqual(["bike"]);
+  });
+
+  it("vindt het onderwerp op de tag alleen na inloggen", async () => {
+    expect((await search({ search: "cafe" })).total).toBe(1);
+
+    setUser(null);
+
+    expect((await search({ search: "cafe" })).total).toBe(0);
+  });
+
+  it("negeert de interne tag in het filter van een bezoeker", async () => {
+    setBody(validIssueBody({ title: "Zonder tags" }));
+    await routes.create(context.harness.event);
+    expect((await search({ tag: "cafe" })).total).toBe(1);
+
+    setUser(null);
+
+    expect((await search({ tag: "cafe" })).total).toBe(2);
+    expect((await search({ tag: "bike+cafe" })).total).toBe(1);
+  });
+});
+
 describe("locaties zoeken (gazetteer)", () => {
   async function searchLocations(query: Record<string, string>) {
     setQuery(query);
@@ -246,6 +285,13 @@ describe("locaties zoeken (gazetteer)", () => {
       lon: 6.1,
       geometry,
     });
+  });
+
+  it("vindt voor een bezoeker niets op een interne tag", async () => {
+    makeInternal("cafe");
+    setUser(null);
+
+    expect(await searchLocations({ search: "cafe" })).toEqual([]);
   });
 
   it("vindt onderwerpen op titel", async () => {

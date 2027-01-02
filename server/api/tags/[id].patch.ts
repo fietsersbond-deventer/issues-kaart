@@ -1,3 +1,4 @@
+import type { TagRow } from "~~/shared/types/TagRow";
 import { requireSectionAccess } from "~~/server/utils/requireSectionAccess";
 import { emitEvent } from "~~/server/utils/serverEvents";
 import { getDb } from "~~/server/utils/db";
@@ -19,22 +20,17 @@ export default defineEventHandler(async (event) => {
     description?: string | null;
     icon?: string | null;
     tag?: string;
+    internal?: boolean;
   }>(event);
 
   const db = getDb();
 
   // Get the existing tag by ID
   const existingTag = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE id = ?")
-    .get(tagId) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-      }
-    | undefined;
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
+    )
+    .get(tagId) as TagRow | undefined;
 
   if (!existingTag) {
     throw createError({ statusCode: 404, message: "Tag not found" });
@@ -56,6 +52,11 @@ export default defineEventHandler(async (event) => {
           : null;
   const cleanIcon =
     body.icon === undefined ? existingTag.icon : body.icon?.trim() || null;
+
+  const internal =
+    body.internal === undefined
+      ? existingTag.internal
+      : Number(body.internal === true);
 
   // If tag slug is being changed, update it
   if (body.tag !== undefined) {
@@ -87,20 +88,14 @@ export default defineEventHandler(async (event) => {
 
   // Update metadata
   db.prepare(
-    `UPDATE tags SET label = ?, description = ?, icon = ? WHERE id = ?`,
-  ).run(cleanLabel, cleanDescription, cleanIcon, existingTag.id);
+    `UPDATE tags SET label = ?, description = ?, icon = ?, internal = ? WHERE id = ?`,
+  ).run(cleanLabel, cleanDescription, cleanIcon, internal, existingTag.id);
 
   const row = db
-    .prepare("SELECT id, tag, label, description, icon FROM tags WHERE id = ?")
-    .get(existingTag.id) as
-    | {
-        id: number;
-        tag: string;
-        label: string | null;
-        description: string | null;
-        icon: string | null;
-      }
-    | undefined;
+    .prepare(
+      "SELECT id, tag, label, description, icon, internal FROM tags WHERE id = ?",
+    )
+    .get(existingTag.id) as TagRow | undefined;
 
   if (!row) {
     throw createError({
@@ -110,11 +105,5 @@ export default defineEventHandler(async (event) => {
   }
 
   emitEvent("tags:changed");
-  return toTagType({
-    id: row.id,
-    tag: row.tag,
-    label: row.label ?? row.tag,
-    description: row.description ?? null,
-    icon: row.icon ?? null,
-  });
+  return toTagType(row);
 });

@@ -17,6 +17,7 @@ interface TagEditorVM extends ComponentPublicInstance {
     label: string;
     description: SanitizedHTML;
     icon?: string;
+    internal: boolean;
   };
   valid: boolean;
   saving: boolean;
@@ -44,6 +45,7 @@ const existingTag: Tag = {
   label: "Import van november",
   description: null,
   icon: null,
+  internal: false,
 };
 
 describe("TagEditor.vue", () => {
@@ -89,6 +91,7 @@ describe("TagEditor.vue", () => {
           "v-text-field": true,
           "v-btn": true,
           "v-spacer": true,
+          "v-switch": true,
           AppIcon: true,
           Editor: true,
           IconSelector: true,
@@ -135,6 +138,7 @@ describe("TagEditor.vue", () => {
       label: "Test Label",
       description: SanitizedHTMLFactory.from("<p>Test description</p>"),
       icon: "mdi-tag",
+      internal: false,
     };
 
     const vm = wrapper.vm as TagEditorVM;
@@ -156,6 +160,7 @@ describe("TagEditor.vue", () => {
       label: null,
       description: null,
       icon: null,
+      internal: false,
     };
 
     const vm = wrapper.vm as TagEditorVM;
@@ -171,6 +176,7 @@ describe("TagEditor.vue", () => {
       label: "Test",
       description: null,
       icon: null,
+      internal: false,
     };
 
     const vm = wrapper.vm as TagEditorVM;
@@ -186,6 +192,7 @@ describe("TagEditor.vue", () => {
       label: "Test",
       description: SanitizedHTMLFactory.from("<p>Desc</p>"),
       icon: null,
+      internal: false,
     };
 
     const vm = wrapper.vm as TagEditorVM;
@@ -248,6 +255,21 @@ describe("TagEditor.vue", () => {
     );
   });
 
+  it("opens an internal tag as internal and saves a change of that", async () => {
+    mockUpdate.mockResolvedValue({});
+    const vm = wrapper.vm as TagEditorVM;
+    vm.openEditDialog({ ...existingTag, internal: true });
+    expect(vm.form.internal).toBe(true);
+
+    vm.form.internal = false;
+    await vm.handleSave();
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      existingTag.id,
+      expect.objectContaining({ internal: false }),
+    );
+  });
+
   it("handles save error gracefully", async () => {
     const mockError = new Error("API Error");
     mockCreate.mockRejectedValue(mockError);
@@ -281,6 +303,7 @@ describe("TagEditor.vue", () => {
       label: "Test Label",
       description: SanitizedHTMLFactory.from("<p>Test</p>"),
       icon: "mdi-tag",
+      internal: false,
     };
 
     const vm = wrapper.vm as TagEditorVM;
@@ -367,6 +390,7 @@ describe("TagEditor.vue", () => {
             AppIcon: true,
             IconSelector: true,
             Editor: true,
+            VSwitch: true,
           },
         },
       });

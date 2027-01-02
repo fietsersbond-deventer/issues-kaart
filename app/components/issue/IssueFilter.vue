@@ -80,10 +80,10 @@ onMounted(() => {
   if (!issuesStore.isLoaded) void issuesStore.load();
 });
 
-// Use the URL directly: the stores only know which categories are used
-// once all issues are loaded.
+// Use the URL for categories: the store only knows which ones are used once
+// all issues are loaded.
 const hasActiveFilters = computed(() =>
-  Boolean(route.query.cat || route.query.tag),
+  Boolean(route.query.cat || tagFilters.selectedTags.length),
 );
 
 const resetFilters = useResetFilters();
