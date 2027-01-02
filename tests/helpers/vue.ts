@@ -2,6 +2,7 @@ import * as Vue from "vue";
 import { createPinia, defineStore, setActivePinia, storeToRefs } from "pinia";
 import { mount } from "@vue/test-utils";
 import { vi } from "vitest";
+import { useBlurredImages } from "../../app/composables/useBlurredImages";
 import { useIssueTerms } from "../../app/composables/useIssueTerms";
 export function vueGlobals() {
   for (const name of [
@@ -41,6 +42,12 @@ export function vueGlobals() {
     getText: () => undefined,
   }));
   vi.stubGlobal("useIssueTerms", useIssueTerms);
+  // Een suite die meldingen controleert, vervangt deze.
+  vi.stubGlobal("useSnackbar", () => ({
+    showError: vi.fn(),
+    showSuccess: vi.fn(),
+  }));
+  vi.stubGlobal("useBlurredImages", useBlurredImages);
   return pinia;
 }
 export function withSetup<T>(setup: () => T) {

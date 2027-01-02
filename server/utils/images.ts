@@ -117,6 +117,19 @@ export function deleteRemovedImage(
 }
 
 /**
+ * Verwijdert een foto die in geen enkele tekst meer staat, ook uit de
+ * verwijderde foto's van onderwerpen. Geeft false als hij nog gebruikt wordt.
+ */
+export function deleteUnusedImage(db: DatabaseSync, hash: string): boolean {
+  return withTransaction(db, () => {
+    if (getUsedHashes(db).has(hash)) return false;
+    return (
+      db.prepare("DELETE FROM images WHERE hash = ?").run(hash).changes > 0
+    );
+  });
+}
+
+/**
  * Zoekt in alle teksten welke foto's nog gebruikt worden, houdt bij sinds
  * wanneer een foto ongebruikt is en verwijdert hem na 90 dagen.
  */

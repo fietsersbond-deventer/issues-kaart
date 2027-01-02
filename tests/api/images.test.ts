@@ -47,6 +47,36 @@ describe("foto op zijn eigen adres", () => {
   });
 });
 
+describe("een foto meteen verwijderen", () => {
+  const HASH = createHash("sha256").update("hello").digest("hex");
+
+  async function deleteImage() {
+    const handler = (await import("../../server/api/images/[hash].delete"))
+      .default;
+    context.harness.input.params.hash = HASH;
+    return handler(context.harness.event);
+  }
+
+  function storedImages() {
+    return context.db.prepare("SELECT hash FROM images").all().length;
+  }
+
+  it("lukt als de foto in geen enkele tekst meer staat", async () => {
+    setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
+    setIssueDescription("<p>Zonder foto</p>");
+
+    expect(await deleteImage()).toEqual({ deleted: true });
+    expect(storedImages()).toBe(0);
+  });
+
+  it("laat een foto staan die nog in een tekst staat", async () => {
+    setIssueDescription(`<img src="${NOT_AN_IMAGE}">`);
+
+    expect(await deleteImage()).toEqual({ deleted: false });
+    expect(storedImages()).toBe(1);
+  });
+});
+
 describe("bronvermelding in Street View-foto's", () => {
   const BLOCK_START =
     '<div class="streetview-embed" data-lat="52.2" data-lng="6.1" data-heading="0" data-pitch="0" data-fov="75" data-pano-id="BjdrQCpk2ioh8cKo77VL8A" data-embed-src="https://www.google.com/maps/embed?pb=!4v1">';

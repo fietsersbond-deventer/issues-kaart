@@ -211,6 +211,23 @@ async function fetchStreetView() {
 // Tests
 // ---------------------------------------------------------------------------
 
+it("verwijdert na het opslaan het origineel van een vervaagde foto", async () => {
+  const address = `/api/images/${"a".repeat(64)}`;
+  const fetch = vi.fn().mockResolvedValue({ deleted: true });
+  vi.stubGlobal("$fetch", fetch);
+  update.mockRejectedValueOnce(new Error("offline"));
+  mountEditor(existingIssue());
+  await titleInput().setValue("Changed");
+  useBlurredImages().addOriginal(address);
+
+  await submit();
+  expect(fetch).not.toHaveBeenCalled();
+
+  update.mockResolvedValueOnce(existingIssue());
+  await submit();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(address, { method: "DELETE" });
+});
+
 it("vernieuwt de lock bij elke wijziging", async () => {
   mountEditor(existingIssue());
   expect(refreshLock).not.toHaveBeenCalled();

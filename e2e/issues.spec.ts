@@ -279,6 +279,71 @@ test("put a removed photo back and delete it permanently", async ({
   expect((await request.get(address)).status()).toBe(404);
 });
 
+test("blur part of a photo and delete the original", async ({
+  app,
+  page,
+  request,
+}) => {
+  // Vertical stripes of 4 pixels: outside the stroke they stay sharp.
+  const width = 800;
+  const height = 400;
+  const stripes = Buffer.from(
+    Array.from({ length: width * height }, (_, i) =>
+      Math.floor((i % width) / 4) % 2 ? 255 : 0,
+    ),
+  );
+  const photo = await sharp(stripes, { raw: { width, height, channels: 1 } })
+    .png()
+    .toBuffer();
+  const patched = await request.patch("/api/issues/101", {
+    headers: await apiHeaders(request),
+    data: {
+      description: `<p><img src="data:image/png;base64,${photo.toString("base64")}"></p>`,
+    },
+  });
+  const IMAGE_ADDRESS = /\/api\/images\/[0-9a-f]{64}/;
+  const [original] = (await patched.json()).description.match(IMAGE_ADDRESS);
+  await app.loginPage.login();
+  const { editor } = app.issueMap;
+  await app.issueMap.editIssue();
+
+  await editor.description.locator("img").click();
+  await page.getByText("Gezicht of kenteken vervagen").click();
+  const dialog = page.getByRole("dialog");
+  const apply = dialog.getByRole("button", { name: "Toepassen" });
+  const canvas = dialog.getByLabel("Foto om te vervagen");
+  await expect(canvas).toHaveAttribute("width", String(width));
+  await expect(apply).toBeDisabled();
+  // Waits until the dialog has finished opening.
+  await canvas.hover();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect(apply).toBeEnabled();
+  // A second stroke, at the top, is undone with the keyboard.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.07);
+  await page.keyboard.press("ControlOrMeta+z");
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  const saved = await editor.saveSuccessfully("PATCH");
+
+  const [blurred] = saved.description.match(IMAGE_ADDRESS)!;
+  const image = await (await request.get(blurred)).body();
+  const contrast = async (top: number) => {
+    const area = await sharp(image)
+      .extract({ left: 340, top, width: 120, height: 20 })
+      .toBuffer();
+    return (await sharp(area).stats()).channels[0]!.stdev;
+  };
+  expect(await contrast(height / 2 - 10)).toBeLessThan(40);
+  expect(await contrast(20)).toBeGreaterThan(90);
+  expect((await request.get(original)).status()).toBe(404);
+});
+
 test("link to another issue by title from the description editor", async ({
   app,
   page,
