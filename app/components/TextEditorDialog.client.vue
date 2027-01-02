@@ -50,6 +50,7 @@ const editorText = ref("");
 const error = ref("");
 const isSaving = ref(false);
 const { updateText } = useTexts();
+const { deleteOriginals } = useBlurredImages();
 
 const toolbar = [
   [{ header: [1, 2, 3, 4, false] }],
@@ -79,6 +80,7 @@ async function save() {
   error.value = "";
   try {
     await updateText(entry.key, editorText.value);
+    await deleteOriginals();
     emit("saved");
     isOpen.value = false;
   } catch {

@@ -129,6 +129,7 @@ const { issueId } = defineProps<{
 
 const { user, loggedIn } = useUserSession();
 const commentsApi = useCommentsApi();
+const { deleteOriginals } = useBlurredImages();
 const { showSuccess, showError } = useSnackbar();
 const realtime = useRealtime();
 
@@ -204,6 +205,7 @@ async function onCreateComment() {
   isSubmitting.value = true;
   try {
     const created = await commentsApi.create(issueId, newCommentBody.value);
+    await deleteOriginals();
     const exists = comments.value.some((c) => c.id === created.id);
     if (!exists) {
       comments.value.push(created);
@@ -234,6 +236,7 @@ async function onSaveEdit(commentId: number) {
   isUpdating.value = true;
   try {
     const updated = await commentsApi.update(commentId, editingBody.value);
+    await deleteOriginals();
     const index = comments.value.findIndex((c) => c.id === commentId);
     if (index !== -1) {
       comments.value[index] = updated;

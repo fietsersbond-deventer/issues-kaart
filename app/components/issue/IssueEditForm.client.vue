@@ -212,6 +212,7 @@ const canSubmit = computed(() => {
 });
 
 const { update, create, getUniqueSlug } = useIssuesMethods();
+const { deleteOriginals } = useBlurredImages();
 
 function validateSlug(slug: string) {
   return getUniqueSlug(
@@ -254,6 +255,7 @@ async function saveIssue() {
         showSaveError,
       );
       if (!updatedIssue) return;
+      await deleteOriginals();
       await refreshTags();
       // Track issue modification in Matomo
       trackEvent(
@@ -280,6 +282,7 @@ async function saveIssue() {
     } else {
       const result = await create(issue.value).catch(showSaveError);
       if (!result) return;
+      await deleteOriginals();
       await refreshTags();
       if (isExistingIssue(result)) {
         // Track issue creation in Matomo

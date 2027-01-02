@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="editor-box">
+    <div class="editor-box" @click="onEditorClick">
       <QuillEditor
         v-model:content="content"
         content-type="html"
@@ -11,6 +11,10 @@
         @ready="onReady"
       />
     </div>
+    <p v-if="hasBlurrableImage" class="text-body-2 mt-2">
+      <v-icon icon="mdi-blur" size="small" />
+      Gezicht of kenteken op de foto? Klik op de foto om het te vervagen.
+    </p>
     <div v-if="streetView" class="d-flex justify-end mt-1">
       <v-btn
         size="small"
@@ -23,6 +27,16 @@
       </v-btn>
     </div>
 
+    <v-menu v-model="isImageMenuOpen" :target="imageMenuPosition">
+      <v-list>
+        <v-list-item
+          prepend-icon="mdi-blur"
+          title="Gezicht of kenteken vervagen"
+          @click="imageToBlur = clickedImage"
+        />
+      </v-list>
+    </v-menu>
+    <EditorBlurDialog v-model:src="imageToBlur" @blurred="replaceImage" />
     <EditorLinkDialog :quill="quill" />
     <EditorStreetViewDialog
       v-if="streetView"
@@ -91,6 +105,40 @@ function sanitizeContent() {
   content.value = sanitizeHtml(content.value ?? "", sanitizeOptions);
 }
 
+const { addOriginal } = useBlurredImages();
+const isImageMenuOpen = ref(false);
+const imageMenuPosition = ref<[x: number, y: number]>([0, 0]);
+const clickedImage = ref("");
+const imageToBlur = ref<string>();
+
+const hasBlurrableImage = computed(() => {
+  const html = new DOMParser().parseFromString(
+    content.value ?? "",
+    "text/html",
+  );
+  return [...html.querySelectorAll("img")].some(isBlurrable);
+});
+
+function isBlurrable(image: HTMLImageElement) {
+  // Google vervaagt gezichten in Street View zelf.
+  if (image.closest(".streetview-embed")) return false;
+  // Een foto van een andere site kan de browser niet bewerken.
+  return /^(data:image|\/api\/images)\//.test(image.getAttribute("src") ?? "");
+}
+
+function onEditorClick({ target, clientX, clientY }: MouseEvent) {
+  if (!(target instanceof HTMLImageElement) || !isBlurrable(target)) return;
+  clickedImage.value = target.getAttribute("src") ?? "";
+  imageMenuPosition.value = [clientX, clientY];
+  isImageMenuOpen.value = true;
+}
+
+/** Ook als de foto vaker in de tekst staat: anders blijft het origineel zichtbaar. */
+function replaceImage(blurred: string) {
+  content.value = content.value?.replaceAll(clickedImage.value, blurred);
+  addOriginal(clickedImage.value);
+}
+
 async function insertStreetView(preview: StreetViewEmbedValue) {
   await insertStreetViewIntoQuill(quill.value, preview, (code) => {
     content.value = `${content.value ?? ""}${code}`;
@@ -104,6 +152,15 @@ async function insertStreetView(preview: StreetViewEmbedValue) {
   overflow-y: auto;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 4px;
+}
+
+.editor-box :deep(img[src^="data:image/"]),
+.editor-box :deep(img[src^="/api/images/"]) {
+  cursor: pointer;
+}
+
+.editor-box :deep(.streetview-embed img) {
+  cursor: inherit;
 }
 
 .editor-box :deep(.ql-toolbar.ql-snow) {

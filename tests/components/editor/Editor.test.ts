@@ -4,7 +4,7 @@
 // HTML. Mocks: Vuetify en Quill; `quill` onthoudt alleen de aanroepen, en
 // `leaveEditor` doet alsof de gebruiker de editor verlaat.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { vueGlobals } from "../../helpers/vue";
 import { uiStubs } from "../../helpers/ui";
 import Editor from "../../../app/components/editor/Editor.vue";
@@ -25,6 +25,13 @@ const quill = {
   getModule: () => ({ addHandler: vi.fn() }),
   setText: vi.fn(),
 };
+/** Vervangt het tekenvenster; de e2e-test veegt echt. */
+const EditorBlurDialog = {
+  name: "EditorBlurDialog",
+  props: ["src"],
+  emits: ["blurred", "update:src"],
+  template: "<div />",
+};
 let wrapper: VueWrapper;
 
 beforeEach(() => {
@@ -44,7 +51,21 @@ function mountEditor(props: Record<string, unknown>) {
       "onUpdate:modelValue": (modelValue: string | undefined) =>
         wrapper.setProps({ modelValue }),
     },
-    global: { stubs: uiStubs },
+    global: {
+      stubs: {
+        ...uiStubs,
+        VMenu: {
+          props: ["modelValue"],
+          template: '<div v-if="modelValue"><slot /></div>',
+        },
+        VList: { template: "<div><slot /></div>" },
+        VListItem: {
+          props: ["title"],
+          template: "<button>{{ title }}</button>",
+        },
+        EditorBlurDialog,
+      },
+    },
   });
   quillEditor().vm.$emit("ready", quill);
 }
@@ -86,6 +107,68 @@ it("laat het adres van een opgeslagen foto ongewijzigd", async () => {
   await leaveEditor();
 
   expect(shownContent()).toBe(html);
+});
+
+describe("een foto vervagen", () => {
+  const HASH = "a".repeat(64);
+  const STORED = `/api/images/${HASH}`;
+  const BLURRED = "data:image/jpeg;base64,bmlldXc=";
+
+  /** Klikt in de editor op een element met deze HTML. */
+  async function clickInEditor(html: string) {
+    const element = quillEditor().element;
+    element.innerHTML = html;
+    element
+      .querySelector("img")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+  }
+
+  function blurButton() {
+    return wrapper
+      .findAll("button")
+      .find((b) => b.text() === "Gezicht of kenteken vervagen");
+  }
+
+  it("vervangt de foto overal in de tekst en verwijdert het origineel na het opslaan", async () => {
+    const fetch = vi.fn().mockResolvedValue({ deleted: true });
+    vi.stubGlobal("$fetch", fetch);
+    const html = `<p><img src="${STORED}"></p>`;
+    mountEditor({ modelValue: html + html });
+    expect(wrapper.text()).toContain("Klik op de foto om het te vervagen");
+
+    await clickInEditor(html);
+    await blurButton()!.trigger("click");
+    const dialog = wrapper.getComponent(EditorBlurDialog);
+    expect(dialog.props("src")).toBe(STORED);
+    dialog.vm.$emit("blurred", BLURRED);
+    await flushPromises();
+
+    const blurred = `<p><img src="${BLURRED}"></p>`;
+    expect(shownContent()).toBe(blurred + blurred);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await useBlurredImages().deleteOriginals();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(STORED, { method: "DELETE" });
+  });
+
+  it.each([
+    {
+      name: "van een andere site",
+      html: '<img src="https://example.test/foto.jpg">',
+    },
+    {
+      name: "van Street View",
+      html: `<div class="streetview-embed"><img src="${STORED}"></div>`,
+    },
+  ])("kan niet bij een foto $name", async ({ html }) => {
+    mountEditor({ modelValue: html });
+
+    await clickInEditor(html);
+
+    expect(blurButton()).toBeUndefined();
+    expect(wrapper.text()).not.toContain("Klik op de foto om het te vervagen");
+  });
 });
 
 describe("met de regels voor omschrijvingen", () => {
