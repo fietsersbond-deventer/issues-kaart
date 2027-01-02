@@ -142,6 +142,12 @@ export default defineNuxtConfig({
       websocket: true,
     },
   },
+  experimental: {
+    // Uit: met een import map houden scripts hun naam als alleen de entry-CSS
+    // verandert, terwijl hun inhoud wel wijzigt. Browsers bewaren scripts een
+    // jaar en blokkeren de oude versie dan op integrity: een 500 voor de bezoeker.
+    entryImportMap: false,
+  },
   security: {
     headers: {
       // Map tiles, Street View-iframes en Google-embeds zijn cross-origin
