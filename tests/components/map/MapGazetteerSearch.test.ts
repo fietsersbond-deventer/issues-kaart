@@ -9,7 +9,7 @@
 // - $fetch: de zoekvraag naar onderwerpen, geeft standaard niets;
 // - tryCoordinateProviders: herkent standaard geen coördinaten (null);
 // - useCurrentArea: het gebied van deze instantie, [6, 52, 7, 53].
-// De klok is gemockt, zodat de test zelf bepaalt wanneer de wachttijd voorbij is.
+// De klok is gemockt, zodat de test zelf bepaalt wanneer de debounce voorbij is.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
@@ -88,7 +88,7 @@ function mountGazetteer() {
   });
 }
 
-/** Typ tekst in het zoekveld, zonder op de wachttijd te wachten. */
+/** Typ tekst in het zoekveld, zonder op de debounce te wachten. */
 async function type(text: string) {
   await wrapper.get("input").setValue(text);
   await flushPromises();

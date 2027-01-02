@@ -14,7 +14,7 @@
 // bewerkt; `isConnected` bepaalt of er verbinding is;
 // - useIssueEditLock: houdt in `heldLocks` bij welk bewerkslot de lijst vasthoudt;
 // - useIssuesMethods, $fetch, useRealtime en useSnackbar: vi.fn's.
-// De klok is gemockt, zodat de test bepaalt wanneer de zoekvertraging voorbij is.
+// De klok is gemockt, zodat de test bepaalt wanneer de debounce voorbij is.
 import { afterEach, beforeEach, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, reactive, ref, watch, type Ref } from "vue";

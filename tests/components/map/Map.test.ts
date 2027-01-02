@@ -347,7 +347,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("Kaart: onderwerpen", () => {
-  it("geeft de eigenschappen van elk onderwerp mee aan zijn feature, behalve de geometrie", () => {
+  it("geeft de properties van elk onderwerp mee aan zijn feature, behalve de geometrie", () => {
     selectedIssues.value = [issue(1), issue(2, line), issue(3, polygon)];
     mountMap();
     const properties = wrapper
@@ -520,7 +520,7 @@ describe("Kaart: bediening en publieke API", () => {
   });
 
   describe("ruimte rond de onderwerpen bij inzoomen", () => {
-    // De marge is [boven, rechts, onder, links] = [100, 50, 50, 50]. Het paneel
+    // De padding is [boven, rechts, onder, links] = [100, 50, 50, 50]. Het paneel
     // linksonder komt daar bij: links als het hoog is, onder als het breed is.
 
     it("houdt links ruimte vrij voor een hoog paneel", async () => {

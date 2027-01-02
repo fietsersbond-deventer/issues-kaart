@@ -10,5 +10,5 @@ register(proj4);
 
 /** Het Rijksdriehoeksstelsel, voor PDOK-kaarten en RD-coördinaten. */
 export const rdProjection = get("EPSG:28992")!;
-// WMTS leidt de tegelindeling af uit dit bereik.
+// WMTS leidt het tile grid af uit dit bereik.
 rdProjection.setExtent([-285401.92, 22598.08, 595401.92, 903401.92]);

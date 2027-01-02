@@ -6,7 +6,7 @@
 // Gemockt zijn de Nuxt-functies en andere stores:
 // - useFetch: vaste `data` en `status`; `refresh` onthoudt alleen de aanroep;
 // - useRealtime: bewaart de listener en de reconnect-handler, zodat de
-//   test serverberichten en een herverbinding kan nabootsen;
+//   test serverberichten en een reconnect kan nabootsen;
 // - useCategories, useTagsApi: vaste refs en refresh-functies;
 // - useSelectedIssue, useIsEditing: het geselecteerde onderwerp en de
 //   bewerkmodus als refs.
@@ -258,7 +258,7 @@ describe("berichten van de server", () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
-  it("laadt na herverbinden de onderwerpen opnieuw", () => {
+  it("laadt na reconnecten de onderwerpen opnieuw", () => {
     issuesStore();
     reconnect();
     expect(refresh).toHaveBeenCalled();
@@ -322,12 +322,12 @@ describe("levensduur van de store", () => {
   });
 });
 
-// Tijdens het bewerken laadt een herverbinding de opgeslagen onderwerpen
+// Tijdens het bewerken laadt een reconnect de opgeslagen onderwerpen
 // opnieuw. Voor een nieuw concept (zonder id) en een opgeslagen onderwerp.
 describe.each([
   { kind: "nieuw concept", id: undefined },
   { kind: "opgeslagen onderwerp", id: 1 },
-])("herverbinden tijdens het bewerken van een $kind", ({ id }) => {
+])("reconnecten tijdens het bewerken van een $kind", ({ id }) => {
   const localDraft = {
     ...(id === undefined ? {} : { id }),
     title: "Local draft",
@@ -336,7 +336,7 @@ describe.each([
     tags: [],
   };
 
-  /** Bewerkt het concept en herverbindt; de server heeft onderwerp 2 erbij. */
+  /** Bewerkt het concept en reconnect; de server heeft onderwerp 2 erbij. */
   async function editAndReconnect() {
     data.value = [storedIssue(1, "Saved")];
     const store = issuesStore();

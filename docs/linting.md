@@ -40,7 +40,7 @@ van de vastgelegde versie, waaronder twee spaties, dubbele quotes en puntkomma's
 Het lintproject genereert geen JavaScript (`noEmit`) en breidt bewust geen
 Nuxt-tsconfig uit. Daardoor hoeft ESLint voor shared-code niet de hele app met
 gegenereerde declaraties te laden. `types: []` voorkomt automatisch geladen
-ambient typepakketten; de bibliotheken ES2022 en DOM zijn wel beschikbaar.
+ambient typepakketten; de libraries ES2022 en DOM zijn wel beschikbaar.
 
 ## Welke regels gelden waar?
 

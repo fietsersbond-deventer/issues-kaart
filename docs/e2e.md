@@ -26,13 +26,13 @@ Accounts: `admin@example.test` (admin), `user@example.test` en `reset@example.te
 tags en drie onderwerpen met point-, line- en polygon-geometrie. Deze gegevens
 zijn uitsluitend voor tests. De reset-flow heeft een eigen account.
 
-De launcher start een SMTP-opvanger op een vrije lokale poort. De echte reset-API
-verstuurt mail via Nodemailer naar deze opvanger; de test leest de resetlink uit
+De launcher start een SMTP-catcher op een vrije lokale poort. De echte reset-API
+verstuurt mail via Nodemailer naar deze catcher; de test leest de resetlink uit
 de ontvangen mail. Er wordt geen externe mailprovider gebruikt. Alleen voor het
 verlopen-tokengeval plaatst de test rechtstreeks een verlopen token in de test-DB.
 
 Externe kaartafbeeldingen krijgen HTTP 204, Nominatim krijgt een lege lokale
-response en overige externe HTTP-verzoeken worden afgebroken. App-API's blijven
+response en overige externe HTTP-requests worden afgebroken. App-API's blijven
 echt, behalve één expliciete 503-injectie bij de foutscenario-test voor opslaan.
 WebSockets verbinden met de echte server; de samenwerkingstests verbreken tijdelijk
 het transport en laten de app zelf opnieuw verbinden. Ze fabriceren geen berichten.
@@ -168,7 +168,7 @@ commando met `--shard=<deel>/3`.
 `test:e2e:debug` opent Chromium en Inspector om acties stap voor stap uit te voeren;
 de testtimeout staat in deze modus uit. De server heeft nog steeds maximaal
 240 seconden om te bouwen en te starten. Beide commando's maken dezelfde
-geïsoleerde fixtures, lokale SMTP-opvanger en productiebuild als de pipeline.
+geïsoleerde fixtures, lokale SMTP-catcher en productiebuild als de pipeline.
 Er is geen bestaande lokale server of productiedatabase nodig.
 
 Na een lokale mislukte run kun je de falende tests herhalen met

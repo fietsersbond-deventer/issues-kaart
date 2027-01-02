@@ -66,7 +66,7 @@ describe("resolveFocusTarget", () => {
     expect(target).toMatchObject({ type: "issue", id: 5, isPoint: true });
   });
 
-  it("toont bij een actief filter het kader om de gefilterde onderwerpen", () => {
+  it("toont bij een actief filter de bounding box om de gefilterde onderwerpen", () => {
     const target = resolveFocusTarget({
       ...nothingSelected,
       filterActive: true,
@@ -91,7 +91,7 @@ describe("resolveFocusTarget", () => {
     expect(target?.type).toBe("filter");
   });
 
-  it("toont als overzicht het kader om alle onderwerpen, ook buiten het gebied", () => {
+  it("toont als overzicht de bounding box om alle onderwerpen, ook buiten het gebied", () => {
     const target = resolveFocusTarget({
       ...nothingSelected,
       prefer: "overview",
@@ -123,11 +123,11 @@ describe("focusKey", () => {
     isPoint: false,
   };
 
-  it("blijft gelijk voor hetzelfde onderwerp met hetzelfde kader", () => {
+  it("blijft gelijk voor hetzelfde onderwerp met dezelfde bounding box", () => {
     expect(focusKey(issueTarget)).toBe(focusKey({ ...issueTarget }));
   });
 
-  it("verschilt per onderwerp, ook bij hetzelfde kader", () => {
+  it("verschilt per onderwerp, ook bij dezelfde bounding box", () => {
     expect(focusKey(issueTarget)).not.toBe(focusKey({ ...issueTarget, id: 2 }));
   });
 });

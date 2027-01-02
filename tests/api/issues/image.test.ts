@@ -113,7 +113,7 @@ describe("afbeelding van een onderwerp: verkleinde JPEG", () => {
     expect(preview!.length).toBeLessThanOrEqual(1_000_000);
   });
 
-  it("stuurt type, lengte en hervalidatie mee in de headers", async () => {
+  it("stuurt type, lengte en revalidation mee in de headers", async () => {
     setIssueImage(noisyLandscape);
 
     const preview = await requestImage(SOCIAL_PREVIEW);

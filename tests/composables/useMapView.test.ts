@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Middelpunt, zoom en draaiing van de kaart bijhouden.
+// Middelpunt, zoom en rotation van de kaart bijhouden.
 // De composable is echt. De OpenLayers-kaart is gemockt: een object met alleen de
 // methodes die de composable aanroept.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

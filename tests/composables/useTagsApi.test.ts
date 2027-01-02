@@ -89,7 +89,7 @@ describe("tags-API", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("laadt de tags opnieuw na herverbinden", async () => {
+  it("laadt de tags opnieuw na reconnecten", async () => {
     await tagsApi();
     reconnect();
     expect(refresh).toHaveBeenCalled();

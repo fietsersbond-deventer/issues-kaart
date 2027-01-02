@@ -41,7 +41,7 @@ describe("Gebied van deze instantie (useCurrentArea)", () => {
     expect(useCurrentArea().area?.geometry.type).toMatch(/Polygon/);
   });
 
-  it("geeft een omsluitende rechthoek om Deventer", () => {
+  it("geeft een bounding box om Deventer", () => {
     const [west, south, east, north] = useCurrentArea().bbox!;
     expect(west).toBeLessThan(DEVENTER.lon);
     expect(east).toBeGreaterThan(DEVENTER.lon);

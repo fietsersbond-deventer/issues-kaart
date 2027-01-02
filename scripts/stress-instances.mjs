@@ -23,7 +23,7 @@ import { parse } from "dotenv";
  * kopie van de database, poort en werkmap (voor de responsecache), zoals onder
  * PM2 in productie. Meet het geheugen in rust en belast daarna alle instanties
  * tegelijk met stress/bezoekers.yml (Artillery in Docker), terwijl geheugen en
- * CPU per proces worden bemonsterd. Alleen Linux: leest /proc.
+ * CPU per proces worden gesampled. Alleen Linux: leest /proc.
  */
 
 const defaults = {
@@ -47,7 +47,7 @@ const help = `Gebruik: node scripts/stress-instances.mjs [opties]
   --no-load         alleen geheugen in rust meten, zonder Artillery
 `;
 
-/** Leest de opdrachtregelopties. */
+/** Leest de command-line-opties. */
 export function parseArgs(argv) {
   const options = { ...defaults };
   const numeric = {

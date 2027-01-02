@@ -24,7 +24,7 @@ export const context = {} as {
 export const LOCK_IDLE_TIMEOUT_MS = 15 * 60_000;
 /** De server controleert elke minuut op verlopen locks. */
 export const LOCK_CHECK_INTERVAL_MS = 60_000;
-/** Na het sluiten van een verbinding wacht de server even op een herverbinding. */
+/** Na het sluiten van een verbinding wacht de server even op een reconnect. */
 export const LOCK_CLEANUP_DELAY_MS = 500;
 export const PRESENCE_CLEANUP_DELAY_MS = 1000;
 

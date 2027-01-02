@@ -3,13 +3,13 @@ import { transformAssetUrls } from "vite-plugin-vuetify";
 import { nl } from "vuetify/locale";
 
 /**
- * Lokale verzoeken (e2e-tests, smoketest) tellen niet mee voor de rate
+ * Lokale requests (e2e-tests, smoketest) tellen niet mee voor de rate
  * limiter. In productie komt alles via nginx binnen, met het IP van de
  * bezoeker in X-Forwarded-For.
  */
 const LOOPBACK = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 
-/** Maximaal `requests` verzoeken per IP per `minutes` minuten op deze route. */
+/** Maximaal `requests` per IP per `minutes` minuten op deze route. */
 function rateLimit(requests: number, minutes: number) {
   return {
     security: {
@@ -92,7 +92,7 @@ export default defineNuxtConfig({
         initialZoom: "",
         searchBbox: "",
         clusteringEnabled: true,
-        // server/plugins/map-layers.ts vult deze twee bij elk verzoek in.
+        // server/plugins/map-layers.ts vult deze twee bij elke request in.
         layers: [] as MapLayer[],
         overlays: [] as MapLayer[],
       },
@@ -144,15 +144,15 @@ export default defineNuxtConfig({
   },
   security: {
     headers: {
-      // Kaarttegels, Street View-iframes en Google-embeds zijn cross-origin
+      // Map tiles, Street View-iframes en Google-embeds zijn cross-origin
       // en sturen geen CORP/COEP-headers mee; cross-origin-isolatie is niet nodig.
       crossOriginEmbedderPolicy: false,
-      // De tegelservers van OpenStreetMap (CyclOSM) eisen een Referer.
+      // De tile servers van OpenStreetMap (CyclOSM) eisen een Referer.
       referrerPolicy: "strict-origin-when-cross-origin",
       // Afgedwongen; overtredingen komen via /api/csp-report in de PM2-log.
       contentSecurityPolicy: {
         "default-src": ["'self'"],
-        // Domeinen die de app met fetch aanroept. Kaarttegels vallen onder
+        // Domeinen die de app met fetch aanroept. Map tiles vallen onder
         // img-src (elke https-bron); een nieuwe ondergrondlaag hoeft hier
         // alleen bij als die data ophaalt, zoals vectortiles of GeoJSON.
         "connect-src": [
@@ -180,7 +180,7 @@ export default defineNuxtConfig({
     // Er wordt alleen eigen HTML-invoer opgeslagen, en die wordt al met
     // sanitizeHtml opgeschoond; de validator zou beschrijvingen weigeren.
     xssValidator: false,
-    // De app gebruikt geen cross-origin API-verzoeken.
+    // De app gebruikt geen cross-origin API-requests.
     corsHandler: false,
     // Alleen op de routes in routeRules hieronder: een globale limiet raakt
     // ook gewone paginabezoeken en kaartgebruik.

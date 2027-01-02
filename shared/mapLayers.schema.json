@@ -85,13 +85,13 @@
       "additionalProperties": false,
       "properties": {
         "url": {
-          "description": "Tegels in Web Mercator (EPSG:3857), met {z}, {x} en {y} of {-y} in de URL.",
+          "description": "Tiles in Web Mercator (EPSG:3857), met {z}, {x} en {y} of {-y} in de URL.",
           "type": "string",
           "pattern": "^https://(?=.*\\{z\\})(?=.*\\{x\\})(?=.*\\{-?y\\})"
         },
         "attributions": { "$ref": "#/definitions/attributions" },
         "maxZoom": {
-          "description": "Het laatste zoomniveau met tegels; verder ingezoomd vergroot de kaart die tegels.",
+          "description": "Het laatste zoomniveau met tiles; verder ingezoomd vergroot de kaart die tiles.",
           "type": "integer",
           "minimum": 0
         }
@@ -137,7 +137,7 @@
         },
         "projection": { "$ref": "#/definitions/projection" },
         "format": {
-          "description": "Het MIME-type van de tegels, bijvoorbeeld image/png of image/jpeg.",
+          "description": "Het MIME-type van de tiles, bijvoorbeeld image/png of image/jpeg.",
           "type": "string",
           "pattern": "^image/"
         },
@@ -146,7 +146,7 @@
           "type": "string"
         },
         "tileZoomLevel": {
-          "description": "Het aantal zoomniveaus van de service, bijvoorbeeld 19 voor 0 tot en met 18; standaard 30. Verder ingezoomd vergroot de kaart de laatste tegels. Optie van vue3-openlayers.",
+          "description": "Het aantal zoomniveaus van de service, bijvoorbeeld 19 voor 0 tot en met 18; standaard 30. Verder ingezoomd vergroot de kaart de laatste tiles. Optie van vue3-openlayers.",
           "type": "integer",
           "minimum": 1
         },

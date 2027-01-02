@@ -1,7 +1,7 @@
 # Testen
 
 Gebruik de Node.js-versie uit `.nvmrc` (`nvm use`) en pnpm 10.11.0.
-Installeer bij een nieuwe checkout eerst de afhankelijkheden met
+Installeer bij een nieuwe checkout eerst de dependencies met
 `pnpm install --frozen-lockfile`.
 
 ## Commando's
@@ -150,7 +150,7 @@ het overzicht uitzoomen. Na het laden wordt alleen dat onderwerp gefocust.
 
 - Gebruik SQLite in het geheugen; migratie- en importtests gebruiken tijdelijke
   bestanden of databases. Gebruik nooit persoonlijke of productiedata als testdata.
-- Vervang externe diensten zoals e-mail, geocoders, kaarttegels, analytics en
+- Vervang externe diensten zoals e-mail, geocoders, map tiles, analytics en
   afbeeldingsdownloads aan de rand van de applicatie. Tests moeten zonder die diensten werken.
 - Gebruik `tests/helpers/server.ts` voor routehandlers, `tests/helpers/vue.ts`
   voor Vue/Pinia en `tests/helpers/nuxt.ts` voor Nuxt-adapters. Routetests gebruiken

@@ -261,7 +261,7 @@ rm ~/.ssh/deploy_issues_kaart*
 ```
 
 `--env production` maakt de GitHub Environment `production` automatisch aan
-als die nog niet bestaat. De `-R`-vlag is nodig omdat `origin` een custom
+als die nog niet bestaat. De `-R`-flag is nodig omdat `origin` een custom
 SSH-hostalias gebruikt, waardoor `gh` de repository niet automatisch herkent.
 
 **PM2 Configuratie:**

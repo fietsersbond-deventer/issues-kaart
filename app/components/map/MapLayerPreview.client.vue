@@ -21,7 +21,7 @@ defineProps<{
 }>();
 
 // Een vaste plek en zoom: `cyclosm-lite` toont verder uitgezoomd niets, en zo
-// haalt verschuiven van de kaart geen tegels voor de kaartjes op.
+// haalt verschuiven van de kaart geen tiles voor de kaartjes op.
 const { centerLon, centerLat } = useRuntimeConfig().public.map;
 const center = fromLonLat([Number(centerLon), Number(centerLat)]);
 </script>

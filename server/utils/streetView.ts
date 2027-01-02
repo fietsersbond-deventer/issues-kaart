@@ -55,7 +55,7 @@ const PANO_ID_PATTERN = /!1s([\w-]{15,30})!2e0/;
 // Komt overeen met een @lat,lng coördinaat-segment, ongeacht waar dat in de URL
 // staat. Google's redirect-doel kan zowel /maps/@... zijn als
 // /maps/place/<naam>/@... - dus we zoeken alleen naar het coördinatenpatroon
-// zelf, niet naar een vast pad-voorvoegsel.
+// zelf, niet naar een vaste pad-prefix.
 const HAS_COORDS_PATTERN = /@-?\d+\.?\d*,-?\d+\.?\d*,/;
 
 /**
@@ -158,7 +158,7 @@ export function parseStreetViewUrl(url: string): StreetViewParams {
     lat: Number(lat),
     lng: Number(lng),
     heading: Number(heading),
-    // Empirisch geverifieerd tegen de "grondwaarheid"-pitch die Google zelf
+    // Empirisch geverifieerd tegen de "ground truth"-pitch die Google zelf
     // meestuurt in het "!6s<thumbnail-url>"-onderdeel van echte, herleide
     // links: tilt=90 (recht vooruit) -> pitch=0, tilt>90 (omhoog kijken) ->
     // negatieve pitch, tilt<90 (omlaag kijken) -> positieve pitch.
@@ -253,7 +253,7 @@ export function buildEmbedPbUrl(params: StreetViewParams): string {
   // 1-op-1 doorgeven aan `4f` liet de embed juist omlaag kijken). Vandaar de
   // negatie hieronder.
   const embedPitch = -pitch;
-  // Let op: het `5f`-veld van de embed is GEEN gezichtsveld in graden zoals de
+  // Let op: het `5f`-veld van de embed is GEEN field of view in graden zoals de
   // "fov"/"y"-waarde uit de deel-link - het is een intern zoomniveau, waarbij
   // een KLEINERE waarde een BREDER beeld geeft (empirisch: zoomniveau ≈
   // clamp(5f - 1, 0, ongeveer 3)). Onze "fov" (bijv. 75) in dit veld stoppen

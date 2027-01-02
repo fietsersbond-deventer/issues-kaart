@@ -15,7 +15,7 @@ const API_KEY = "test-key";
 const SEARCH_URL = "https://eu1.locationiq.com/v1/search";
 const DEVENTER_BBOX = { west: 6, south: 52, east: 7, north: 53 };
 
-/** Een straat met OSM-gegevens, omhullend vak en lijngeometrie. */
+/** Een straat met OSM-gegevens, bounding box en lijngeometrie. */
 const street = {
   place_id: 123,
   osm_type: "way",
@@ -25,7 +25,7 @@ const street = {
     "Grote Synagoge, Prinsenplaats, Bergkwartier, Binnenstad, Deventer, Overijssel, Nederland, 7411 BP, Nederland",
   lat: "52.2",
   lon: "6.1",
-  // LocationIQ geeft het vak als [zuid, noord, west, oost], als tekst.
+  // LocationIQ geeft de bounding box als [zuid, noord, west, oost], als tekst.
   boundingbox: ["52.1", "52.3", "6.0", "6.2"],
   class: "highway",
   type: "residential",
@@ -38,7 +38,7 @@ const street = {
   },
 };
 
-/** Een resultaat met alleen de verplichte velden: geen OSM-id, geen vak. */
+/** Een resultaat met alleen de verplichte velden: geen OSM-id, geen bounding box. */
 const park = {
   place_id: 789,
   display_name: "Park, Deventer, Nederland",
@@ -104,7 +104,7 @@ describe("LocationIQSearchProvider: zoekvraag", () => {
 });
 
 describe("LocationIQSearchProvider: resultaten", () => {
-  it("zet een straat om naar een zoekresultaat met geometrie en omhullend vak", async () => {
+  it("zet een straat om naar een zoekresultaat met geometrie en bounding box", async () => {
     fetch.mockResolvedValueOnce([street]);
 
     const [result] = await LocationIQSearchProvider.search("Voorbeeldstraat");

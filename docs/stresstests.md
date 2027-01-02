@@ -23,15 +23,15 @@ Er zijn twee soorten tests:
 ## Scenario's
 
 [`stress/bezoekers.yml`](../stress/bezoekers.yml) bevat drie bezoekersstromen.
-Ze doen alleen GET-verzoeken en wijzigen dus niets:
+Ze doen alleen GET-requests en wijzigen dus niets:
 
-| Scenario             | Aandeel | Verzoeken                                                                  |
+| Scenario             | Aandeel | Requests                                                                   |
 | -------------------- | ------- | -------------------------------------------------------------------------- |
 | Kaart bekijken       | 60%     | `/kaart` (SSR), legenda's, teksten, daarna 3× onderwerpenlijst + onderwerp |
 | Gedeelde link openen | 20%     | `/kaart/<slug>` (SSR)                                                      |
 | Lijst doorzoeken     | 20%     | `/lijst` (SSR), zoeken, thumbnails, zoekterm, pagina 2                     |
 
-Statische bestanden (`/_nuxt/*`) en kaarttegels worden niet opgevraagd. Ingelogd
+Statische bestanden (`/_nuxt/*`) en map tiles worden niet opgevraagd. Ingelogd
 gebruik (reacties, websockets, bewerken) zit niet in de test.
 
 De test faalt als p95 van de responstijd boven 1000 ms komt of meer dan 1% van

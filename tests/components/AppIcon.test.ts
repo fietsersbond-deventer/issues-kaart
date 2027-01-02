@@ -53,7 +53,7 @@ describe("AppIcon", () => {
     expect(exists('i[data-icon="mdi-bike"]')).toBe(true);
   });
 
-  it("toont een naam met voorvoegsel als Iconify-icoon", () => {
+  it("toont een naam met prefix als Iconify-icoon", () => {
     wrapper = mount(AppIcon, {
       props: { icon: "tabler:bike", color: "red" },
       global: { stubs },

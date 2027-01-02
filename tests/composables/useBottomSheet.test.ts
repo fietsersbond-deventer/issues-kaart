@@ -56,7 +56,7 @@ describe("useBottomSheet", () => {
     };
   }
 
-  /** `height`: op welke schermhoogte (in procenten) de aanwijzer staat. */
+  /** `height`: op welke schermhoogte (in procenten) de pointer staat. */
   function pointer(
     currentTarget: ReturnType<typeof createHandle>,
     height: number,
@@ -85,7 +85,7 @@ describe("useBottomSheet", () => {
     expect(sheet.sheetHeight.value).toBe(height);
   });
 
-  it("volgt de aanwijzer tijdens het slepen", () => {
+  it("volgt de pointer tijdens het slepen", () => {
     const sheet = useSheet();
     const handle = createHandle();
     sheet.startDrag(pointer(handle, DEFAULT_HEIGHT));

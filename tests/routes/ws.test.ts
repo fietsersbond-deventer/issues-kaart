@@ -46,7 +46,7 @@ let ws: Handlers;
 
 const testUser = { id: 1, username: "test", name: "Test", role: "user" };
 
-/** Na het sluiten wachten locks en aanwezigheid maximaal 1 s op herverbinding. */
+/** Na het sluiten wachten locks en aanwezigheid maximaal 1 s op reconnect. */
 const CLEANUP_DELAY_MS = 1000;
 
 /** Server-events die naar iedereen gaan, met het websocketbericht dat ze worden. */

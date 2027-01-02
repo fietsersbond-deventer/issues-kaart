@@ -80,7 +80,7 @@ function configureLayers(mapLayers: MapLayer[], overlays: MapLayer[] = []) {
   }));
 }
 
-/** De URL waarmee een bron één tegel ophaalt. */
+/** De URL waarmee een bron één tile ophaalt. */
 function tileUrl(source: TileSource) {
   const projection = source.getProjection() ?? getProjection("EPSG:3857")!;
   const getUrl = (source as XYZ).getTileUrlFunction();
@@ -155,7 +155,7 @@ describe("BaseLayers", () => {
   });
 
   describe("bronnen", () => {
-    it("haalt Licht als grijze XYZ-tegels van PDOK", async () => {
+    it("haalt Licht als grijze XYZ-tiles van PDOK", async () => {
       await mountLayers();
       const [light] = sourcesOf("Licht") as XYZ[];
       expect(light).toBeInstanceOf(XYZ);
@@ -164,7 +164,7 @@ describe("BaseLayers", () => {
       );
     });
 
-    it("haalt Fiets als XYZ-tegels van CyclOSM", async () => {
+    it("haalt Fiets als XYZ-tiles van CyclOSM", async () => {
       await mountLayers();
       const [cycle] = sourcesOf("Fiets") as XYZ[];
       expect(cycle).toBeInstanceOf(XYZ);
