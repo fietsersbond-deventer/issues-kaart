@@ -146,6 +146,7 @@ export default defineNuxtConfig({
     // Uit: met een import map houden scripts hun naam als alleen de entry-CSS
     // verandert, terwijl hun inhoud wel wijzigt. Browsers bewaren scripts een
     // jaar en blokkeren de oude versie dan op integrity: een 500 voor de bezoeker.
+    // Kan weg zodra nuxt/nuxt#37497 in onze Nuxt-versie zit.
     entryImportMap: false,
   },
   security: {
