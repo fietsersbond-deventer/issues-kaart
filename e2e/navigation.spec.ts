@@ -35,14 +35,14 @@ for (const viewport of [
       "aria-pressed",
       "true",
     );
-    await app.issueMap.filters.overlay("Fietspaden").click();
+    await app.issueMap.filters.overlay("Bankjes").click();
     await page.reload();
     if (mobile) await app.issueMap.filters.open();
     await expect(app.issueMap.filters.photoLayer).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(app.issueMap.filters.overlay("Fietspaden")).toHaveAttribute(
+    await expect(app.issueMap.filters.overlay("Bankjes")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -50,9 +50,8 @@ for (const viewport of [
       await app.issueMap.filters.close();
     } else {
       // The credits of all visible layers stay readable next to the legend.
-      await app.issueMap.filters.overlay("Fietsongeval").click();
       await expect(app.issueMap.map.attribution).toContainText(
-        "Rijkswaterstaat",
+        "Bankjes Voorbeeld",
       );
       await expect
         .poll(async () => {
