@@ -140,4 +140,28 @@ describe("LocationIQSearchProvider: resultaten", () => {
 
     expect(await LocationIQSearchProvider.search("straat")).toEqual([]);
   });
+
+  it("geeft niets terug als LocationIQ met 404 meldt dat er niets gevonden is", async () => {
+    fetch.mockRejectedValueOnce({ statusCode: 404 });
+
+    expect(await LocationIQSearchProvider.search("niks")).toEqual([]);
+  });
+
+  it("geeft de fout door als LocationIQ het verzoek weigert", async () => {
+    fetch.mockRejectedValueOnce({ statusCode: 403 });
+
+    await expect(
+      LocationIQSearchProvider.search("straat"),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("geeft niets terug als de zoekvraag is afgebroken", async () => {
+    fetch.mockRejectedValueOnce(new Error("aborted"));
+
+    expect(
+      await LocationIQSearchProvider.search("straat", {
+        signal: AbortSignal.abort(),
+      }),
+    ).toEqual([]);
+  });
 });

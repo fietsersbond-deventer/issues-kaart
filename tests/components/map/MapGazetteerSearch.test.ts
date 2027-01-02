@@ -228,6 +228,29 @@ describe("Zoekveld: resultaten tonen", () => {
   it("meldt het als er niets gevonden is", async () => {
     await searchFor("niks");
     expect(wrapper.text()).toContain("Geen resultaten gevonden");
+    expect(wrapper.text()).not.toContain("Adressen zoeken lukt nu niet");
+  });
+
+  it("meldt het als adressen zoeken mislukt, in plaats van dat er niets gevonden is", async () => {
+    locationSearch.mockRejectedValueOnce(new Error("403"));
+    await searchFor("park");
+    expect(wrapper.text()).toContain("Adressen zoeken lukt nu niet");
+    expect(wrapper.text()).not.toContain("Geen resultaten gevonden");
+  });
+
+  it("toont gevonden onderwerpen ook als adressen zoeken mislukt", async () => {
+    locationSearch.mockRejectedValueOnce(new Error("403"));
+    issueSearch.mockResolvedValueOnce([{ ...routeIssue, title: "Fietsroute" }]);
+    await searchFor("route");
+    expect(wrapper.text()).toContain("Fietsroute");
+    expect(wrapper.text()).toContain("Adressen zoeken lukt nu niet");
+  });
+
+  it("haalt de melding weg bij een nieuwe zoekvraag", async () => {
+    locationSearch.mockRejectedValueOnce(new Error("403"));
+    await searchFor("park");
+    await type("parkweg");
+    expect(wrapper.text()).not.toContain("Adressen zoeken lukt nu niet");
   });
 
   it("toont een kaartje van het resultaat waar de muis boven hangt", async () => {

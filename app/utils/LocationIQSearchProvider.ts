@@ -103,8 +103,10 @@ export const LocationIQSearchProvider: SearchProvider<SearchResultRaw> = {
         });
     } catch (err) {
       if (params?.signal?.aborted) return [];
+      // Met een 404 meldt LocationIQ dat er niets gevonden is.
+      if ((err as { statusCode?: number }).statusCode === 404) return [];
       console.warn("Error with fetching LocationIQ search results: ", err);
-      return [];
+      throw err;
     }
   },
 };
