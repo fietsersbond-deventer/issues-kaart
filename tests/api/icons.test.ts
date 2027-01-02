@@ -30,7 +30,7 @@ describe("MDI-iconenlijst", () => {
     return handler(harness.event) as Icon[];
   }
 
-  it("geeft elk icoon met voorvoegsel, tags en aliassen", async () => {
+  it("geeft elk icoon met prefix, tags en aliassen", async () => {
     const bike = (await iconList()).find((icon) => icon.name === "mdi-bike");
 
     expect(bike).toEqual({

@@ -90,12 +90,12 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
     return { extent, ...options };
   }
 
-  /** De rechthoek op de kaart rond een [west, zuid, oost, noord] in graden. */
+  /** De bounding box op de kaart rond een [west, zuid, oost, noord] in graden. */
   function mapExtent(bbox: number[]) {
     return transformBboxToOpenLayers(bbox as [number, number, number, number]);
   }
 
-  /** De rechthoek op de kaart rond één punt (west = oost, zuid = noord). */
+  /** De bounding box op de kaart rond één punt (west = oost, zuid = noord). */
   function pointExtent([lon, lat]: number[]) {
     return mapExtent([lon!, lat!, lon!, lat!]);
   }
@@ -164,7 +164,7 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
       expect(map.updateSize).toHaveBeenCalledTimes(1);
     });
 
-    it("houdt in het startbeeld rekening met een nieuwe marge", async () => {
+    it("houdt in het startbeeld rekening met een nieuwe padding", async () => {
       startMapFocus();
       padding.value = [100, 50, 50, 250];
       await nextTick();
@@ -211,7 +211,7 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
       expect(lastMove().extent).toEqual(pointExtent([7, 53]));
     });
 
-    it("volgt een nieuwe marge, bijvoorbeeld bij het verslepen van een paneel", async () => {
+    it("volgt een nieuwe padding, bijvoorbeeld bij het verslepen van een paneel", async () => {
       await finishLoading();
       padding.value = [10, 0, 0, 0];
       await waitForMove();
@@ -296,7 +296,7 @@ describe("Kaart verplaatsen (useMapFocus)", () => {
       expect(lastMove().extent).toEqual([0, 0, 100, 200]);
     });
 
-    it("gebruikt de huidige marge en kaartgrootte, in 1 seconde, tot hoogstens zoom 18", () => {
+    it("gebruikt de huidige padding en kaartgrootte, in 1 seconde, tot hoogstens zoom 18", () => {
       padding.value = [100, 50, 50, 250];
       focus.focusCluster(cluster);
       expect(lastMove()).toMatchObject({

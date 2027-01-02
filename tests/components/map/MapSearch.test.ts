@@ -53,14 +53,14 @@ describe("zoekveld op de kaart", () => {
   };
   let wrapper: VueWrapper;
 
-  /** Een vak van een hele graad rond Deventer: groot genoeg om op in te passen. */
+  /** Een bounding box van een hele graad rond Deventer: groot genoeg om op in te passen. */
   const road = {
     label: "Road",
     lat: 52.5,
     lon: 6.5,
     boundingbox: { south: 52, west: 6, north: 53, east: 7 },
   };
-  /** Een exact adres: het vak is maar 0,0001° (zo'n 10 m) breed. */
+  /** Een exact adres: de bounding box is maar 0,0001° (zo'n 10 m) breed. */
   const address = {
     label: "Address",
     lat: 52.25,
@@ -113,7 +113,7 @@ describe("zoekveld op de kaart", () => {
     expect(focusGazetteer).toHaveBeenCalledOnce();
   });
 
-  it("past de kaart in op het vak van een gekozen resultaat", async () => {
+  it("past de kaart in op de bounding box van een gekozen resultaat", async () => {
     await openSearch();
     await choose(road);
     expect(view.fit).toHaveBeenCalledWith(
@@ -129,7 +129,7 @@ describe("zoekveld op de kaart", () => {
     expect(isSearchVisible()).toBe(false);
   });
 
-  it("zoomt in op het punt als het vak kleiner is dan ongeveer 50 meter", async () => {
+  it("zoomt in op het punt als de bounding box kleiner is dan ongeveer 50 meter", async () => {
     await openSearch();
     await choose(address);
     expect(view.fit).not.toHaveBeenCalled();

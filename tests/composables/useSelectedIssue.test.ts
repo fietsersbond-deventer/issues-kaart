@@ -8,7 +8,7 @@
 // - useRoute: een reactieve route; bij de start staat id "1" in de URL;
 // - $fetch: geeft standaard `loadedIssue` (id 1, zonder slug) terug;
 // - useRealtime: bewaart de listener en de reconnect-handler, zodat de
-//   test serverberichten en een herverbinding kan nabootsen;
+//   test serverberichten en een reconnect kan nabootsen;
 // - useCategories: een ref met categorieën, standaard leeg;
 // - useIsEditing: een ref, bij de start niet aan het bewerken;
 // - navigateTo: onthoudt alleen waarheen genavigeerd moest worden.
@@ -281,7 +281,7 @@ describe("onderwerp uit de route laden", () => {
     expect(store.issue?.category).toEqual(CYCLE_ROUTE);
   });
 
-  it("laadt het onderwerp opnieuw na herverbinden", async () => {
+  it("laadt het onderwerp opnieuw na reconnecten", async () => {
     fetchMock().mockResolvedValueOnce({
       ...loadedIssue,
       title: "Updated while disconnected",

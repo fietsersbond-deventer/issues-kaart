@@ -101,7 +101,7 @@ describe("imports over de grens tussen browser, server en gedeelde code", () => 
     );
   });
 
-  // Alleen types uit server/ of h3, gewone browserbibliotheken, en Node-modules
+  // Alleen types uit server/ of h3, gewone browserlibraries, en Node-modules
   // in scripts/ en server/ zijn toegestaan.
   it.each([
     {
@@ -195,7 +195,7 @@ describe("regels met type-informatie", () => {
       ruleId: "@typescript-eslint/no-unsafe-assignment",
     },
     {
-      description: "een eigenschap lezen van het resultaat van JSON.parse",
+      description: "een property lezen van het resultaat van JSON.parse",
       code: "export const result: unknown = JSON.parse('{}').payload;",
       ruleId: "@typescript-eslint/no-unsafe-member-access",
     },

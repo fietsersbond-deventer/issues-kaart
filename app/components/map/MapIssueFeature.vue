@@ -25,7 +25,7 @@ const geometryComponents: Record<string, Component> = {
   Polygon: OlGeomPolygon,
 };
 
-// Eén computed: bij nieuwe eigenschappen wist OlFeature de vorm, en alleen nieuwe
+// Eén computed: bij nieuwe properties wist OlFeature de vorm, en alleen nieuwe
 // coördinaten zetten die terug. Ze moeten dus altijd samen vernieuwen.
 const feature = computed(() => {
   const { geometry, ...properties } = issue;

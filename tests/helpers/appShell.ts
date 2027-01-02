@@ -1,4 +1,4 @@
-// Gedeelde opzet voor het raamwerk van de app en de pagina's daarin.
+// Gedeelde opzet voor de app shell en de pagina's daarin.
 //
 // Mocks: Vuetify (eenvoudige stubs), de kaart en panelen (alleen hun slots of een
 // lege stub) en de Nuxt-composables. Standaard is de gebruiker ingelogd beheerder

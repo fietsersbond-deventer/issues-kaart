@@ -86,7 +86,7 @@ describe("categorieën", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("laadt de categorieën opnieuw na herverbinden", async () => {
+  it("laadt de categorieën opnieuw na reconnecten", async () => {
     await categoriesApi();
     reconnect();
     expect(refresh).toHaveBeenCalled();

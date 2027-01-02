@@ -116,7 +116,7 @@ describe("ShareButton", () => {
     );
   });
 
-  describe("met het deelvenster van de browser", () => {
+  describe("met de share sheet van de browser", () => {
     const share = vi.fn();
 
     beforeEach(() => {
@@ -277,7 +277,7 @@ describe("ShareButton", () => {
     });
   });
 
-  describe("zonder deelvenster", () => {
+  describe("zonder share sheet", () => {
     const URL = "https://example.test/onderwerp";
 
     it("kopieert de URL naar het klembord", async () => {

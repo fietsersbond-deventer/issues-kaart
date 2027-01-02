@@ -80,7 +80,7 @@ describe("Kaartlagen lezen bij de start", () => {
       error: '/layers/0/sources/0 value of tag "type" must be in oneOf',
     },
     {
-      fault: "een XYZ-URL zonder tegelnummers",
+      fault: "een XYZ-URL zonder tilenummers",
       config: withSource("XYZ", { url: "https://example.test/" }),
       error: "/layers/0/sources/0/options/url must match pattern",
     },

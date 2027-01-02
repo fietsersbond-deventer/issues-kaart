@@ -93,7 +93,7 @@ vi.mock("ol/Map", () => ({
 describe("renderIssueMapImages", () => {
   const MAP_IMAGE = "data:image/png;base64,map";
 
-  /** Vervangt de 2D-tekencontext van alle canvassen door een mock. */
+  /** Vervangt de 2D-context van alle canvassen door een mock. */
   function fakeCanvasContext(toDataURL: () => string = () => MAP_IMAGE) {
     const context = {
       globalAlpha: 1,
@@ -173,7 +173,7 @@ describe("renderIssueMapImages", () => {
   });
 
   it("slaat een onderwerp over als de kaart niet te exporteren is", async () => {
-    // Dat gebeurt als een kaarttegel zonder CORS-headers is geladen.
+    // Dat gebeurt als een map tile zonder CORS-headers is geladen.
     vi.spyOn(console, "error").mockImplementation(() => {});
     fakeCanvasContext(() => {
       throw new DOMException("Tainted canvas", "SecurityError");
@@ -193,7 +193,7 @@ describe("exportMapImage", () => {
     createdMaps.length = 0;
   });
 
-  it("geeft niets terug als de browser geen 2D-tekencontext heeft", () => {
+  it("geeft niets terug als de browser geen 2D-context heeft", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     expect(exportMapImage(new OlMap())).toBeNull();
   });

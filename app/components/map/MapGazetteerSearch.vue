@@ -223,7 +223,7 @@ async function searchItems(val: string) {
   // Start with base searchParams
   const params = { ...searchParams };
   params.signal = controller.signal;
-  // Zonder zichtbare-kaartuitsnede valt terug op het gebied van deze instantie (bv. Deventer).
+  // Zonder zichtbare extent valt terug op het gebied van deze instantie (bv. Deventer).
   if (!params.bbox && areaBbox) {
     const [west, south, east, north] = areaBbox;
     params.bbox = { west, south, east, north };

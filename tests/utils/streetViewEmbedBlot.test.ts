@@ -2,7 +2,7 @@
 //
 // Leert Quill het Street View-blok kennen.
 // Mocks: loadQuill geeft een Quill met een eenvoudige base class.
-// De klok is gemockt, zodat de test bepaalt wanneer wachttijden voorbij zijn.
+// De klok is gemockt, zodat de test bepaalt wanneer timeouts voorbij zijn.
 import {
   afterEach,
   beforeAll,

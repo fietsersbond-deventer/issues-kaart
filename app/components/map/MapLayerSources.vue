@@ -1,5 +1,5 @@
 <template>
-  <!-- Eén tegellaag per bron; de volgende bron ligt over de vorige. -->
+  <!-- Eén tile layer per bron; de volgende bron ligt over de vorige. -->
   <ol-tile-layer
     v-for="(source, index) in layer.sources"
     :key="index"

@@ -156,7 +156,7 @@ describe("IssueCommentEditor", () => {
       await flushPromises();
     });
 
-    it("laat de server de Street View-link ontleden", () => {
+    it("laat de server de Street View-link parsen", () => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/streetview/parse",
         expect.objectContaining({ body: { url: STREET_VIEW_URL } }),

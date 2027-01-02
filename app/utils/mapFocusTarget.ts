@@ -2,7 +2,7 @@ import type { BBox, Geometry } from "geojson";
 import toBbox from "@turf/bbox";
 import { getIssuesBbox } from "./getIssuesBbox";
 
-/** Waar de kaart naartoe zoomt: het kader (bbox) en waarom. */
+/** Waar de kaart naartoe zoomt: de bounding box (bbox) en waarom. */
 export type FocusTarget =
   /** het hele gebied van de afdeling, zoals bij het openen van de kaart */
   | { type: "area"; bbox: BBox }
@@ -70,7 +70,7 @@ function getSelectedIssueTarget({
   };
 }
 
-/** Het kader om alle onderwerpen op de kaart. */
+/** De bounding box om alle onderwerpen op de kaart. */
 function getVisibleIssuesTarget({
   prefer,
   filterActive,

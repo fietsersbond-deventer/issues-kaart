@@ -804,7 +804,7 @@ describe("aanvullen van bestaande issues", () => {
     });
 
     // Een dubbele titel krijgt een volgnummer; een titel van alleen cijfers
-    // krijgt het voorvoegsel "onderwerp-".
+    // krijgt de prefix "onderwerp-".
     expect(rows).toEqual([
       { id: 1, slug: "de-brink-op-slot" },
       { id: 2, slug: "de-brink-op-slot-2" },

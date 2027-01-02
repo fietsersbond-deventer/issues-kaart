@@ -137,7 +137,7 @@ watch(
 /* Zelfde beeldverhouding (8:5 = 640:400) als de server-side opgehaalde
    voorvertoning, zodat het live iframe na het klikken exact hetzelfde stukje
    van de panoramafoto laat zien (een afwijkende beeldverhouding zorgt voor een
-   ander effectief gezichtsveld, ook bij identieke heading/pitch/fov). */
+   andere effectieve field of view, ook bij identieke heading/pitch/fov). */
 .streetview-embed iframe {
   width: 100%;
   height: auto;

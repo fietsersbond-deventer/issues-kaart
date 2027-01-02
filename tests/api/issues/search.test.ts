@@ -70,7 +70,7 @@ describe("zoeken", () => {
     expect((await search({ search: term })).total).toBe(2);
   });
 
-  it("behandelt % als gewoon teken, niet als jokerteken", async () => {
+  it("behandelt % als gewoon teken, niet als wildcard", async () => {
     await createIssue();
 
     expect((await search({ search: "%" })).total).toBe(0);

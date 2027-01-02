@@ -5,7 +5,7 @@
 // - useFetch: geeft vaste `data` en een `refresh` die alleen onthoudt dat hij
 //   werd aangeroepen;
 // - useRealtime: bewaart de listener en de reconnect-handler, zodat de
-//   test berichten van andere clients en een herverbinding kan nabootsen.
+//   test berichten van andere clients en een reconnect kan nabootsen.
 import { afterEach, beforeEach, vi } from "vitest";
 import { effectScope, ref, type EffectScope } from "vue";
 import { vueGlobals } from "./vue";

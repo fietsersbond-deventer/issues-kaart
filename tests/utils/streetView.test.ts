@@ -19,15 +19,15 @@ import {
 // ---------------------------------------------------------------------------
 
 // Echte links. Het deel na @ is: breedtegraad, lengtegraad, hoogte ("a"),
-// gezichtsveld ("y"), kijkrichting ("h") en kanteling ("t").
+// field of view ("y"), heading ("h") en tilt ("t").
 
-/** https://maps.app.goo.gl/jYt6L2FY9H88DzHK8: recht vooruit (kanteling 90). */
+/** https://maps.app.goo.gl/jYt6L2FY9H88DzHK8: recht vooruit (tilt 90). */
 const STRAIGHT_AHEAD_URL =
   "https://www.google.com/maps/@52.1833412,6.0548965,10a,75y,49.61h,90t/data=!3m7!1e1!3m5!1sBjdrQCpk2ioh8cKo77VL8A!2e0!6shttps:%2F%2Fstreetviewpixels-pa.googleapis.com%2Fv1%2Fthumbnail%3Fcb_client%3Dmaps_sv.tactile%26w%3D900%26h%3D600%26pitch%3D0%26panoid%3DBjdrQCpk2ioh8cKo77VL8A%26yaw%3D49.60946!7i16384!8i8192!5m1!1e3?entry=tts";
 
 /**
  * https://maps.app.goo.gl/v8HxSYuJbFW1oZuL9: omhoog kijken naar de
- * Martinitoren (kanteling 126,31). Google zet zelf pitch -36,31 in de
+ * Martinitoren (tilt 126,31). Google zet zelf pitch -36,31 in de
  * thumbnail-URL die in de link zit.
  */
 const LOOKING_UP_URL =
@@ -101,12 +101,12 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("Street View: link uitlezen (parseStreetViewUrl)", () => {
-  it("leest plaats, kijkrichting, gezichtsveld en foto-id uit een echte link", () => {
+  it("leest plaats, heading, field of view en foto-id uit een echte link", () => {
     expect(parseStreetViewUrl(STRAIGHT_AHEAD_URL)).toEqual(straightAheadParams);
   });
 
-  it("rekent de kanteling om naar pitch: omhoog kijken geeft een negatieve pitch", () => {
-    // pitch = 90 − kanteling = 90 − 126,31
+  it("rekent de tilt om naar pitch: omhoog kijken geeft een negatieve pitch", () => {
+    // pitch = 90 − tilt = 90 − 126,31
     expect(parseStreetViewUrl(LOOKING_UP_URL).pitch).toBeCloseTo(-36.31, 2);
   });
 
@@ -163,8 +163,8 @@ describe("Street View: embed-URL (buildEmbedPbUrl)", () => {
     expect(pbField(url, "4f")).toBe("36.31");
   });
 
-  it("gebruikt altijd het breedste beeld (5f = 1), ongeacht het gezichtsveld", () => {
-    // Het veld 5f is een zoomniveau, geen gezichtsveld in graden.
+  it("gebruikt altijd het breedste beeld (5f = 1), ongeacht de field of view", () => {
+    // Het veld 5f is een zoomniveau, geen field of view in graden.
     const url = buildEmbedPbUrl({ ...straightAheadParams, fov: 120 });
     expect(pbField(url, "5f")).toBe("1");
   });

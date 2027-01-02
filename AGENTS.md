@@ -61,9 +61,9 @@
 - Voorbeeld: `fix(kaart): herstel de weergave van markers`.
 - Scheid een optionele toelichting en voettekst met lege regels. Beschrijf incompatibele wijzigingen in een toelichting of voettekst die begint met `BREAKING CHANGE: `. Voeg waar relevant verwijzingen naar issues toe.
 
-## PR-sjabloon
+## PR-template
 
-Gebruik dit sjabloon in het Nederlands; gebruik Engels voor technische beschrijvingen als dat duidelijker is. Vermeld wanneer testen of screenshots niet van toepassing zijn.
+Gebruik deze template in het Nederlands; gebruik Engels voor technische beschrijvingen als dat duidelijker is. Vermeld wanneer testen of screenshots niet van toepassing zijn.
 
 ```markdown
 ## Context

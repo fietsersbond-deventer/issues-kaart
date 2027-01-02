@@ -35,7 +35,7 @@ export function useBottomSheet({
     }
   });
 
-  // De greep houdt de aanwijzer vast, zodat het slepen doorgaat buiten de greep.
+  // De greep houdt de pointer vast, zodat het slepen doorgaat buiten de greep.
   function startDrag(event: PointerEvent) {
     if (!event.isPrimary || event.button !== 0) return;
     (event.currentTarget as Element).setPointerCapture(event.pointerId);

@@ -39,7 +39,7 @@ rechtstreeks starten vanuit `.output` verandert die paden. Gebruik voor een
 deployment bij voorkeur een absoluut `NUXT_DB_PATH`.
 
 De sitemap is bereikbaar op `/sitemap.xml`. De sitemapmodule bepaalt het
-domein uit het binnenkomende verzoek; een extra omgevingsvariabele is niet nodig.
+domein uit de binnenkomende request; een extra omgevingsvariabele is niet nodig.
 Zorg achter een reverse proxy voor de juiste publieke host en het HTTPS-protocol
 in de doorgestuurde headers.
 Alleen de homepage, kaart, lijst en opgeslagen onderwerp-slugs worden opgenomen.
@@ -100,13 +100,13 @@ opslaat, zodat cachehits echte afbeeldingsbytes blijven leveren.
 
 De HTTP-controle start tijdelijk de productiebuild op een vrije poort, controleert
 homepage, loginpagina, lijst, issues-API en adminlogin en stopt zijn eigen server.
-Twee opeenvolgende ingelogde SSR-verzoeken naar de lijst controleren of de
+Twee opeenvolgende ingelogde SSR-requests naar de lijst controleren of de
 geroteerde access- en refresh-tokens via cookies behouden blijven.
 De login maakt een refresh-token in de lokale DB.
 De auth-configuratie gebruikt `refreshOnlyToken: false`, omdat de backend bij
 iedere refresh ook het refresh-token vervangt.
 De WebSocket-composables delen hun verbinding via VueUse `createSharedComposable`
-in de browser. Tijdens SSR blijft de status per verzoek gescheiden en wordt
+in de browser. Tijdens SSR blijft de status per request gescheiden en wordt
 geen WebSocket-verbinding geopend. De URL gebruikt de host van `useRequestURL`,
 niet de huidige paginaroute of `window`.
 De HTTP-controle stuurt ook een Chrome-user-agent en viewport-client-hints naar
@@ -118,7 +118,7 @@ resizen de werkelijke vensterbreedte. Bij een eerste bezoek zonder cookie wordt
 mobiel/desktop geschat via browserheaders. Een smal desktopvenster kan bij dat
 eerste bezoek daarom nog omschakelen na hydration. Beide kaartlayouts blijven
 afzonderlijke componenten; de serverbreedte wordt ook aan de client doorgegeven.
-E2E gebruikt een eigen tijdelijke database, SMTP-opvanger en poort 3100; zie
+E2E gebruikt een eigen tijdelijke database, SMTP-catcher en poort 3100; zie
 [browsertests](e2e.md). Chromium-installatie vereist netwerktoegang en kan op
 Linux rootrechten nodig hebben voor systeemlibraries. Rapporten staan in
 `playwright-report/` en `test-results/`.
