@@ -1,6 +1,7 @@
 // Kaartlagen lezen en controleren bij de start.
 // Mocks: defineNitroPlugin en console.error.
 import defaultMapLayers from "../../shared/mapLayers.json";
+import { testOverlays } from "../helpers/mapOverlays";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -110,15 +111,15 @@ describe("Kaartlagen lezen bij de start", () => {
       fault: "een dubbel label bij de overlays",
       config: {
         ...defaultMapLayers,
-        overlays: [defaultMapLayers.overlays[0], defaultMapLayers.overlays[0]],
+        overlays: [testOverlays[0], testOverlays[0]],
       },
-      error: "label komt vaker voor: Fietspaden",
+      error: "label komt vaker voor: Bankjes",
     },
     {
       fault: "een overlay met de naam van een achtergrond",
       config: {
         ...defaultMapLayers,
-        overlays: [{ ...defaultMapLayers.overlays[0], label: "Licht" }],
+        overlays: [{ ...testOverlays[0], label: "Licht" }],
       },
       error: "label komt vaker voor: Licht",
     },

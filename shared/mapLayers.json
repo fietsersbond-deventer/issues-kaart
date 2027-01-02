@@ -69,23 +69,6 @@
           }
         }
       ]
-    },
-    {
-      "label": "Fietsongeval",
-      "description": "Geregistreerde verkeersongevallen van 2022 tot en met 2024 waarbij een fiets, e-bike, fatbike of speedpedelec betrokken was. Niet elk ongeval wordt geregistreerd: vooral eenzijdige fietsongevallen ontbreken vaak. Bron: Rijkswaterstaat.",
-      "sources": [
-        {
-          "type": "TileWMS",
-          "options": {
-            "url": "https://geo.rijkswaterstaat.nl/services/ogc/gdr/verkeersongevallen_nederland/ows",
-            "params": {
-              "LAYERS": "ongevallen_2022_2024",
-              "CQL_FILTER": "partij_1_objecttype IN ('Fiets','e-bike') OR partij_2_objecttype IN ('Fiets','e-bike') OR partij_1_objecttype_overig ILIKE '%fat%bike%' OR partij_2_objecttype_overig ILIKE '%fat%bike%' OR partij_1_objecttype_overig ILIKE '%speed%pedelec%' OR partij_2_objecttype_overig ILIKE '%speed%pedelec%'"
-            },
-            "attributions": "&copy; Rijkswaterstaat, geregistreerde ongevallen 2022-2024"
-          }
-        }
-      ]
     }
   ]
 }

@@ -5,11 +5,18 @@ import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { seedDatabase } from "./seed.js";
 import { startMailSink } from "./mail.js";
+import mapLayers from "../shared/mapLayers.json" with { type: "json" };
+import { testOverlays } from "../tests/helpers/mapOverlays.js";
 
 // Never read a contributor's .env or database. Each invocation owns its directory.
 const directory = mkdtempSync(join(tmpdir(), "issues-kaart-e2e-"));
 const mailFile = join(directory, "mail.jsonl");
 writeFileSync(mailFile, "");
+const mapLayersFile = join(directory, "map-layers.json");
+writeFileSync(
+  mapLayersFile,
+  JSON.stringify({ layers: mapLayers.layers, overlays: testOverlays }),
+);
 const mailSink = await startMailSink(mailFile);
 const environment = {
   PATH: process.env.PATH,
@@ -20,6 +27,7 @@ const environment = {
   NUXT_APP_SECRET: "e2e-only-app-secret-never-use-in-production",
   NUXT_PUBLIC_APP_URL: "http://127.0.0.1:3100",
   NUXT_SUPERADMIN_EMAIL: "superadmin@example.test",
+  NUXT_MAP_LAYERS_PATH: mapLayersFile,
   NUXT_PUBLIC_MAP_CENTER_LAT: "52.2511467",
   NUXT_PUBLIC_MAP_CENTER_LON: "6.1574997",
   NUXT_PUBLIC_MAP_INITIAL_ZOOM: "13",

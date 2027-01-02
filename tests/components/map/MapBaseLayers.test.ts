@@ -23,6 +23,7 @@ import { useMapLayerPreference } from "../../../app/composables/useMapLayerPrefe
 import { useMapLayers } from "../../../app/composables/useMapLayers";
 import { useMapOverlays } from "../../../app/composables/useMapOverlays";
 import defaultMapLayers from "../../../shared/mapLayers.json";
+import { testOverlays } from "../../helpers/mapOverlays";
 import type { MapLayer } from "../../../shared/types/MapLayer";
 
 // ---------------------------------------------------------------------------
@@ -316,8 +317,7 @@ describe("BaseLayers", () => {
     }
 
     beforeEach(() => {
-      const { layers: backgrounds, overlays } = defaultMapLayers;
-      configureLayers(backgrounds as MapLayer[], overlays as MapLayer[]);
+      configureLayers(defaultMapLayers.layers as MapLayer[], testOverlays);
     });
 
     it("staan boven alle achtergronden en eerst uit", async () => {
@@ -327,26 +327,26 @@ describe("BaseLayers", () => {
         "Fiets",
         "Foto",
         "Foto",
-        "Fietspaden",
-        "Fietsongeval",
+        "Bankjes",
+        "Fietspompen",
       ]);
       expect(visibleLayers()).toEqual(["Licht"]);
     });
 
     it("blijven aan bij een andere achtergrond", async () => {
       await mountLayers();
-      sharedOverlays().value = ["Fietspaden"];
+      sharedOverlays().value = ["Bankjes"];
       await settle();
-      expect(visibleLayers()).toEqual(["Licht", "Fietspaden"]);
+      expect(visibleLayers()).toEqual(["Licht", "Bankjes"]);
       sharedPreference().preferredLayer.value = "Fiets";
       await settle();
-      expect(visibleLayers()).toEqual(["Fiets", "Fietspaden"]);
+      expect(visibleLayers()).toEqual(["Fiets", "Bankjes"]);
     });
 
     it("worden onthouden, ook als een ervan niet meer bestaat", async () => {
-      sessionStorage.setItem("map-overlays", '["Vervallen","Fietsongeval"]');
+      sessionStorage.setItem("map-overlays", '["Vervallen","Bankjes"]');
       await mountLayers();
-      expect(visibleLayers()).toEqual(["Licht", "Fietsongeval"]);
+      expect(visibleLayers()).toEqual(["Licht", "Bankjes"]);
     });
   });
 });

@@ -15,6 +15,7 @@ import MapLayerButton from "../../../app/components/map/MapLayerButton.vue";
 import { useMapLayerPreference } from "../../../app/composables/useMapLayerPreference";
 import type { MapLayer } from "../../../shared/types/MapLayer";
 import defaultMapLayers from "../../../shared/mapLayers.json";
+import { testOverlays } from "../../helpers/mapOverlays";
 
 // ---------------------------------------------------------------------------
 // Mounten en hulpfuncties
@@ -64,7 +65,7 @@ function chosenLayers() {
 
 beforeEach(() => {
   vi.stubGlobal("useMapLayers", () => defaultMapLayers.layers);
-  overlays = defaultMapLayers.overlays as MapLayer[];
+  overlays = testOverlays;
   activeOverlays.value = [];
   vi.stubGlobal("useMapOverlays", () => ({ overlays, activeOverlays }));
   vi.stubGlobal("useRuntimeConfig", () => ({
@@ -91,8 +92,8 @@ describe("LayerSwitcher", () => {
       "Kaartlaag Licht",
       "Kaartlaag Fiets",
       "Kaartlaag Foto",
-      "Kaartlaag Fietspaden",
-      "Kaartlaag Fietsongeval",
+      "Kaartlaag Bankjes",
+      "Kaartlaag Fietspompen",
     ]);
   });
 
@@ -119,38 +120,37 @@ describe("LayerSwitcher", () => {
 
   it("zet overlays los van elkaar aan en uit", async () => {
     mountSwitcher("Licht");
-    await layerButton("Fietspaden").trigger("click");
-    await layerButton("Fietsongeval").trigger("click");
-    expect(activeOverlays.value).toEqual(["Fietspaden", "Fietsongeval"]);
-    expect(layerButton("Fietspaden").attributes("aria-pressed")).toBe("true");
+    await layerButton("Bankjes").trigger("click");
+    await layerButton("Fietspompen").trigger("click");
+    expect(activeOverlays.value).toEqual(["Bankjes", "Fietspompen"]);
+    expect(layerButton("Bankjes").attributes("aria-pressed")).toBe("true");
 
-    await layerButton("Fietspaden").trigger("click");
-    expect(activeOverlays.value).toEqual(["Fietsongeval"]);
-    expect(layerButton("Fietspaden").attributes("aria-pressed")).toBe("false");
+    await layerButton("Bankjes").trigger("click");
+    expect(activeOverlays.value).toEqual(["Fietspompen"]);
+    expect(layerButton("Bankjes").attributes("aria-pressed")).toBe("false");
     expect(chosenLayers()).toEqual([]); // de achtergrond blijft gelijk
   });
 
   it("toont een overlay over de eerste achtergrond", () => {
     mountSwitcher("Foto");
-    const preview =
-      layerButton("Fietspaden").findAllComponents(MapLayerSources);
+    const preview = layerButton("Bankjes").findAllComponents(MapLayerSources);
     expect(preview.map((source) => source.props("layer").label)).toEqual([
       "Licht",
-      "Fietspaden",
+      "Bankjes",
     ]);
   });
 
   it("toont uitleg bij een laag zonder die laag aan te zetten", async () => {
-    const [paths, accidents] = overlays;
+    const [benches, pumps] = overlays;
     overlays = [
-      { ...paths!, description: "Uit OpenStreetMap" },
-      { ...accidents!, description: undefined },
+      { ...benches!, description: "Om op te zitten" },
+      { ...pumps!, description: undefined },
     ];
     mountSwitcher("Licht");
-    expect(layerButton("Fietspaden").text()).toContain("Uit OpenStreetMap");
-    expect(layerButton("Fietsongeval").find("button").exists()).toBe(false);
+    expect(layerButton("Bankjes").text()).toContain("Om op te zitten");
+    expect(layerButton("Fietspompen").find("button").exists()).toBe(false);
 
-    await layerButton("Fietspaden").get("button").trigger("click");
+    await layerButton("Bankjes").get("button").trigger("click");
     expect(activeOverlays.value).toEqual([]);
   });
 
