@@ -46,7 +46,7 @@
             </v-list-item>
 
             <v-list-item
-              v-else-if="!hasResults"
+              v-else-if="!hasResults && !locationSearchFailed"
               class="px-2 text-medium-emphasis"
             >
               <template #title>Geen resultaten gevonden</template>
@@ -106,6 +106,13 @@
                 </v-list-item>
               </template>
             </template>
+
+            <v-list-item
+              v-if="locationSearchFailed"
+              class="px-2 text-medium-emphasis"
+            >
+              <template #title>Adressen zoeken lukt nu niet</template>
+            </v-list-item>
           </v-list>
           <MapSearchResultPreview
             v-if="hoveredResult"
@@ -158,6 +165,7 @@ const isLoading = ref(false);
 const selected = defineModel<SearchResult | undefined>();
 const entries = ref<SearchResult[]>([]);
 const issueEntries = ref<IssueSearchResult[]>([]);
+const locationSearchFailed = ref(false);
 const menuOpen = ref(false);
 const { bbox: areaBbox } = useCurrentArea();
 const hasResults = computed(
@@ -231,14 +239,15 @@ async function searchItems(val: string) {
 
   // Alleen LocationIQ; onderwerpen blijven altijd actief.
   const [locationResult, issueResult] = await Promise.all([
-    LocationIQSearchProvider.search(val, params),
+    LocationIQSearchProvider.search(val, params).catch(() => undefined),
     $fetch<IssueSearchResult[]>("/api/issues/search-locations", {
       query: { search: val },
       signal: controller.signal,
     }).catch(() => []),
   ]);
   if (controller.signal.aborted) return;
-  entries.value = locationResult;
+  locationSearchFailed.value = !locationResult;
+  entries.value = locationResult ?? [];
   issueEntries.value = issueResult;
 
   trackSiteSearch(
@@ -253,6 +262,7 @@ watch(searchInput, async (value) => {
   clearTimeout(timeout);
   searchController?.abort();
   isLoading.value = false;
+  locationSearchFailed.value = false;
 
   if (!value) {
     entries.value = [];
